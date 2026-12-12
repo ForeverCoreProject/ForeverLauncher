@@ -3,7 +3,7 @@
 //!
 //! Ollama always listens on 127.0.0.1:11434 only. One that is already listening (the Ollama app, a service, the
 //! copy WoW Forever Launcher started) is used as it is; otherwise the launcher starts `ollama serve` itself,
-//! detached and with a pid file, so it keeps running after the launcher closes and "Turn off" stops only that one.
+//! with a pid file, so "Turn off" and quitting the launcher stop only that one.
 //! Models live in Ollama's default folder (~/.ollama/models), so models other tools already downloaded are reused.
 //!
 //! The tiers and models are Karrz1's list for WoW Forever Launcher's AI BOTS tab (bot_bridge_models.txt).
@@ -281,7 +281,7 @@ pub fn find_binary() -> Option<PathBuf> {
     candidates().into_iter().find(|p| p.is_file())
 }
 
-/// `ollama serve` on 127.0.0.1:11434, detached: it outlives the launcher, its pid is kept to stop it later.
+/// `ollama serve` on 127.0.0.1:11434 in its own process group; its pid is kept to stop it (Turn off, launcher exit).
 fn start_serve(binary: &Path, workers: u32) -> Result<()> {
     let dir = data_dir();
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -817,6 +817,15 @@ pub async fn bots_disable() -> Result<Status> {
     settings.on = false;
     settings.save()?;
     Ok(status().await)
+}
+
+/// At launcher exit: stops the Ollama this launcher started (never one it found running), so quitting the launcher
+/// leaves nothing behind. Bot chat is on again at the next start (bots_resume), since the saved choice is kept.
+pub fn stop_on_exit() {
+    if let Some(pid) = managed_pid() {
+        kill(pid);
+    }
+    let _ = std::fs::remove_file(pid_file());
 }
 
 async fn stop_managed(c: &reqwest::Client) {

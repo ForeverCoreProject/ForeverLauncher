@@ -125,7 +125,7 @@ model the bridge talks to, on the player's own PC with [Ollama](https://ollama.c
   `HardwareInformation.qwMemorySize`; Linux: `nvidia-smi`). Any tier can be picked by hand.
 - **Check and turn on**: uses an Ollama already listening on `127.0.0.1:11434`, else starts one (`ollama` on PATH,
   Ollama.app, a copy WoW Forever Launcher downloaded, or the official release downloaded into the launcher's data
-  folder, checksum verified). It listens on **127.0.0.1 only** and keeps running after the launcher closes. Then it
+  folder, checksum verified). It listens on **127.0.0.1 only** and stops when the launcher quits (it starts again at the next launch). Then it
   downloads the model if missing, points `forevercore-bots` at it and loads it once. The choice is remembered and
   Ollama is started again at the next launch.
 - **Turn off** removes the `forevercore-bots` name (the bots go back to their usual lines) and stops the Ollama the

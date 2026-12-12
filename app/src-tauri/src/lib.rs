@@ -478,6 +478,13 @@ pub fn run() {
             admin::admin_server, admin::admin_create_account, admin::admin_console, admin::admin_settings_get,
             admin::admin_settings_put
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Forever Launcher");
+        .build(tauri::generate_context!())
+        .expect("error while building Forever Launcher")
+        .run(|_app, event| {
+            // Quitting the launcher (Cmd+Q, closing the window) stops the bots' Ollama it started: it was detached so it
+            // could outlive a launcher restart, which left a model server running in the background after every quit.
+            if let tauri::RunEvent::Exit = event {
+                bots::stop_on_exit();
+            }
+        });
 }
