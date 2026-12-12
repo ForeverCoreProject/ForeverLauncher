@@ -22,7 +22,17 @@ Known issue: the very first realm login of a session can fail ("server identity 
 creates and uses its key store before the module replaces the key. Click **Reconnect** in the game, the second
 attempt works.
 
-The app is not signed by Apple. Players run once:
+## Signing the launcher itself
+
+`.github/workflows/launcher.yml` signs the launcher app with a Developer ID, the hardened runtime and Apple
+notarization when the `APPLE_*` secrets are set (README: "Signing the macOS launcher"). Players then open it with a
+double click. The hardened runtime of the launcher does not reach the game copy: the copy is started through
+`open`, so it is a separate process with its own ad hoc signature and entitlements, and `keypatch.dylib` is loaded
+by the copy, never by the launcher.
+
+Without the secrets the launcher is signed ad hoc. macOS refuses it the first time, and players click **Open
+Anyway** in System Settings > Privacy & Security. Builds made before ad hoc signing have a broken signature that
+macOS reports as "damaged"; for those, players run once:
 
 ```sh
 xattr -cr "/Applications/Forever Launcher.app"

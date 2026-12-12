@@ -29,6 +29,7 @@ services:
       LAUNCHER_MAC_URL: ${LAUNCHER_MAC_URL:-}
       LAUNCHER_REPO: ${LAUNCHER_REPO:-}
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      LAUNCHER_MAC_NOTARIZED: ${LAUNCHER_MAC_NOTARIZED:-}
       SIGNUPS_PER_IP_PER_HOUR: ${SIGNUPS_PER_IP_PER_HOUR:-3}
       # the launcher's Addons tab (README: "The Addons tab")
       WOWUP_HUB: ${WOWUP_HUB:-1}

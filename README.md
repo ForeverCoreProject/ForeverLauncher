@@ -109,8 +109,35 @@ Players can still change the server in Settings > Server (advanced).
 `app/src-tauri/resources/forever_root_ca.crt`), then `cd app && npx @tauri-apps/cli@2 build`
 (Linux needs `libwebkit2gtk-4.1-dev`).
 
-The macOS launcher works differently because of Apple's protections: [docs/MACOS.md](docs/MACOS.md). It is not
-signed by Apple, so players run `xattr -cr "/Applications/Forever Launcher.app"` once.
+The macOS launcher works differently because of Apple's protections: [docs/MACOS.md](docs/MACOS.md).
+
+### Signing the macOS launcher
+
+Without Apple credentials the workflow signs the macOS app **ad hoc**: the first time, macOS refuses to open it and
+players click **Open Anyway** in System Settings > Privacy & Security (the website explains this). To make it open
+with a plain double click, sign it with a Developer ID and have Apple notarize it. This needs a paid
+[Apple Developer Program](https://developer.apple.com/programs/) membership.
+
+1. **Certificate**: in Xcode > Settings > Accounts > Manage Certificates (or developer.apple.com > Certificates),
+   create a **Developer ID Application** certificate. In Keychain Access, export it with its private key as a `.p12`
+   file and choose a password.
+2. **Notarization key**: App Store Connect > Users and Access > Integrations > App Store Connect API, create a key
+   (Developer access). Download `AuthKey_<Key ID>.p8` (only offered once) and note the Key ID and the Issuer ID.
+3. **Repository secrets** (Settings > Secrets and variables > Actions > **Secrets**, not variables):
+
+   ```sh
+   base64 -i DeveloperID.p12 | gh secret set APPLE_CERTIFICATE
+   gh secret set APPLE_CERTIFICATE_PASSWORD --body "<p12 password>"
+   gh secret set APPLE_SIGNING_IDENTITY --body "Developer ID Application: Jane Doe (AB12CD34EF)"
+   gh secret set APPLE_API_ISSUER --body "<Issuer ID>"
+   gh secret set APPLE_API_KEY --body "<Key ID>"
+   gh secret set APPLE_API_KEY_P8 < AuthKey_<Key ID>.p8
+   ```
+
+   `security find-identity -v -p codesigning` prints the exact signing identity.
+4. Run the workflow again. The macOS job signs with the hardened runtime, notarizes, staples, and its **Check the
+   macOS signature** step fails the build if Gatekeeper would still refuse the app.
+5. Set `LAUNCHER_MAC_NOTARIZED=1` in the website's `.env`: the "Open Anyway" note disappears from the page.
 
 ## Bot chat (Bots tab)
 

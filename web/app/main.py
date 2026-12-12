@@ -60,6 +60,9 @@ COMMUNITY = community.Community(ADDONS_DIR, Path(os.environ.get('COMMUNITY_CACHE
 WOWUP = wowup.Hub(Path(os.environ.get('WOWUP_CACHE', '/tmp/forever-wowup.json')))
 WOWUP_ON = os.environ.get('WOWUP_HUB', '1') != '0'
 LAUNCHER_REPO = os.environ.get('LAUNCHER_REPO', '')
+# the macOS launcher is signed with a Developer ID and notarized (launcher.yml with the APPLE_* secrets): it opens
+# with a double click, so the page drops the "Open Anyway" note
+LAUNCHER_MAC_NOTARIZED = os.environ.get('LAUNCHER_MAC_NOTARIZED', '') in ('1', 'true', 'yes')
 GITHUB_TOKEN = os.environ.get('GITHUB_TOKEN', '')
 # signups per client IP per hour (open registration)
 RATE_PER_HOUR = int(os.environ.get('SIGNUPS_PER_IP_PER_HOUR', '3'))
@@ -281,6 +284,7 @@ async def page(request: Request, status_code: int = 200, **ctx):
         'has_ca': CA_CERT.is_file(),
         'asset_version': ASSET_VERSION,
         'downloads': await downloads(),
+        'mac_notarized': LAUNCHER_MAC_NOTARIZED,
         **ctx,
     }, status_code=status_code)
     if query_lang in i18n.TEXTS:

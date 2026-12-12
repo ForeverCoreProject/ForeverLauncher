@@ -147,6 +147,8 @@ input:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px rg
 .mac-note.mine { border-color: rgba(20, 142, 255, 0.55); }
 .mac-note p { margin: 0; flex: 1 1 340px; }
 .mac-note strong { color: var(--text); }
+.mac-note p:first-child { flex-basis: 100%; }
+.mac-note .fallback { font-size: 0.85rem; }
 .cmd { display: flex; gap: 8px; align-items: center; flex: 0 1 auto; min-width: 0; }
 .cmd code { min-width: 0; padding: 7px 10px; font-size: 0.82rem; user-select: all; word-break: normal; overflow-wrap: anywhere; }
 code { background: rgba(0, 0, 0, 0.4); padding: 1px 6px; border-radius: 4px; font-size: 0.85em; word-break: break-all; }

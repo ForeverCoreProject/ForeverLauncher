@@ -110,13 +110,16 @@
           <p>{{ t('step3_text') }}</p>
         </li>
       </ol>
+      {% if not mac_notarized %}
       <div class="mac-note card" id="mac-note">
         <p>{{ t('mac_note') }}</p>
+        <p class="fallback">{{ t('mac_fallback') }}</p>
         <div class="cmd">
           <code id="mac-cmd">xattr -cr "/Applications/Forever Launcher.app"</code>
           <button class="btn small" type="button" id="copy-mac">{{ t('copy') }}</button>
         </div>
       </div>
+      {% endif %}
     </section>
 
     <section class="block" id="nouveautes" aria-labelledby="news-title">
@@ -170,8 +173,9 @@
         mine.classList.add('primary');
       }
 
-      if (os === 'macos') document.getElementById('mac-note').classList.add('mine');
-      document.getElementById('copy-mac').addEventListener('click', async (ev) => {
+      const macNote = document.getElementById('mac-note');
+      if (macNote && os === 'macos') macNote.classList.add('mine');
+      document.getElementById('copy-mac')?.addEventListener('click', async (ev) => {
         try {
           await navigator.clipboard.writeText(document.getElementById('mac-cmd').textContent);
           ev.target.textContent = T.copied;

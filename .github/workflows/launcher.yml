@@ -8,6 +8,16 @@ name: Launcher
 #   FOREVER_WEBSITE         optional: https://... (sign-up link and news in the launcher)
 #   FOREVER_SERVER_NAME     optional: realm name shown in the launcher (default Forever)
 #
+# Secrets (Settings > Secrets and variables > Actions > Secrets), optional: sign and notarize the macOS app so it opens
+# with a double click. Without them the app is signed ad hoc and macOS asks players to allow it once in System
+# Settings > Privacy & Security > Open Anyway. README.md "Signing the macOS launcher" says how to get each one.
+#   APPLE_CERTIFICATE           base64 of the "Developer ID Application" certificate exported as .p12
+#   APPLE_CERTIFICATE_PASSWORD  password of that .p12
+#   APPLE_SIGNING_IDENTITY      e.g. "Developer ID Application: Jane Doe (AB12CD34EF)"
+#   APPLE_API_ISSUER            App Store Connect API key: Issuer ID
+#   APPLE_API_KEY               App Store Connect API key: Key ID
+#   APPLE_API_KEY_P8            App Store Connect API key: text of the AuthKey_<Key ID>.p8 file
+#
 # Actions > Launcher > Run workflow, with a version (e.g. 1.0.0) to publish the release v1.0.0; without a version
 # the builds are only kept as run artifacts. Pushing a v* tag publishes a release too.
 on:
@@ -85,14 +95,63 @@ jobs:
         working-directory: app/src-tauri
         run: cargo test --lib
 
+      - name: macOS signing
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          if [ -n "$APPLE_CERTIFICATE" ] && [ -n "$APPLE_SIGNING_IDENTITY" ]; then
+            echo "Signing with $APPLE_SIGNING_IDENTITY"
+            echo "APPLE_SIGNING_IDENTITY=$APPLE_SIGNING_IDENTITY" >> "$GITHUB_ENV"
+            if [ -n "$APPLE_API_ISSUER" ] && [ -n "$APPLE_API_KEY" ] && [ -n "$APPLE_API_KEY_P8" ]; then
+              key="$RUNNER_TEMP/AuthKey_$APPLE_API_KEY.p8"
+              printf '%s\n' "$APPLE_API_KEY_P8" > "$key"
+              {
+                echo "APPLE_API_ISSUER=$APPLE_API_ISSUER"
+                echo "APPLE_API_KEY=$APPLE_API_KEY"
+                echo "APPLE_API_KEY_PATH=$key"
+                echo "MAC_NOTARIZE=1"
+              } >> "$GITHUB_ENV"
+            else
+              echo "::warning::APPLE_API_* secrets missing: the macOS app is signed but not notarized, Gatekeeper will still block it"
+            fi
+          else
+            # ad hoc: a valid signature turns "damaged" into "Open Anyway" in System Settings, no Terminal needed
+            echo "::warning::APPLE_CERTIFICATE / APPLE_SIGNING_IDENTITY not set: the macOS app is signed ad hoc, players allow it once in System Settings > Privacy & Security"
+            echo "APPLE_SIGNING_IDENTITY=-" >> "$GITHUB_ENV"
+          fi
+
       - name: Build
         working-directory: app
         shell: bash
+        env:
+          # read by the Tauri CLI on macOS only, with APPLE_SIGNING_IDENTITY and APPLE_API_* from the step above:
+          # imports the certificate into a temporary keychain, signs with the hardened runtime, notarizes and staples
+          APPLE_CERTIFICATE: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE || '' }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
         run: |
           version="${VERSION#v}"
           config=()
           [ -n "$version" ] && config=(--config "{\"version\":\"$version\"}")
           npx --yes @tauri-apps/cli@2 build --bundles ${{ matrix.bundles }} ${{ matrix.target && format('--target {0}', matrix.target) || '' }} "${config[@]}"
+
+      - name: Check the macOS signature
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          apps=(app/src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app)
+          app="${apps[0]}"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dv "$app" 2>&1 | grep -E '^(Authority|TeamIdentifier|Signature|flags)' || true
+          if [ -n "$MAC_NOTARIZE" ]; then
+            xcrun stapler validate "$app"
+            spctl --assess --type execute --verbose=4 "$app"
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
