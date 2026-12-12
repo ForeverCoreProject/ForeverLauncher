@@ -10,7 +10,7 @@ docker/k8s/forever.yaml):
   ever rewritten; comments and every other line stay as they are.
 
 Nothing restarts here: a change takes effect when the component restarts (POST /api/admin/server), and the answer
-says which components that is. The Role in k8s/web.yaml allows get/patch of exactly these two ConfigMaps.
+says which components that is. The Role in k8s/rbac.yaml allows get/patch of exactly these two ConfigMaps.
 See docs/ADMIN_API.md.
 """
 import logging

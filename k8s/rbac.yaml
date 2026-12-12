@@ -1,0 +1,38 @@
+# The launcher's admin API (docs/ADMIN_API.md) starts, stops and restarts the server through the Kubernetes API
+# with this ServiceAccount: only the worldserver and bnetserver Deployments, and reading their pods. Its settings
+# (GET/PUT /api/admin/settings) read and merge-patch the server's forever-env and overrides ConfigMaps, nothing else.
+# The bots' chat model (/api/admin/bots/...) reads the ollama Deployment, scales it (and llama-gpu, the GPU server) to
+# 1 or 0, and restarts llama-gpu when the model changes.
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: forever-web, namespace: forever }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: forever-web, namespace: forever }
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    resourceNames: ["worldserver", "bnetserver"]
+    verbs: ["get", "list", "patch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments/scale"]
+    resourceNames: ["worldserver", "bnetserver"]
+    verbs: ["get", "patch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "deployments/scale"]
+    resourceNames: ["ollama", "llama-gpu"]
+    verbs: ["get", "patch"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list"]
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames: ["forever-env", "overrides"]
+    verbs: ["get", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: forever-web, namespace: forever }
+subjects: [{ kind: ServiceAccount, name: forever-web, namespace: forever }]
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: forever-web }

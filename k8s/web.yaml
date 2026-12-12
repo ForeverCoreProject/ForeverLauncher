@@ -1,47 +1,3 @@
-# Account sign-up website, added to the ForeverCore server's kind cluster and "forever" namespace
-# (ForeverCore, branch docker: docker/k8s). Reads the server's forever-env ConfigMap and forever-secrets
-# (DB_PASSWORD); its own SOAP password is in forever-web-secrets. See k8s/README.md.
-# ---------------- admin API permissions ----------------
-# The launcher's admin API (docs/ADMIN_API.md) starts, stops and restarts the server through the Kubernetes API
-# with this ServiceAccount: only the worldserver and bnetserver Deployments, and reading their pods. Its settings
-# (GET/PUT /api/admin/settings) read and merge-patch the server's forever-env and overrides ConfigMaps, nothing else.
-# The bots' chat model (/api/admin/bots/...) reads the ollama Deployment, scales it (and llama-gpu, the GPU server) to
-# 1 or 0, and restarts llama-gpu when the model changes.
-apiVersion: v1
-kind: ServiceAccount
-metadata: { name: forever-web, namespace: forever }
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: Role
-metadata: { name: forever-web, namespace: forever }
-rules:
-  - apiGroups: ["apps"]
-    resources: ["deployments"]
-    resourceNames: ["worldserver", "bnetserver"]
-    verbs: ["get", "list", "patch"]
-  - apiGroups: ["apps"]
-    resources: ["deployments/scale"]
-    resourceNames: ["worldserver", "bnetserver"]
-    verbs: ["get", "patch"]
-  - apiGroups: ["apps"]
-    resources: ["deployments", "deployments/scale"]
-    resourceNames: ["ollama", "llama-gpu"]
-    verbs: ["get", "patch"]
-  - apiGroups: [""]
-    resources: ["pods"]
-    verbs: ["get", "list"]
-  - apiGroups: [""]
-    resources: ["configmaps"]
-    resourceNames: ["forever-env", "overrides"]
-    verbs: ["get", "patch"]
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata: { name: forever-web, namespace: forever }
-subjects: [{ kind: ServiceAccount, name: forever-web, namespace: forever }]
-roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: forever-web }
----
-# ---------------- web ----------------
 apiVersion: v1
 kind: Service
 metadata: { name: web, namespace: forever }
@@ -79,16 +35,15 @@ spec:
             - name: CURSEFORGE_API_KEY
               valueFrom: { secretKeyRef: { name: curseforge, key: apiKey, optional: true } }
           ports: [{ containerPort: 8000 }]
+          resources:
+            requests: { cpu: 50m, memory: 256Mi }
+            limits: { memory: 2Gi }
           volumeMounts:
             - { name: certs, mountPath: /certs, readOnly: true }
       volumes:
-        - { name: certs, hostPath: { path: /forever/certs, type: Directory } }
----
-apiVersion: v1
-kind: Service
-metadata: { name: web-ext, namespace: forever }
-spec:
-  type: NodePort
-  selector: { app: web }
-  ports:
-    - { name: http, port: 8000, targetPort: 8000, nodePort: 31088 }
+        # Only the CA certificate (players download it): forever-certs also holds the server key, which this pod
+        # has no use for, so it is not mounted here.
+        - name: certs
+          secret:
+            secretName: forever-certs
+            items: [{ key: forever_root_ca.crt, path: ca/forever_root_ca.crt }]

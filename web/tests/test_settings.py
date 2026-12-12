@@ -19,7 +19,7 @@ EXAMPLE = '# Copy to worldserver.conf (same folder)\n# Rate.XP.Kill = 2\n'
 
 
 class FakeConfigMaps:
-    """An httpx transport standing in for the Kubernetes API, with the Role of k8s/web.yaml: get and patch of
+    """An httpx transport standing in for the Kubernetes API, with the Role of k8s/rbac.yaml: get and patch of
     forever-env and overrides only, everything else 403."""
 
     def __init__(self):

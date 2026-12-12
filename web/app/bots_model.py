@@ -1,12 +1,12 @@
 """The bots' chat model for the launcher's admin API: /api/admin/bots/...
 
 The bot-bridge sidecar (in the worldserver pod) asks an OpenAI-compatible server at BOT_BRIDGE_URL for model
-BOT_BRIDGE_MODEL, both from the ConfigMap forever-env. In the kind cluster that server is the `ollama` Deployment and
-Service of the ForeverCore server (branch kind-ollama, docker/k8s/overlays/kind/ollama.yaml). From here the launcher
+BOT_BRIDGE_MODEL, both from the ConfigMap forever-env. In the cluster that server is the `ollama` Deployment and
+Service of the ForeverCore server (branch eks, docker/k8s/overlays/eks/ollama.yaml). From here the launcher
 lists, pulls and deletes Ollama's models, starts and stops Ollama, and picks the model the bots use.
 
 Ollama is reached at OLLAMA_URL, by default BOT_BRIDGE_URL without its /v1 (the pod's environment), else
-http://ollama:11434. Kubernetes calls go through admin.k8s with the Role of k8s/web.yaml: get/patch of the ollama
+http://ollama:11434. Kubernetes calls go through admin.k8s with the Role of k8s/rbac.yaml: get/patch of the ollama
 Deployment and its scale, and forever-env through settings.py. See docs/ADMIN_API.md.
 """
 import asyncio

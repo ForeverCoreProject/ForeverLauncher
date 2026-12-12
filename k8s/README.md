@@ -1,42 +1,118 @@
-# The website in the ForeverCore kind cluster
+# The website in the server's EKS cluster
 
-Adds the sign-up website to the kind cluster the ForeverCore server runs in (ForeverCore, branch `docker`:
-`docker/k8s/README.md`). Set the server up first; the cluster already maps the website's port 8088 and mounts the
-server's certificates at `/forever/certs`.
+The sign-up website and the launcher's admin API run in the ForeverCore server's AWS EKS cluster and `forever`
+namespace (ForeverCore, branch `eks`: `docker/terraform` and `docker/k8s/README.md`, "AWS EKS"). Set the server up
+first: it creates the namespace, `forever-env`, `forever-secrets` and `forever-certs`, which the website reads, and
+terraform creates the ECR repository `forever-web` and installs the AWS Load Balancer Controller.
 
-```sh
-docker compose build            # produces forever-web:latest
-kind load docker-image forever-web:latest --name wow-forever
+| File | What it is |
+|---|---|
+| `kustomization.yaml` | The three files below in namespace `forever`, with the bare image name `forever-web`. |
+| `rbac.yaml` | The ServiceAccount `forever-web` and its Role for the admin API (below). |
+| `web.yaml` | The Deployment and its Service on port 8000; the CA certificate (players download it) from `forever-certs`. |
+| `ingress.yaml` | An internet-facing ALB, HTTP on port 80, named `forever-web` (terraform's DNS looks it up by that name). |
 
-kubectl --context kind-wow-forever -n forever create secret generic forever-web-secrets \
-  --from-literal=SOAP_PASSWORD="$(openssl rand -hex 16)"
+Nothing here names an account: the registry, the image tag, the launcher download URLs and the addons list belong to
+one deployment, so they go in a kustomization of your own, outside the repository, that uses this directory as a
+resource (kustomize needs a relative path to it, and `--load-restrictor LoadRestrictionsNone` to follow it):
 
-kubectl --context kind-wow-forever -n forever apply -f k8s/web.yaml
+```yaml
+# ~/.config/forever/eks/web/kustomization.yaml (for example)
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: forever
+resources:
+  - ../../../../path/to/ForeverCoreClient/k8s
+images:
+  - name: forever-web
+    newName: <account>.dkr.ecr.<region>.amazonaws.com/forever-web   # terraform output -raw ecr_registry
+    newTag: "<commit>"
+patches:
+  - target: { kind: Deployment, name: web }
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: { name: LAUNCHER_MAC_URL, value: "https://<launcher_downloads_domain>/launchers/<file>" }
 ```
 
-Sign up at `http://127.0.0.1:8088`. The website reads the server's `forever-env` ConfigMap (PUBLIC_ADDRESS,
-REALM_NAME, …) and the server's `DB_PASSWORD` from `forever-secrets`; it creates its SOAP admin account in the
-auth database on start, once the worldserver has finished its first database import.
+## Deploying
 
-`web.yaml` also creates the ServiceAccount `forever-web` and a Role that lets the website scale and restart only
-the worldserver and bnetserver Deployments and read pods: the launcher's admin API (`docs/ADMIN_API.md`) uses it.
+The cluster's nodes are arm64 (Graviton). From a clean `main`, on an arm64 machine (or with `--platform linux/arm64`):
+
+```sh
+REG=$(terraform -chdir=<ForeverCore>/docker/terraform output -raw ecr_registry)
+TAG=$(git rev-parse --short HEAD)
+aws ecr get-login-password | docker login -u AWS --password-stdin "$REG"
+docker build -t "$REG/forever-web:$TAG" web
+docker push "$REG/forever-web:$TAG"
+```
+
+The first time, create the website's own SOAP password:
+
+```sh
+kubectl --context forever -n forever create secret generic forever-web-secrets \
+  --from-literal=SOAP_PASSWORD="$(openssl rand -hex 16)"
+```
+
+Then set `newTag` to `$TAG` in your kustomization and apply it:
+
+```sh
+kubectl kustomize --load-restrictor LoadRestrictionsNone <your kustomization> | kubectl --context forever diff -f -
+kubectl kustomize --load-restrictor LoadRestrictionsNone <your kustomization> | kubectl --context forever apply -f -
+kubectl --context forever -n forever rollout status deploy/web
+kubectl --context forever -n forever get ingress web   # ADDRESS: the ALB, after a minute or two the first time
+```
+
+Always change the tag in the kustomization rather than with `kubectl set image`: the next apply would put the old
+tag back.
+
+The website reads the server's `forever-env` ConfigMap (PUBLIC_ADDRESS, REALM_NAME, …) and `DB_PASSWORD` from
+`forever-secrets`; it creates its SOAP admin account in the auth database on start, once the worldserver has finished
+its first database import. The ALB appends the player's address as the last `X-Forwarded-For` entry, which is the
+one the sign-up rate limit reads (`web/app/main.py`, `client_ip`), so the limit is per player, not per load balancer.
+
+## HTTPS
+
+With a domain in Route 53 (ForeverCore terraform `domain` + `hosted_zone_id`), terraform issues an ACM certificate;
+patch the Ingress in your kustomization:
+
+```yaml
+alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]'
+alb.ingress.kubernetes.io/ssl-redirect: "443"
+alb.ingress.kubernetes.io/certificate-arn: <terraform output -raw website_certificate_arn>
+```
+
+then set `website_alb_ready = true` and `terraform apply` again: it points `<domain>` and `www.<domain>` at the ALB.
+
+## The admin API's permissions
+
+The Role lets the website scale and restart only the worldserver and bnetserver Deployments (and the bots' `ollama`
+and `llama-gpu`), read pods, and merge-patch the server's `forever-env` and `overrides` ConfigMaps: the launcher's
+admin API (`docs/ADMIN_API.md`, "Kubernetes permissions") uses it. It is plain namespaced RBAC with the pod's own
+ServiceAccount token.
 
 ## The Addons tab
 
 The website reads the server's own addons from `/addons` (zips, `catalog.json`, the optional `sources.json` of
-community GitHub repositories; README: "The Addons tab"). In the cluster, put them in the image as a thin layer on
-top of the website image, then load it as above:
+community GitHub repositories; README: "The Addons tab"). Mount them from a ConfigMap in your kustomization:
 
-```sh
-mkdir -p /tmp/web-addons/addons && cp /path/to/addons/* /tmp/web-addons/addons/
-printf 'FROM forever-web:latest\nCOPY addons /addons\n' > /tmp/web-addons/Dockerfile
-docker build -t forever-web:addons /tmp/web-addons
-kind load docker-image forever-web:addons --name wow-forever
-kubectl --context kind-wow-forever -n forever set image deploy/web web=forever-web:addons
+```yaml
+configMapGenerator:
+  - name: web-addons
+    files: [sources.json]
+patches:
+  - target: { kind: Deployment, name: web }
+    patch: |-
+      - op: add
+        path: /spec/template/spec/volumes/-
+        value: { name: addons, configMap: { name: web-addons } }
+      - op: add
+        path: /spec/template/spec/containers/0/volumeMounts/-
+        value: { name: addons, mountPath: /addons, readOnly: true }
 ```
 
 WowUp Hub is on by default. CurseForge stays off until its key is in the `curseforge` secret:
 
 ```sh
-kubectl --context kind-wow-forever -n forever create secret generic curseforge --from-file=apiKey=/dev/stdin
+kubectl --context forever -n forever create secret generic curseforge --from-file=apiKey=/dev/stdin
 ```

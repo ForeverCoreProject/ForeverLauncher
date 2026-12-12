@@ -1,0 +1,14 @@
+# The account sign-up website and the launcher's admin API, in the ForeverCore server's EKS cluster and "forever"
+# namespace (ForeverCore docker/terraform and docker/k8s). Reads the server's forever-env ConfigMap, DB_PASSWORD from
+# forever-secrets and the CA certificate from forever-certs; its own SOAP password is in forever-web-secrets.
+#
+# The image here is the bare name forever-web: a deployment's own kustomization uses this directory as a resource
+# and sets the registry and tag (and its launcher URLs and addons), so nothing account-specific is in git. See
+# k8s/README.md.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: forever
+resources:
+  - rbac.yaml
+  - web.yaml
+  - ingress.yaml

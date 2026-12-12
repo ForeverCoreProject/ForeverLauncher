@@ -225,8 +225,8 @@ Other errors: a body that is not a JSON object is 400 `{"error":"invalid_json"}`
 ### The bots' chat model
 
 The bot-bridge sidecar (in the worldserver pod) asks the OpenAI-compatible server at `BOT_BRIDGE_URL` for the model
-`BOT_BRIDGE_MODEL`, both from `forever-env`, read when worldserver starts. In the kind cluster that server is the
-`ollama` Deployment and Service (ForeverCore, branch `kind-ollama`, `docker/k8s/overlays/kind/ollama.yaml`). These
+`BOT_BRIDGE_MODEL`, both from `forever-env`, read when worldserver starts. In the cluster that server is the
+`ollama` Deployment and Service (ForeverCore, branch `eks`, `docker/k8s/overlays/eks/ollama.yaml`). These
 endpoints (`web/app/bots_model.py`) manage its models, start and stop it, and choose the bots' model.
 
 The website reaches Ollama at `OLLAMA_URL`; by default that is `BOT_BRIDGE_URL` of its own environment without the
@@ -316,7 +316,7 @@ it can be chosen first and pulled once Ollama runs.
 
 ## Kubernetes permissions
 
-`k8s/web.yaml` runs the website as the ServiceAccount `forever-web`, bound by a Role in namespace `forever` to:
+The website runs as the ServiceAccount `forever-web` (`k8s/rbac.yaml`), bound by a Role in namespace `forever` to:
 
 | API group | Resource | Names | Verbs |
 |---|---|---|---|

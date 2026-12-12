@@ -1,4 +1,4 @@
-"""/api/admin/bots/... against a fake Ollama and a fake Kubernetes API with the Role of k8s/web.yaml."""
+"""/api/admin/bots/... against a fake Ollama and a fake Kubernetes API with the Role of k8s/rbac.yaml."""
 import asyncio
 import copy
 import json
@@ -33,7 +33,7 @@ PULL_LINES = [
 
 
 class FakeK8s:
-    """The Kubernetes API with the Role of k8s/web.yaml: forever-env and overrides get/patch; the ollama Deployment
+    """The Kubernetes API with the Role of k8s/rbac.yaml: forever-env and overrides get/patch; the ollama Deployment
     and its scale get/patch. Everything else 403."""
 
     def __init__(self):

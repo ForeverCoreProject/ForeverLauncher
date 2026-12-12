@@ -1,0 +1,21 @@
+# Internet-facing ALB made by the AWS Load Balancer Controller (ForeverCore docker/terraform installs it). HTTP only:
+# without a domain there is no ACM certificate. With one, add the annotations in k8s/README.md, "HTTPS".
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: web
+  namespace: forever
+  annotations:
+    alb.ingress.kubernetes.io/load-balancer-name: forever-web
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}]'
+    alb.ingress.kubernetes.io/healthcheck-path: /healthz
+spec:
+  ingressClassName: alb
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: web, port: { number: 8000 } } }

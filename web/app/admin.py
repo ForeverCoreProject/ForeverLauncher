@@ -5,7 +5,7 @@ The caller authenticates with its launcher token (`Authorization: Bearer <64 hex
 /bnetserver/launcher/remember/. bnetserver stores SHA-256(token) as uppercase hex in auth.battlenet_launcher_tokens;
 the Battle.net account behind it must own a game account with SecurityLevel >= 3. See docs/ADMIN_API.md.
 
-Start/stop/restart talk to the Kubernetes API with the pod's ServiceAccount (k8s/web.yaml grants exactly that);
+Start/stop/restart talk to the Kubernetes API with the pod's ServiceAccount (k8s/rbac.yaml grants exactly that);
 outside Kubernetes (Docker Compose) they answer 501.
 """
 import asyncio
