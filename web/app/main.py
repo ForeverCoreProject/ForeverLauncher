@@ -437,4 +437,5 @@ from . import admin, settings  # noqa: E402
 
 app.include_router(admin.router)
 app.include_router(settings.router)
+app.include_router(settings.bots_model.router)
 app.add_exception_handler(admin.ApiError, admin.api_error_handler)

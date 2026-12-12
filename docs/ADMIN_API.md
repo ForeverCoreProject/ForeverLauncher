@@ -1,8 +1,8 @@
 # Admin API
 
 The website (`web/app/admin.py`) exposes a small JSON API that the launcher uses for server administration:
-status, start/stop/restart, account creation, the worldserver console and server settings. Everything is under
-`/api/admin/`.
+status, start/stop/restart, account creation, the worldserver console, server settings and the bots' chat model.
+Everything is under `/api/admin/`.
 Answers carry machine codes (`"error": "forbidden"`), never prose; the launcher translates them.
 
 ## Authentication
@@ -201,7 +201,8 @@ Sets the given keys only; `null` goes back to the server default (removes the en
 | the Kubernetes API refused or failed | 502 | `{"error":"orchestrator_error"}` |
 
 - Every value is checked before anything is written; one bad value writes nothing. `reason` is one of
-  `unknown_key`, `not_bool`, `not_int`, `not_float`, `not_string`, `out_of_range`, `bad_length`, `bad_format`.
+  `unknown_key`, `not_bool`, `not_int`, `not_float`, `not_string`, `out_of_range`, `bad_length`, `bad_format`,
+  `model_not_installed`.
   Booleans are JSON `true`/`false` (not 0/1), `int` keys refuse `10.0`, numbers are never strings.
   `REALM_NAME` has no leading or trailing space, no control character and no backslash (the entrypoint writes it
   into a MySQL string). `BOT_BRIDGE_MODEL` is letters, digits and `. _ : / @ + -`. `CLIENT_BUILD` is build
@@ -215,7 +216,103 @@ Sets the given keys only; `null` goes back to the server default (removes the en
   lines of that key are dropped), removed for `null`, or appended at the end. Comments, blank lines, other keys and
   the line endings stay as they are; the ConfigMap's other keys (`worldserver.conf.example`, ...) are not sent.
 
+- A new `BOT_BRIDGE_MODEL` (different from the stored one) must be installed in Ollama when the bridge uses the
+  in-cluster Ollama and Ollama answers, as for `POST /api/admin/bots/model/select`; otherwise
+  `reason` is `model_not_installed` and nothing is written. A stopped or unreachable Ollama does not block it.
+
 Other errors: a body that is not a JSON object is 400 `{"error":"invalid_json"}`.
+
+### The bots' chat model
+
+The bot-bridge sidecar (in the worldserver pod) asks the OpenAI-compatible server at `BOT_BRIDGE_URL` for the model
+`BOT_BRIDGE_MODEL`, both from `forever-env`, read when worldserver starts. In the kind cluster that server is the
+`ollama` Deployment and Service (ForeverCore, branch `kind-ollama`, `docker/k8s/overlays/kind/ollama.yaml`). These
+endpoints (`web/app/bots_model.py`) manage its models, start and stop it, and choose the bots' model.
+
+The website reaches Ollama at `OLLAMA_URL`; by default that is `BOT_BRIDGE_URL` of its own environment without the
+trailing `/v1`, else `http://ollama:11434`. Model names follow the `BOT_BRIDGE_MODEL` rules (1-128 characters,
+letters, digits and `. _ : / @ + -`); a name without a tag means `:latest`, as for Ollama, so `llama3.2` and
+`llama3.2:latest` are the same model. A bad name is 400 `{"error":"invalid_model"}`.
+
+#### `GET /api/admin/bots/model`
+
+```json
+{
+  "in_cluster": true, "bridge_on": true, "bridge_url": "http://ollama:11434/v1", "active_model": "llama3.2:3b",
+  "ollama": {"replicas": 1, "ready": true, "image": "ollama/ollama:0.40.18", "reachable": true, "version": "0.40.18"},
+  "models": [{"name": "llama3.2:3b", "size": 2019393189, "modified": "2026-12-12T19:16:44.919878915Z"}],
+  "pull": {"model": "qwen2.5:1.5b", "status": "pulling 6a0746a1ec1a", "completed": 400, "total": 1000,
+           "done": false, "error": null, "started": "2026-12-12T19:30:00Z"}
+}
+```
+
+- `bridge_on`, `bridge_url`, `active_model`: `BOT_BRIDGE`, `BOT_BRIDGE_URL` and `BOT_BRIDGE_MODEL` of `forever-env`
+  (in Docker Compose, of the website's environment); `active_model` is `forevercore-bots` when unset.
+- `in_cluster`: `bridge_url`'s host is the in-cluster Service (`ollama`, `ollama.forever`, `ollama.forever.svc` or
+  `ollama.forever.svc.cluster.local`).
+- `ollama.replicas`, `ready` (ready replicas >= `replicas` > 0) and `image` come from the `ollama` Deployment; 0,
+  false and `""` when it cannot be read or outside Kubernetes. `reachable` is whether Ollama answered `/api/tags`;
+  `version` is its `/api/version` (null when not reachable).
+- `models`: Ollama's `/api/tags` (`size` in bytes, `modified` is Ollama's `modified_at`); `[]` when not reachable.
+- `pull`: the current or last pull (below), kept until the next one starts; null when none since the website started.
+
+`forever-env` unreadable: 502 `{"error":"orchestrator_error"}`.
+
+#### `POST /api/admin/bots/model/pull`
+
+```json
+{"model": "qwen2.5:1.5b"}
+```
+
+Answers 202 `{"ok":true}` and pulls in the background (Ollama's streamed `POST /api/pull`), inside the website's
+process: only one pull at a time, a second one is 409 `{"error":"pull_running"}`. Its status, in `pull` of the GET:
+
+| Field | |
+|---|---|
+| `model` | the model being pulled |
+| `status` | Ollama's status text (`pulling manifest`, `pulling <digest>`, `verifying sha256 digest`, `writing manifest`, `success`); `starting` before its first line |
+| `completed`, `total` | bytes of the layer being downloaded (Ollama reports layer by layer); 0 before the first layer |
+| `done` | the pull ended, successfully or not |
+| `error` | null, Ollama's error text (`pull model manifest: file does not exist`), `incomplete` when the stream ended before `success`, or the connection error's name (`ConnectError`) when Ollama could not be reached |
+| `started` | when it was started (UTC) |
+
+A pull is lost if the website restarts; Ollama keeps the layers it already has, so pulling again resumes.
+
+#### `DELETE /api/admin/bots/model/{name}`
+
+Deletes an installed model (`name` may contain `/`). 200 `{"ok":true}`; 409 `{"error":"model_active"}` when it is
+`active_model`; 404 `{"error":"model_not_installed"}` when Ollama does not have it; 502
+`{"error":"ollama_unavailable"}` when Ollama does not answer.
+
+#### `POST /api/admin/bots/ollama`
+
+```json
+{"on": true}
+```
+
+Scales the `ollama` Deployment to 1 (`true`) or 0 (merge patch of `deployments/ollama/scale`): 202 `{"ok":true}`.
+`on` not a boolean: 400 `{"error":"bad_request"}`; outside Kubernetes 501 `{"error":"not_supported"}`; the
+Kubernetes API refused or failed: 502 `{"error":"orchestrator_error"}`. Stopping Ollama while `bridge_on` leaves the
+bots without chat until it runs again.
+
+#### `POST /api/admin/bots/model/select`
+
+```json
+{"model": "qwen2.5:1.5b"}
+```
+
+Sets `BOT_BRIDGE_MODEL` in `forever-env` (the same guarded merge patch as `PUT /api/admin/settings`). Answers
+200 `{"ok":true,"restart":["worldserver"]}`, or `"restart":[]` when it already was that model (nothing written).
+Restart worldserver with `POST /api/admin/server` to apply it.
+
+| Result | Status | Body |
+|---|---|---|
+| `in_cluster`, Ollama answers and does not have the model | 400 | `{"error":"model_not_installed"}` |
+| not running in Kubernetes | 501 | `{"error":"not_supported"}` |
+| the Kubernetes API refused or failed | 502 | `{"error":"orchestrator_error"}` |
+
+When the bridge does not use the in-cluster Ollama, or Ollama does not answer (stopped), the model is not checked:
+it can be chosen first and pulled once Ollama runs.
 
 ## Kubernetes permissions
 
@@ -226,11 +323,12 @@ Other errors: a body that is not a JSON object is 400 `{"error":"invalid_json"}`
 | apps | deployments | worldserver, bnetserver | get, list, patch |
 | apps | deployments/scale | worldserver, bnetserver | get, patch |
 | (core) | pods | all in the namespace | get, list |
+| apps | deployments, deployments/scale | ollama | get, patch |
 | (core) | configmaps | forever-env, overrides | get, patch |
 
 The website calls `https://kubernetes.default.svc` with the projected token and CA under
 `/var/run/secrets/kubernetes.io/serviceaccount` (read on every call, as the token rotates); no kubectl and no
-Kubernetes client library. It cannot touch mysql, Secrets, any other ConfigMap or itself.
+Kubernetes client library. It cannot touch mysql, Secrets, any other ConfigMap or Deployment, or itself.
 
 ## Tests
 
@@ -239,4 +337,4 @@ docker run --rm -v "$PWD/web":/src:ro python:3.12-slim sh -c \
   'cp -r /src /w && cd /w && pip install -q -r requirements-test.txt && python -m pytest -q tests'
 ```
 
-No database, SOAP or Kubernetes is needed: the tests replace each with a fake.
+No database, SOAP, Kubernetes or Ollama is needed: the tests replace each with a fake.

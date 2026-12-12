@@ -20,7 +20,7 @@ from dataclasses import dataclass
 
 from fastapi import APIRouter, Request
 
-from . import admin
+from . import admin, bots_model
 
 log = logging.getLogger('forever-web.settings')
 
@@ -282,6 +282,12 @@ async def put_settings(request: Request):
     except admin.K8sError as ex:
         log.warning('admin %s: settings: reading the ConfigMaps failed: %s', who, ex)
         raise admin.error(502, 'orchestrator_error') from ex
+
+    # a new chat model must be one the in-cluster Ollama has (not checked when it does not answer)
+    model = wanted.get('BOT_BRIDGE_MODEL')
+    env = env_cm.get('data') or {}
+    if model is not None and env.get('BOT_BRIDGE_MODEL') != model and await bots_model.model_missing(env, model):
+        raise admin.error(400, 'invalid_setting', key='BOT_BRIDGE_MODEL', reason='model_not_installed')
 
     def env_patch(cm):
         env = cm.get('data') or {}
