@@ -55,6 +55,8 @@ class FakeK8s:
             return httpx.Response(200, json=copy.deepcopy(self.env))
         if path == NS + 'overrides':
             return httpx.Response(200, json={'metadata': {'resourceVersion': '20'}, 'data': {'worldserver.conf': ''}})
+        if path in (DEPLOY + 'llama-gpu', DEPLOY + 'llama-gpu/scale') and method == 'PATCH':
+            return httpx.Response(200, json={})
         if path == DEPLOY + 'ollama/scale':
             if method == 'PATCH':
                 self.replicas = body['spec']['replicas']
@@ -182,7 +184,8 @@ def test_get_model_ollama_stopped(client, k8s, ollama):
 @pytest.mark.parametrize('url,inside', [
     ('http://ollama:11434/v1', True), ('http://ollama.forever.svc.cluster.local:11434/v1', True),
     ('http://ollama.forever:11434/v1', True), ('http://host.lima.internal:11434/v1', False),
-    ('http://ollama.other:11434/v1', False), ('', False), ('http://[bad', False)])
+    ('http://ollama.other:11434/v1', False), ('', False), ('http://[bad', False),
+    ('http://llama-gpu:8080/v1', True), ('http://llama-gpu.forever.svc:8080/v1', True)])
 def test_in_cluster(client, k8s, ollama, url, inside):
     k8s.env['data']['BOT_BRIDGE_URL'] = url
     assert client.get('/api/admin/bots/model', headers=auth()).json()['in_cluster'] is inside
@@ -226,7 +229,8 @@ def test_admin_only(client, k8s, ollama, method, path, body):
     ({'OLLAMA_URL': 'http://x:1/', 'BOT_BRIDGE_URL': 'http://y:2/v1'}, 'http://x:1'),
     ({'BOT_BRIDGE_URL': 'http://host.lima.internal:11434/v1'}, 'http://host.lima.internal:11434'),
     ({'BOT_BRIDGE_URL': 'http://ollama:11434/v1/'}, 'http://ollama:11434'),
-    ({}, 'http://ollama:11434')])
+    ({}, 'http://ollama:11434'),
+    ({'BOT_BRIDGE_URL': 'http://llama-gpu:8080/v1'}, 'http://ollama:11434')])
 def test_ollama_url(monkeypatch, env, url):
     for key in ('OLLAMA_URL', 'BOT_BRIDGE_URL'):
         monkeypatch.delenv(key, raising=False)
@@ -482,3 +486,29 @@ def test_only_ollama_and_forever_env_are_touched(client, k8s, ollama):
     assert {c[0] for c in k8s.calls} == {'GET', 'PATCH'}
     deployment_calls = {(c[0], c[1]) for c in k8s.calls if c[1].startswith(DEPLOY)}
     assert deployment_calls == {('GET', DEPLOY + 'ollama'), ('PATCH', DEPLOY + 'ollama/scale')}
+
+
+# ---------------- llama-gpu (llama.cpp on the GPU, models from Ollama's store) ----------------
+
+def test_scale_also_scales_gpu_server(client, k8s):
+    k8s.env['data']['BOT_BRIDGE_URL'] = 'http://llama-gpu:8080/v1'
+    r = client.post('/api/admin/bots/ollama', headers=auth(), json={'on': False})
+    assert r.status_code == 202
+    assert k8s.patches() == [(DEPLOY + 'ollama/scale', {'spec': {'replicas': 0}}),
+                             (DEPLOY + 'llama-gpu/scale', {'spec': {'replicas': 0}})]
+
+
+def test_select_restarts_gpu_server(client, k8s, ollama):
+    k8s.env['data']['BOT_BRIDGE_URL'] = 'http://llama-gpu:8080/v1'
+    r = select(client, 'qwen2.5:0.5b')
+    assert r.status_code == 200 and r.json() == {'ok': True, 'restart': ['worldserver']}
+    paths = [p for p, _ in k8s.patches()]
+    assert paths == [NS + 'forever-env', DEPLOY + 'llama-gpu']
+    restart = k8s.patches()[1][1]
+    assert 'kubectl.kubernetes.io/restartedAt' in restart['spec']['template']['metadata']['annotations']
+
+
+def test_select_unchanged_does_not_restart_gpu_server(client, k8s, ollama):
+    k8s.env['data']['BOT_BRIDGE_URL'] = 'http://llama-gpu:8080/v1'
+    r = select(client, k8s.env['data']['BOT_BRIDGE_MODEL'])
+    assert r.json() == {'ok': True, 'restart': []} and k8s.patches() == []

@@ -27,6 +27,8 @@ log = logging.getLogger('forever-web.bots')
 router = APIRouter(prefix='/api/admin/bots')
 
 OLLAMA_DEPLOYMENT = 'ollama'
+# llama.cpp serving the active model from Ollama's store on the GPU (colima krunkit); Ollama stays for downloads.
+GPU_DEPLOYMENT = 'llama-gpu'
 DEFAULT_OLLAMA_URL = 'http://ollama:11434'
 MODEL_KEY = 'BOT_BRIDGE_MODEL'
 # tests swap this for an httpx.MockTransport
@@ -43,24 +45,39 @@ def now() -> str:
 
 # ---------------- configuration ----------------
 
+def bridge_host(bridge_url: str) -> str:
+    try:
+        return (urlsplit(bridge_url).hostname or '').lower()
+    except ValueError:
+        return ''
+
+
+def _service_hosts(name: str) -> set[str]:
+    service = f'{name}.{admin.k8s_namespace()}'
+    return {name, service, service + '.svc', service + '.svc.cluster.local'}
+
+
+def bridge_on_gpu(bridge_url: str) -> bool:
+    """Whether the bridge talks to the in-cluster llama-gpu Service (llama.cpp on the GPU)."""
+    return bridge_host(bridge_url) in _service_hosts(GPU_DEPLOYMENT)
+
+
+def bridge_in_cluster(bridge_url: str) -> bool:
+    """Whether the bridge talks to a model server in the cluster: the ollama Service, or llama-gpu (which serves
+    models from Ollama's store)."""
+    host = bridge_host(bridge_url)
+    return host in _service_hosts(OLLAMA_DEPLOYMENT) or host in _service_hosts(GPU_DEPLOYMENT)
+
+
 def ollama_url() -> str:
     explicit = os.environ.get('OLLAMA_URL', '').strip()
     if explicit:
         return explicit.rstrip('/')
     bridge = os.environ.get('BOT_BRIDGE_URL', '').strip().rstrip('/')
-    if bridge:
+    # llama-gpu is not Ollama: models are still managed by the ollama Service
+    if bridge and not bridge_on_gpu(bridge):
         return bridge[:-3] if bridge.endswith('/v1') else bridge
     return DEFAULT_OLLAMA_URL
-
-
-def bridge_in_cluster(bridge_url: str) -> bool:
-    """Whether the bridge talks to the in-cluster ollama Service (http://ollama:11434/v1 and longer forms)."""
-    try:
-        host = (urlsplit(bridge_url).hostname or '').lower()
-    except ValueError:
-        return False
-    service = f'{OLLAMA_DEPLOYMENT}.{admin.k8s_namespace()}'
-    return host in {OLLAMA_DEPLOYMENT, service, service + '.svc', service + '.svc.cluster.local'}
 
 
 def full_name(model: str) -> str:
@@ -289,10 +306,19 @@ async def scale_ollama(request: Request):
     try:
         await admin.k8s('PATCH', admin.deployment_path(OLLAMA_DEPLOYMENT, '/scale'),
                         json={'spec': {'replicas': 1 if on else 0}})
+        # when the bots are served on the GPU, on/off means that server too
+        if bridge_on_gpu(await current_bridge_url()):
+            await admin.k8s('PATCH', admin.deployment_path(GPU_DEPLOYMENT, '/scale'),
+                            json={'spec': {'replicas': 1 if on else 0}})
     except admin.K8sError as ex:
         log.warning('admin %s: bots: scaling ollama failed: %s', who, ex)
         raise admin.error(502, 'orchestrator_error') from ex
     return JSONResponse({'ok': True}, status_code=202)
+
+
+async def current_bridge_url() -> str:
+    env_cm = await admin.k8s('GET', settings.configmap_path(settings.ENV_CONFIGMAP))
+    return (env_cm.get('data') or {}).get('BOT_BRIDGE_URL', '')
 
 
 @router.post('/model/select')
@@ -324,4 +350,11 @@ async def select_model(request: Request):
         raise admin.error(502, 'orchestrator_error') from ex
     if changed:
         log.info('admin %s: bots: model %s', who, model)
+        # llama-gpu loads the model named in forever-env when it starts: restart it so it serves the new one
+        if bridge_on_gpu(env.get('BOT_BRIDGE_URL', '')):
+            try:
+                await admin.k8s_act('restart', GPU_DEPLOYMENT)
+            except admin.K8sError as ex:
+                log.warning('admin %s: bots: restarting %s failed: %s', who, GPU_DEPLOYMENT, ex)
+                raise admin.error(502, 'orchestrator_error') from ex
     return {'ok': True, 'restart': ['worldserver'] if changed else []}
