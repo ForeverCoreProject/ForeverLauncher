@@ -1,0 +1,483 @@
+mod addons;
+mod admin;
+mod api;
+mod bots;
+mod config;
+// macOS: only the entropy is used (see macos.rs); the rest is kept for its tests
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+mod dpapi;
+mod game;
+mod i18n;
+#[cfg(target_os = "macos")]
+mod macos;
+// macOS: no external memory patch (see macos.rs); kept for its tests
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+mod patcher;
+mod system;
+
+use config::{Session, Settings};
+use i18n::{t, tf};
+use serde::Serialize;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
+#[cfg(not(target_os = "macos"))]
+use std::time::Duration;
+use tauri::{AppHandle, Emitter, State};
+
+#[cfg(windows)]
+pub use system::admin_setup;
+
+struct AppState {
+    settings: Mutex<Settings>,
+    playing: AtomicBool,
+    /// The logged-in account is a server administrator: the Bots and Server tabs are shown.
+    admin: AtomicBool,
+}
+
+/// Remembers whether the session is an administrator's (kept in session.json for the next start).
+fn set_admin(state: &AppState, admin: bool) {
+    state.admin.store(admin, Ordering::SeqCst);
+    if let Some(mut s) = Session::load() {
+        if s.admin != admin {
+            s.admin = admin;
+            let _ = s.save();
+        }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Snapshot {
+    settings: Settings,
+    email: Option<String>,
+    platform: &'static str,
+    version: &'static str,
+    locales: &'static [&'static str],
+    runners: Vec<(String, String)>,
+    game_found: bool,
+    game_version: Option<String>,
+    playing: bool,
+    admin: bool,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct GameEvent {
+    kind: &'static str,
+    message: String,
+}
+
+fn emit(app: &AppHandle, kind: &'static str, message: impl Into<String>) {
+    let _ = app.emit("game", GameEvent { kind, message: message.into() });
+    follow_game(app, kind);
+}
+
+/// "Hide the launcher while playing": hide the window once the game runs, bring it back when the game closes
+/// or fails, so the player is never left without a visible launcher.
+fn follow_game(app: &AppHandle, kind: &str) {
+    use tauri::Manager;
+    let Some(window) = app.get_webview_window("main") else { return };
+    match kind {
+        "running" if app.state::<AppState>().settings.lock().unwrap().hide_while_playing => {
+            let _ = window.hide();
+        }
+        "closed" | "error" => {
+            if !window.is_visible().unwrap_or(true) {
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        }
+        _ => {}
+    }
+}
+
+fn runners() -> Vec<(String, String)> {
+    #[cfg(target_os = "linux")]
+    {
+        let mut r = system::list_protons();
+        r.push((t("wine_system").into(), "wine".into()));
+        r
+    }
+    #[cfg(not(target_os = "linux"))]
+    Vec::new()
+}
+
+#[tauri::command]
+fn get_state(state: State<AppState>) -> Snapshot {
+    let settings = state.settings.lock().unwrap().clone();
+    Snapshot {
+        game_found: settings.game_found(),
+        game_version: config::installed_version(std::path::Path::new(&settings.game_dir)),
+        email: Session::load().map(|s| s.email),
+        admin: state.admin.load(Ordering::SeqCst),
+        platform: if cfg!(windows) { "windows" } else if cfg!(target_os = "macos") { "macos" } else { "linux" },
+        version: env!("CARGO_PKG_VERSION"),
+        locales: config::LOCALES,
+        runners: runners(),
+        playing: state.playing.load(Ordering::SeqCst),
+        settings,
+    }
+}
+
+#[tauri::command]
+fn save_settings(state: State<AppState>, settings: Settings) -> Result<(), String> {
+    let mut settings = settings;
+    if settings.server.portal.is_empty() {
+        settings.server = Default::default();
+    }
+    settings.save().map_err(|e| e.to_string())?;
+    *state.settings.lock().unwrap() = settings;
+    Ok(())
+}
+
+/// Language of the messages sent by the Rust side (the UI resolves "system language" itself).
+#[tauri::command]
+fn set_language(language: String) {
+    i18n::set(&language);
+}
+
+/// Language installed with the client in that folder (to preselect it).
+#[tauri::command]
+fn detect_locale(game_dir: String) -> Option<String> {
+    config::installed_locale(std::path::Path::new(&game_dir))
+}
+
+#[tauri::command]
+async fn login(state: State<'_, AppState>, email: String, password: String) -> Result<String, String> {
+    let server = state.settings.lock().unwrap().server.clone();
+    let api = api::Api::new(&server).await?;
+    let ticket = api.login(email.trim(), &password).await?;
+    let token = api.remember(&ticket).await?;
+    let check = api.launcher_login(&token.token).await?;
+    let admin = check.is_admin();
+    Session { email: check.email.clone(), token: token.token, expires: token.expires, admin }
+        .save()
+        .map_err(|e| tf("session_save", &[&e]))?;
+    state.admin.store(admin, Ordering::SeqCst);
+    Ok(check.email.to_lowercase())
+}
+
+#[tauri::command]
+async fn logout(state: State<'_, AppState>) -> Result<(), String> {
+    if let Some(s) = Session::load() {
+        let server = state.settings.lock().unwrap().server.clone();
+        if let Ok(api) = api::Api::new(&server).await {
+            api.forget(&s.token).await;
+        }
+    }
+    Session::clear();
+    state.admin.store(false, Ordering::SeqCst);
+    Ok(())
+}
+
+/// At start with a remembered session: asks the bnetserver again whether this account is an administrator (its
+/// level may have changed). Unreachable server: the last known answer is kept.
+#[tauri::command]
+async fn admin_refresh(state: State<'_, AppState>) -> Result<bool, String> {
+    let Some(session) = Session::load() else {
+        state.admin.store(false, Ordering::SeqCst);
+        return Ok(false);
+    };
+    let server = state.settings.lock().unwrap().server.clone();
+    let api = api::Api::new(&server).await?;
+    match api.launcher_login(&session.token).await {
+        Ok(login) => {
+            set_admin(&state, login.is_admin());
+            Ok(login.is_admin())
+        }
+        Err(e) if e == "expired" => {
+            Session::clear();
+            state.admin.store(false, Ordering::SeqCst);
+            Err(t("session_expired").into())
+        }
+        Err(e) => Err(e),
+    }
+}
+
+#[derive(Serialize)]
+struct Status {
+    online: bool,
+    login: bool,
+}
+
+#[tauri::command]
+async fn server_status(state: State<'_, AppState>) -> Result<Status, String> {
+    let s = state.settings.lock().unwrap().server.clone();
+    let (world, bnet) = tokio::join!(api::port_open(&s.address, s.world_port), api::port_open(&s.address, s.bnet_port));
+    Ok(Status { online: world, login: bnet })
+}
+
+#[tauri::command]
+async fn news(state: State<'_, AppState>) -> Result<Vec<api::NewsItem>, String> {
+    let website = state.settings.lock().unwrap().server.website.clone();
+    if website.is_empty() {
+        return Ok(Vec::new());
+    }
+    api::news(&website).await
+}
+
+/// What the Addons tab draws: the AddOns folder's addons, and whether the game folder is set.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AddonsState {
+    game_found: bool,
+    installed: Vec<addons::Installed>,
+    managed: std::collections::BTreeMap<String, String>,
+}
+
+#[tauri::command]
+async fn addons_installed(state: State<'_, AppState>) -> Result<AddonsState, String> {
+    let settings = state.settings.lock().unwrap().clone();
+    let dir = addons::addons_dir(std::path::Path::new(&settings.game_dir));
+    let installed = tokio::task::spawn_blocking(move || addons::scan_installed(&dir)).await.map_err(|e| e.to_string())?;
+    Ok(AddonsState { game_found: settings.game_found(), installed, managed: addons::Manifest::load().installed })
+}
+
+#[tauri::command]
+async fn addons_catalog(state: State<'_, AppState>) -> Result<Vec<addons::CatalogEntry>, String> {
+    let website = state.settings.lock().unwrap().server.website.clone();
+    addons::fetch_catalog(&website).await
+}
+
+/// The catalog entry `id`, read fresh so the checksum is the server's current one.
+async fn catalog_entry(state: &State<'_, AppState>, id: &str) -> Result<(addons::CatalogEntry, std::path::PathBuf), String> {
+    let settings = state.settings.lock().unwrap().clone();
+    if !settings.game_found() {
+        return Err(t("addons_no_game").into());
+    }
+    let entry = if addons::curseforge_id(id).is_some() {
+        addons::curseforge_mod(&settings.server.website, id).await?
+    } else {
+        addons::fetch_catalog(&settings.server.website)
+            .await?
+            .into_iter()
+            .find(|e| e.id == id)
+            .ok_or_else(|| tf("addons_unknown", &[&id]))?
+    };
+    Ok((entry, addons::addons_dir(std::path::Path::new(&settings.game_dir))))
+}
+
+fn website(state: &State<'_, AppState>) -> String {
+    state.settings.lock().unwrap().server.website.clone()
+}
+
+#[tauri::command]
+async fn addons_cf_status(state: State<'_, AppState>) -> Result<bool, String> {
+    Ok(addons::curseforge_enabled(&website(&state)).await)
+}
+
+#[tauri::command]
+async fn addons_cf_search(state: State<'_, AppState>, query: String, sort: String) -> Result<Vec<addons::CatalogEntry>, String> {
+    addons::curseforge_search(&website(&state), &query, &sort).await
+}
+
+#[tauri::command]
+async fn addons_cf_featured(state: State<'_, AppState>) -> Result<Vec<addons::CatalogEntry>, String> {
+    addons::curseforge_featured(&website(&state)).await
+}
+
+#[tauri::command]
+async fn addons_cf_mod(state: State<'_, AppState>, id: String) -> Result<addons::CatalogEntry, String> {
+    addons::curseforge_mod(&website(&state), &id).await
+}
+
+#[tauri::command]
+async fn addon_install(state: State<'_, AppState>, id: String) -> Result<String, String> {
+    let (entry, dir) = catalog_entry(&state, &id).await?;
+    let zip = addons::download(&entry).await?;
+    let e = entry.clone();
+    tokio::task::spawn_blocking(move || addons::install_zip(&zip, &e, &dir)).await.map_err(|e| e.to_string())??;
+    let mut manifest = addons::Manifest::load();
+    manifest.installed.insert(entry.id.clone(), entry.version.clone());
+    let _ = manifest.save();
+    Ok(entry.version)
+}
+
+#[tauri::command]
+async fn addon_remove(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    let (entry, dir) = catalog_entry(&state, &id).await?;
+    let e = entry.clone();
+    tokio::task::spawn_blocking(move || addons::remove(&e, &dir)).await.map_err(|e| e.to_string())??;
+    let mut manifest = addons::Manifest::load();
+    manifest.installed.remove(&entry.id);
+    let _ = manifest.save();
+    Ok(())
+}
+
+#[tauri::command]
+async fn checks(state: State<'_, AppState>) -> Result<system::Checks, String> {
+    let settings = state.settings.lock().unwrap().clone();
+    tokio::task::spawn_blocking(move || system::check(&settings)).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn repair(state: State<'_, AppState>) -> Result<system::Checks, String> {
+    let settings = state.settings.lock().unwrap().clone();
+    tokio::task::spawn_blocking(move || {
+        system::repair(&settings)?;
+        Ok(system::check(&settings))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn play(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    if state.playing.swap(true, Ordering::SeqCst) {
+        return Err(t("already_running").into());
+    }
+    let settings = state.settings.lock().unwrap().clone();
+    let result = start(&app, settings).await;
+    if result.is_err() {
+        state.playing.store(false, Ordering::SeqCst);
+    }
+    result
+}
+
+async fn start(app: &AppHandle, settings: Settings) -> Result<(), String> {
+    if !settings.game_found() {
+        return Err(t("game_not_found").into());
+    }
+    let session = Session::load().ok_or(t("login_first"))?;
+    emit(app, "step", t("step_connecting"));
+    let api = api::Api::new(&settings.server).await?;
+    let login = match api.launcher_login(&session.token).await {
+        Err(e) if e == "expired" => {
+            Session::clear();
+            app.state::<AppState>().admin.store(false, Ordering::SeqCst);
+            return Err(t("session_expired").into());
+        }
+        other => other?,
+    };
+    set_admin(&app.state::<AppState>(), login.is_admin());
+
+    emit(app, "step", t("step_preparing"));
+    let s = settings.clone();
+    tokio::task::spawn_blocking(move || -> Result<(), String> {
+        game::write_wtf(&s)?;
+        #[cfg(target_os = "linux")]
+        system::install_ca_in_prefix(&s)?;
+        let account = login.game_accounts.first().map(|a| a.name.clone()).unwrap_or_else(|| "WoW1".into());
+        let portal = format!("{}:{}", s.server.portal, s.server.bnet_port);
+        #[cfg(not(target_os = "macos"))]
+        game::write_launch_options(&s, &portal, &login.login_ticket, &account)?;
+        #[cfg(target_os = "macos")]
+        macos::write_launch_options(&portal, &login.login_ticket, &account)?;
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    launch(app, settings).await
+}
+
+/// macOS: re-signed copy of the game with keypatch.dylib, followed through the library's log.
+#[cfg(target_os = "macos")]
+async fn launch(app: &AppHandle, settings: Settings) -> Result<(), String> {
+    let (a, s) = (app.clone(), settings.clone());
+    let copy = tokio::task::spawn_blocking(move || macos::prepare_copy(&s, |m| emit(&a, "step", m)))
+        .await
+        .map_err(|e| e.to_string())??;
+    emit(app, "step", t("step_launching"));
+    let (child, log) = macos::spawn(&settings, &copy)?;
+    let app = app.clone();
+    std::thread::spawn(move || {
+        emit(&app, "running", t("running"));
+        match macos::watch(child, &log, |kind, m| emit(&app, kind, m)) {
+            Ok(()) => emit(&app, "closed", t("closed")),
+            Err(e) => emit(&app, "error", e),
+        }
+        app.state::<AppState>().playing.store(false, Ordering::SeqCst);
+    });
+    Ok(())
+}
+
+/// Windows, Linux: the game is started, then the patcher writes the key into its memory.
+#[cfg(not(target_os = "macos"))]
+async fn launch(app: &AppHandle, settings: Settings) -> Result<(), String> {
+    emit(app, "step", t("step_launching"));
+    let patcher = patcher::Patcher::new(&settings.server.public_key, settings.server.region_group)?;
+    let mut child = game::spawn(&settings)?;
+    let app = app.clone();
+    std::thread::spawn(move || {
+        // reap the started process (on Linux it is umu-run / gamescope, which may exit early)
+        let child_pid = child.id();
+        std::thread::spawn(move || {
+            let _ = child.wait();
+        });
+        let first = wait_for_client(child_pid);
+        match first {
+            Some(mem) => {
+                emit(&app, "running", t("running"));
+                patcher.watch(
+                    Box::new(mem),
+                    |cur| {
+                        let other = patcher::find_client()?;
+                        let better = !cur.alive() || other.rss() > (current_rss(cur) * 2).max(50 * 1024);
+                        (other_pid(&other) != cur.pid() && better).then(|| Box::new(other) as Box<dyn patcher::Memory>)
+                    },
+                    |ev| match ev {
+                        patcher::Event::Log(m) => emit(&app, "log", m),
+                        patcher::Event::Ready => emit(&app, "ready", t("ready")),
+                        patcher::Event::Closed => {}
+                    },
+                );
+                emit(&app, "closed", t("closed"));
+            }
+            None => emit(&app, "error", t("not_started")),
+        }
+        app.state::<AppState>().playing.store(false, Ordering::SeqCst);
+    });
+    Ok(())
+}
+
+use tauri::Manager;
+
+#[cfg(not(target_os = "macos"))]
+fn other_pid(m: &patcher::ProcessMemory) -> u32 {
+    use patcher::Memory;
+    m.pid()
+}
+
+#[cfg(not(target_os = "macos"))]
+fn current_rss(m: &dyn patcher::Memory) -> u64 {
+    patcher::ProcessMemory::open(m.pid()).map(|p| p.rss()).unwrap_or(0)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn wait_for_client(child_pid: u32) -> Option<patcher::ProcessMemory> {
+    #[cfg(windows)]
+    if let Some(m) = patcher::ProcessMemory::open(child_pid) {
+        return Some(m);
+    }
+    let _ = child_pid;
+    for _ in 0..180 {
+        if let Some(m) = patcher::find_client() {
+            return Some(m);
+        }
+        std::thread::sleep(Duration::from_secs(1));
+    }
+    None
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .manage(AppState {
+            settings: Mutex::new(Settings::load()),
+            playing: AtomicBool::new(false),
+            admin: AtomicBool::new(Session::load().is_some_and(|s| s.admin)),
+        })
+        .invoke_handler(tauri::generate_handler![
+            get_state, save_settings, set_language, detect_locale, login, logout, server_status, news, checks, repair, play,
+            addons_installed, addons_catalog, addon_install, addon_remove,
+            addons_cf_status, addons_cf_search, addons_cf_featured, addons_cf_mod,
+            bots::bots_hardware, bots::bots_catalog, bots::bots_status, bots::bots_enable, bots::bots_disable,
+            bots::bots_remove, bots::bots_resume, admin_refresh, admin::admin_me, admin::admin_status,
+            admin::admin_server, admin::admin_create_account, admin::admin_console, admin::admin_settings_get,
+            admin::admin_settings_put
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running Forever Launcher");
+}

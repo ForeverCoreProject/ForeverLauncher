@@ -1,0 +1,165 @@
+# ForeverCoreClient
+
+The players' side of a [ForeverCore](https://github.com/blairham/ForeverCore) server for **World of Warcraft
+Forever** (client 1.60.1): an **account sign-up website** and a **launcher** for Windows, Linux and macOS.
+
+The server itself (MySQL, worldserver, bnetserver, in Docker) is ForeverCore's `docker` branch
+([`docker/README.md`](https://github.com/blairham/ForeverCore/blob/docker/docker/README.md)). The website runs next
+to it; the launcher is built for it.
+
+![In game](docs/screenshots/game.jpg)
+
+| Launcher | Website |
+|---|---|
+| ![Launcher](docs/screenshots/launcher.png) | ![Website](docs/screenshots/website.png) |
+| ![Launcher login](docs/screenshots/launcher-login.png) | ![Character selection](docs/screenshots/game-characters.jpg) |
+
+## How it works
+
+1. **The server** runs in Docker (ForeverCore): MySQL, `worldserver`, `bnetserver` (Battle.net login over TLS). The
+   website from this repository runs beside it, on the same Docker network.
+2. **Players create their account on the website** (open sign-up, rate limited per IP). The website asks the
+   worldserver to create it, exactly like the `bnetaccount create` console command.
+3. **Players download the launcher** from the website, which offers the right file for their system. On first use
+   the launcher prepares the PC: it adds the server to the hosts file and trusts the server's certificate.
+4. **They log in once in the launcher and click Play**. The launcher remembers them for 30 days, logs them into
+   the game automatically and puts the server's key in the game client (in memory, the game files are not changed).
+
+The launcher and the website are in English, French, Spanish and Portuguese (Latin America), following the system
+or browser language.
+
+**Requirements on the player side**: the World of Warcraft Forever client (1.60.1, installed with Battle.net) in a
+build the server accepts (its `CLIENT_BUILD`).
+
+**No Blizzard assets**: this repository contains no game client, game data, artwork or logo (only screenshots of the
+game running on this server). The launcher and the website use neutral visuals drawn in CSS. The game data the
+server needs is extracted from your own client.
+
+## Run the website
+
+The ForeverCore server must be up first: the website creates accounts through the worldserver's SOAP and reads the
+auth database, both only reachable on the server's `forever` Docker network.
+
+```sh
+cp .env.example .env    # the server's DB_PASSWORD, a SOAP_PASSWORD, PUBLIC_ADDRESS, CERTS_DIR
+docker compose up -d
+```
+
+`CERTS_DIR` is the server's certificate folder (next to a ForeverCore checkout: `../ForeverCore/docker/certs`); only
+the public `ca/forever_root_ca.crt` is read and offered to players. The website creates its SOAP admin account on
+start, once the worldserver has finished its first database import.
+
+It listens on `127.0.0.1:8088`. To publish it on a domain with HTTPS (open ports 80 and 443):
+
+- **Traefik**: set `SITE_DOMAIN` in `.env` (and the Traefik network/entrypoint/resolver names if yours differ), then
+  ```sh
+  docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d
+  ```
+- **Dokploy**: a second *Compose* application next to the server's, path `docker-compose.yml`, same variables as
+  `.env`, then *Domains*: service **web**, port **8000**, your domain, HTTPS with Let's Encrypt.
+- **kind**: [k8s/README.md](k8s/README.md).
+
+## The Addons tab
+
+The launcher's **Addons** tab lists, installs, updates and removes addons for WoW Forever: **My Addons** (what is
+installed), **Discover** (cards, featured first) and **Browse** (a sortable table), each with an addon page
+(Overview, Changelog, Versions). The website builds the list from up to four sources, served together at
+`/api/addons`:
+
+| Source | What it is | Set up with |
+|---|---|---|
+| **The server's own addons** | Addons public sites won't host (GM tools, the Passport exporter, Forever Binds) | Their zips and `catalog.json` in `ADDONS_DIR` (default `/addons`): `cd web && python -m app.addons /path/to/addons` reads each zip's TOC, records its SHA-256 and writes the catalog; an optional `meta.json` adds a description, changelog, tags, icon or `featured` per addon |
+| **Community (GitHub)** | Addons from their authors' GitHub releases | `sources.json` in `ADDONS_DIR`, e.g. `[{"repo": "funkydude/BugSack", "tags": ["Debug"]}]`. The website reads each release's `release.json` (the BigWigs packager's) for the WoW Forever zip and checks it against GitHub's published SHA-256 |
+| **WowUp Hub** | The index behind the WowUp addon manager, which has a WoW Forever list | On by default (`WOWUP_HUB=0` turns it off). Synced by the website every six hours, never by players' launchers; each zip's SHA-256 is computed by the website since the hub gives none |
+| **CurseForge** | CurseForge's WoW Forever addons | `CURSEFORGE_API_KEY` (an approved key from console.curseforge.com). The key stays on the website, which also proxies the downloads; without it CurseForge stays off |
+
+Every install is checked by the launcher: the download must match the listed SHA-256 (CurseForge: SHA-1), every
+file in the zip must sit inside the folders the list names, the new copy replaces the old one only once it has
+unpacked completely, and an addon folder that is a symlink (a developer's linked checkout) is never replaced or
+removed. Community addons download straight from GitHub, so nothing is re-hosted.
+
+Settings also has **Hide the launcher while playing**: the window hides when the game starts and comes back when it
+closes.
+
+## Publish the launcher for your server
+
+The launcher is a [Tauri](https://tauri.app) app in `app/` (Rust + HTML/CSS/JS). It holds your server's address
+and certificate, so each server publishes its own build. GitHub does it for you, no code to edit:
+
+1. Put this repository on your GitHub account (fork it, or push it to a new repository) and make sure its
+   **Actions** are enabled (GitHub turns them off on forks).
+2. In that repository, **Settings > Secrets and variables > Actions > Variables**, add these repository variables:
+
+   | Variable | Value |
+   |---|---|
+   | `FOREVER_CA_CERT` | the whole text of the server's `certs/ca/forever_root_ca.crt` (the public certificate, **never** the `.key`) |
+   | `FOREVER_SERVER_ADDRESS` | public IP or DNS name of your server (`PUBLIC_ADDRESS` in `.env`) |
+   | `FOREVER_WEBSITE` | optional, `https://...` of your website (sign-up link and news in the launcher) |
+   | `FOREVER_SERVER_NAME` | optional, realm name shown in the launcher (default `Forever`) |
+
+3. **Actions > Launcher > Run workflow**, type a version (e.g. `1.0.0`) and run. About 15 minutes later the
+   release **v1.0.0** holds the Windows installer, the Linux AppImage and the macOS dmg. (Pushing a `v*` tag works
+   too; without a version, the builds are only kept on the run page.)
+4. Point your website at it: `LAUNCHER_REPO=<owner>/<repo>` in `.env` (plus `GITHUB_TOKEN` if that repository is private).
+   The website then offers each visitor the right file. Other options in `.env.example`.
+
+Players can still change the server in Settings > Server (advanced).
+
+**Building by hand**: set the same variables in your shell (or copy the certificate to
+`app/src-tauri/resources/forever_root_ca.crt`), then `cd app && npx @tauri-apps/cli@2 build`
+(Linux needs `libwebkit2gtk-4.1-dev`).
+
+The macOS launcher works differently because of Apple's protections: [docs/MACOS.md](docs/MACOS.md). It is not
+signed by Apple, so players run `xattr -cr "/Applications/Forever Launcher.app"` once.
+
+## Bot chat (Bots tab)
+
+With a server running the PlayerbotV2 bots and their bot bridge, the launcher's **Bots** tab runs the language
+model the bridge talks to, on the player's own PC with [Ollama](https://ollama.com). The bridge asks for the model
+**`forevercore-bots`** at `http://<host>:11434/v1` (from the server's kind cluster on the same Mac:
+`host.lima.internal`); the tab points that name at the chosen model.
+
+- **Tiers** (a tested list): No graphics card `llama3.2:1b`, Low (card 4 GB+) `lfm3:1.7b`, Medium (8 GB+)
+  `llama3.1:8b`, High (16 GB+) `gemma4:12b`, plus a few other models. The tab suggests one from the graphics memory
+  (Apple Silicon: the share of the unified memory macOS lets the GPU use; Windows: the driver's 64-bit
+  `HardwareInformation.qwMemorySize`; Linux: `nvidia-smi`). Any tier can be picked by hand.
+- **Check and turn on**: uses an Ollama already listening on `127.0.0.1:11434`, else starts one (`ollama` on PATH,
+  Ollama.app, a copy WoW Forever Launcher downloaded, or the official release downloaded into the launcher's data
+  folder, checksum verified). It listens on **127.0.0.1 only** and keeps running after the launcher closes. Then it
+  downloads the model if missing, points `forevercore-bots` at it and loads it once. The choice is remembered and
+  Ollama is started again at the next launch.
+- **Turn off** removes the `forevercore-bots` name (the bots go back to their usual lines) and stops the Ollama the
+  launcher started, never one it did not start. **Remove models** deletes only the models the tab downloaded.
+- Models are in Ollama's usual folder (`~/.ollama/models`), so models already downloaded are reused.
+
+## Admin tools (Bots and Server tabs)
+
+The **Bots** and **Server** tabs are shown only to server administrators: an account with a game account at security
+level 3, as the bnetserver's launcher login reports it (`security` per game account; an older server that does not
+send it shows no admin tools). The launcher asks again at every start and every launch of the game.
+
+The **Server** tab talks to the website's admin API (`<FOREVER_WEBSITE>/api/admin/...`) with the launcher's login
+token, and the website checks the account's level again: the realm and the worldserver/bnetserver status (refreshed
+every 10 seconds), Start / Stop / Restart for the whole server or one component (asks before stopping, and names
+the players online before going ahead anyway), Create account (with its security level) and a Console. Without a
+configured website the tab says so; when the website does not run the server (no orchestrator), start, stop and
+restart are off.
+
+**Settings** in the same tab edits the server settings the website exposes (`GET`/`PUT /api/admin/settings`): bots,
+rates and realm, each with a **Default** button that goes back to the server's default. Save sends only the changed
+fields; a value the website refuses is shown next to its field, and after a save the tab names the components to
+restart and offers **Restart now** for exactly those. Without an orchestrator the settings are read-only.
+
+## Good to know
+
+- **Using an AI assistant**: [AGENTS.md](AGENTS.md) explains the project and the steps to it.
+- **Update the website**: `docker compose build && docker compose up -d`.
+- **Tests**: the website's run inside its image build (`cd web && docker build --target test .`); the launcher's
+  with `cd app/src-tauri && cargo test --lib`.
+
+## License
+
+GNU GPL v2.0 or later, like TrinityCore. See [LICENSE](LICENSE).
+
+Not affiliated with or endorsed by Blizzard Entertainment. World of Warcraft is a trademark of Blizzard
+Entertainment, Inc. You need your own access to the game.

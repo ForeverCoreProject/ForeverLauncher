@@ -1,0 +1,4 @@
+# Only the app, its requirements and (for the test stage) the tests go to the builder
+**/__pycache__
+**/*.pyc
+.pytest_cache

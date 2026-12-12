@@ -1,0 +1,1092 @@
+// Forever Launcher UI. Everything privileged happens in Rust (src-tauri); this file only calls its commands.
+const { invoke } = window.__TAURI__.core;
+const { listen } = window.__TAURI__.event;
+const $ = (id) => document.getElementById(id);
+
+let state = null;      // snapshot from get_state
+let draft = null;      // settings being edited in the drawer
+let toastTimer = 0;
+let tab = 'play';      // play (login or play view), bots or server (the last two for server admins only)
+
+function toast(text) {
+  const t = $('toast');
+  t.textContent = text;
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (t.hidden = true), 4500);
+}
+
+function log(line) {
+  const pre = $('log');
+  const time = new Date().toLocaleTimeString(lang);
+  pre.textContent += `[${time}] ${line}\n`;
+  pre.scrollTop = pre.scrollHeight;
+}
+
+function setStep(text, kind = '') {
+  const s = $('step');
+  s.textContent = text;
+  s.className = 'step' + (kind ? ' ' + kind : '');
+}
+
+// ------------------------------------------------------------------------------------------------ state
+// '' follows the system language; Rust gets the same language for its messages
+function setLanguage(setting) {
+  const code = resolveLanguage(setting);
+  if (code === lang && document.documentElement.lang === code) return;
+  applyLanguage(code);
+  invoke('set_language', { language: code });
+}
+
+async function refresh() {
+  state = await invoke('get_state');
+  setLanguage(state.settings.language);
+  $('realm-field').textContent = t('realm', { name: state.settings.server.name || 'Forever' });
+  $('version').textContent = `v${state.version} · ${{ windows: 'Windows', macos: 'macOS', linux: 'Linux' }[state.platform]}`;
+  $('signup').hidden = !state.settings.server.website;
+  const logged = !!state.email;
+  showViews();
+  $('account').hidden = !logged;
+  $('game-field').textContent = `WoW Forever ${state.gameVersion || '1.60.1.70450'}`;
+  if (logged) {
+    $('account-email').textContent = state.email;
+    $('avatar').textContent = state.email[0].toUpperCase();
+  }
+  updatePlayButton();
+  renderBots();   // texts built in JS follow a language change
+  renderServer();
+}
+
+// the Bots and Server tabs (and the bots card) are for server administrators: a game account at security 3, as the
+// bnetserver said at login. The website checks it again on every admin call.
+const isAdmin = () => !!(state?.email && state?.admin);
+
+function showViews() {
+  const logged = !!state?.email;
+  const admin = isAdmin();
+  document.querySelectorAll('.admin-only').forEach((el) => (el.hidden = !admin));
+  if (!admin && (tab === 'bots' || tab === 'server')) tab = 'play';   // the admin-only tabs
+  if (!logged && tab === 'addons') tab = 'play';
+  $('view-login').hidden = tab !== 'play' || logged;
+  $('view-play').hidden = tab !== 'play' || !logged;
+  $('view-bots').hidden = tab !== 'bots';
+  $('view-server').hidden = tab !== 'server';
+  $('view-addons').hidden = tab !== 'addons' || !logged;
+  $('tab-addons').hidden = !logged;
+  if (tab !== 'server') stopServerPolling();
+  document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
+}
+
+function showTab(name) {
+  tab = name;
+  showViews();
+  if (tab === 'bots') refreshBots();
+  if (tab === 'server') openServer();
+  if (tab === 'addons' && window.loadAddons) window.loadAddons();
+}
+
+document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
+
+function updatePlayButton() {
+  const play = $('play');
+  play.disabled = state.playing || !state.gameFound;
+  play.classList.toggle('running', state.playing);
+  play.textContent = state.playing ? t('inGame') : t('play');
+  if (!state.gameFound && !state.playing) setStep(t('chooseGameDir'), 'err');
+}
+
+async function refreshStatus() {
+  const pill = $('status');
+  try {
+    const s = await invoke('server_status');
+    pill.dataset.state = s.online && s.login ? 'online' : s.online || s.login ? 'partial' : 'offline';
+    $('status-text').textContent = t(s.online && s.login ? 'online' : s.online || s.login ? 'starting' : 'offline');
+  } catch {
+    pill.dataset.state = 'offline';
+    $('status-text').textContent = t('unreachable');
+  }
+}
+
+async function refreshChecks() {
+  try {
+    const c = await invoke('checks');
+    showCheck('check-hosts', c.hosts, c.hostsDetail);
+    showCheck('check-cert', c.certificate, c.certificateDetail);
+    // on Linux the prefix certificate is installed automatically at launch: only the hosts entry needs the user
+    const needsCert = state.platform !== 'linux' && !c.certificate;
+    const blocking = !c.hosts || needsCert;
+    $('setup-notice').hidden = !blocking;
+    $('setup-detail').textContent = [!c.hosts && c.hostsDetail, needsCert && c.certificateDetail]
+      .filter(Boolean).join(' · ');
+    return c;
+  } catch (e) {
+    log(t('checks', { e }));
+  }
+}
+
+function showCheck(id, ok, detail) {
+  const el = $(id);
+  el.dataset.ok = String(ok);
+  el.querySelector('p').textContent = detail;
+}
+
+async function repair(btn) {
+  btn.disabled = true;
+  const label = btn.textContent;
+  btn.textContent = t('working');
+  try {
+    const c = await invoke('repair');
+    showCheck('check-hosts', c.hosts, c.hostsDetail);
+    showCheck('check-cert', c.certificate, c.certificateDetail);
+    toast(c.hosts ? t('pcReady') : t('partialRepair'));
+  } catch (e) {
+    toast(t('failed', { e }));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = label;
+    refreshChecks();
+  }
+}
+
+// ------------------------------------------------------------------------------------------------ login
+$('login-form').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const btn = $('login-btn');
+  const err = $('login-error');
+  err.hidden = true;
+  btn.disabled = true;
+  btn.textContent = t('loggingIn');
+  try {
+    await invoke('login', { email: $('email').value, password: $('password').value });
+    $('password').value = '';
+    await refresh();
+    refreshChecks();
+  } catch (e) {
+    err.textContent = String(e);
+    err.hidden = false;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = t('loginButton');
+  }
+});
+
+$('logout').addEventListener('click', async () => {
+  await invoke('logout');
+  await refresh();
+});
+
+$('signup-link').addEventListener('click', (ev) => {
+  ev.preventDefault();
+  window.__TAURI__.opener.openUrl(state.settings.server.website);
+});
+
+// ------------------------------------------------------------------------------------------------ play
+$('play').addEventListener('click', async () => {
+  $('log').textContent = '';
+  state.playing = true;
+  updatePlayButton();
+  setStep(t('preparing'));
+  try {
+    await invoke('play');
+    refresh();   // the login of the launch also tells whether this account is still an admin
+  } catch (e) {
+    state.playing = false;
+    updatePlayButton();
+    setStep(String(e), 'err');
+    log(t('error', { e }));
+    refresh();   // an expired session sends back to the login view
+  }
+});
+
+$('setup-fix').addEventListener('click', (ev) => repair(ev.currentTarget));
+$('toggle-log').addEventListener('click', (ev) => {
+  ev.preventDefault();
+  $('log-box').hidden = !$('log-box').hidden;
+});
+$('close-log').addEventListener('click', () => ($('log-box').hidden = true));
+$('repair').addEventListener('click', (ev) => repair(ev.currentTarget));
+
+listen('game', ({ payload }) => {
+  const { kind, message } = payload;
+  if (kind === 'log') return log(message);
+  log(message);
+  if (kind === 'step' || kind === 'running') setStep(message);
+  if (kind === 'ready') setStep(message, 'ok');
+  if (kind === 'error') setStep(message, 'err');
+  if (kind === 'closed' || kind === 'error') {
+    state.playing = false;
+    updatePlayButton();
+    if (kind === 'closed') setStep('');
+  }
+});
+
+// ------------------------------------------------------------------------------------------------ settings
+function option(select, value, label) {
+  const o = document.createElement('option');
+  o.value = value;
+  o.textContent = label;
+  select.append(o);
+}
+
+function fillSettings() {
+  draft = structuredClone(state.settings);
+  $('s-game-dir').value = draft.gameDir;
+  const loc = $('s-locale');
+  loc.replaceChildren();
+  state.locales.forEach((l) => option(loc, l, l));
+  loc.value = draft.locale;
+  $('linux-settings').hidden = state.platform !== 'linux';
+  if (state.platform === 'linux') {
+    const r = $('s-runner');
+    r.replaceChildren();
+    state.runners.forEach(([name, path]) => option(r, path, name));
+    if (![...r.options].some((o) => o.value === draft.linux.runner) && draft.linux.runner) option(r, draft.linux.runner, draft.linux.runner);
+    r.value = draft.linux.runner;
+    $('s-prefix').value = draft.linux.prefix;
+    $('s-gamescope').checked = draft.linux.gamescope;
+    $('s-gamescope-args').value = draft.linux.gamescopeArgs;
+    $('s-keyboard').value = draft.linux.keyboard;
+  }
+  const language = $('s-language');
+  language.replaceChildren();
+  option(language, '', t('systemLanguage'));
+  Object.entries(LANGUAGES).forEach(([code, name]) => option(language, code, name));
+  language.value = draft.language || '';
+  $('s-address').value = draft.server.address;
+  $('s-website').value = draft.server.website;
+  $('s-portal').value = draft.server.portal;
+  $('s-hide').checked = !!draft.hideWhilePlaying;
+  gameDirState();
+}
+
+function gameDirState() {
+  const el = $('game-dir-state');
+  const dir = $('s-game-dir').value.trim();
+  const same = dir === state.settings.gameDir;
+  const game = state.platform === 'macos' ? t('gameApp') : 'Wow.exe';
+  el.textContent = !dir ? t('noFolder') : same && state.gameFound ? t('gameFound', { game }) : same ? t('gameMissing', { game }) : '';
+  el.className = 'small ' + (same && state.gameFound ? 'ok' : dir && same ? 'ko' : '');
+}
+
+function openSettings() {
+  fillSettings();
+  $('settings').hidden = false;
+  $('scrim').hidden = false;
+  refreshChecks();
+}
+
+function closeSettings() {
+  $('settings').hidden = true;
+  $('scrim').hidden = true;
+}
+
+async function pick(input, title) {
+  const dir = await window.__TAURI__.dialog.open({ directory: true, title, defaultPath: input.value || undefined });
+  if (dir) {
+    input.value = dir;
+    if (input.id === 's-game-dir') {
+      const loc = await invoke('detect_locale', { gameDir: dir });
+      if (loc) $('s-locale').value = loc;
+    }
+  }
+}
+
+$('open-settings').addEventListener('click', openSettings);
+$('play-settings').addEventListener('click', openSettings);
+$('close-settings').addEventListener('click', closeSettings);
+$('cancel-settings').addEventListener('click', closeSettings);
+$('scrim').addEventListener('click', closeSettings);
+$('pick-game').addEventListener('click', () => pick($('s-game-dir'), t('pickGameDir')));
+$('pick-prefix').addEventListener('click', () => pick($('s-prefix'), t('pickPrefix')));
+$('s-game-dir').addEventListener('input', gameDirState);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('settings').hidden) closeSettings(); });
+
+$('save-settings').addEventListener('click', async () => {
+  draft.gameDir = $('s-game-dir').value.trim();
+  draft.locale = $('s-locale').value;
+  draft.language = $('s-language').value;
+  if (state.platform === 'linux') {
+    draft.linux.runner = $('s-runner').value;
+    draft.linux.prefix = $('s-prefix').value.trim();
+    draft.linux.gamescope = $('s-gamescope').checked;
+    draft.linux.gamescopeArgs = $('s-gamescope-args').value.trim();
+    draft.linux.keyboard = $('s-keyboard').value.trim();
+  }
+  draft.server.address = $('s-address').value.trim();
+  draft.server.website = $('s-website').value.trim();
+  draft.server.portal = $('s-portal').value.trim();
+  draft.hideWhilePlaying = $('s-hide').checked;
+  try {
+    await invoke('save_settings', { settings: draft });
+    closeSettings();
+    await refresh();
+    refreshStatus();
+    refreshChecks();
+    refreshNews();
+    toast(t('saved'));
+  } catch (e) {
+    toast(t('saveFailed', { e }));
+  }
+});
+
+// ------------------------------------------------------------------------------------------------ news
+// shown until the website has a blog (<website>/api/news)
+const defaultNews = () => [1, 2, 3].map((i) => ({ tag: t(`news${i}Tag`), title: t(`news${i}`), image: '', url: '' }));
+
+function openLink(url) {
+  if (url) window.__TAURI__.opener.openUrl(url);
+}
+
+async function refreshNews() {
+  let items = [];
+  try {
+    items = await invoke('news');
+  } catch (e) {
+    console.debug('news:', e);
+  }
+  const fromSite = items.length > 0;
+  if (!fromSite) items = defaultNews();
+  const website = state.settings.server.website;
+  $('news-more').hidden = !fromSite || !website;
+  $('news-more').onclick = (ev) => { ev.preventDefault(); openLink(website); };
+  $('news').replaceChildren(...items.slice(0, 3).map((n) => {
+    const card = document.createElement('button');
+    card.className = 'news-card';
+    card.type = 'button';
+    // a drawn placeholder when the post has no image (or it does not load)
+    const thumb = () => Object.assign(document.createElement('div'), { className: 'thumb', textContent: 'F' });
+    let img = thumb();
+    if (n.image) {
+      img = document.createElement('img');
+      img.src = n.image;
+      img.alt = '';
+      img.onerror = () => img.replaceWith(thumb());
+    }
+    const body = document.createElement('div');
+    body.className = 'body';
+    const tag = document.createElement('span');
+    tag.className = 'tag';
+    tag.textContent = n.tag || t('newsTag');
+    const title = document.createElement('strong');
+    title.textContent = n.title;
+    body.append(tag, title);
+    if (n.date) {
+      const date = document.createElement('span');
+      date.className = 'date';
+      date.textContent = n.date;
+      body.append(date);
+    }
+    card.append(img, body);
+    card.addEventListener('click', () => openLink(n.url || website));
+    return card;
+  }));
+}
+
+// ------------------------------------------------------------------------------------------------ bots
+// Bot chat: Rust (bots.rs) finds or downloads Ollama, runs it on 127.0.0.1:11434 and points the forevercore-bots
+// model alias, which the server's bot bridge calls, at the chosen model.
+const TIERS = { cpu: ['tierCpu', 'tierCpuHint'], low: ['tierLow', 'tierLowHint'], med: ['tierMed', 'tierMedHint'], high: ['tierHigh', 'tierHighHint'] };
+const bots = { catalog: [], hw: null, status: null, tier: '', model: '', busy: false };
+
+const gbText = (bytes) => t('gb', { n: Math.round(bytes / 2 ** 30) });
+const decimal = (n) => n.toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const tierName = (tier) => (TIERS[tier] ? t(TIERS[tier][0]) : '');
+// Ollama names without a tag mean :latest
+const fullName = (n) => { const l = (n || '').trim().toLowerCase(); return l.includes(':') ? l : `${l}:latest`; };
+const sameModel = (a, b) => fullName(a) === fullName(b);
+const tierModel = (tier) => bots.catalog.find((m) => m.tier === tier)?.name || '';
+
+function isInstalled(name) {
+  return (bots.status?.installed || []).some((m) => sameModel(name, m.name));
+}
+
+// first load: the tier and model come from what was chosen before, else from the suggestion
+function botsDefaults() {
+  const s = bots.status?.settings || {};
+  if (!bots.tier) bots.tier = s.tier || bots.status?.tier || bots.hw?.suggested || 'cpu';
+  if (!bots.model) bots.model = s.model || bots.status?.model || tierModel(bots.tier);
+}
+
+function renderHardware() {
+  const h = bots.hw;
+  if (!h) return;
+  const vars = { gpu: gbText(h.graphicsBytes), ram: gbText(h.memoryBytes), tier: tierName(h.suggested) };
+  $('bots-hw').textContent = t(h.graphicsBytes > 0 ? (h.unified ? 'botsThisPcUnified' : 'botsThisPc') : 'botsThisPcNoCard', vars);
+}
+
+function renderTiers() {
+  $('bots-tiers').replaceChildren(...Object.entries(TIERS).map(([tier, [name, hint]]) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'tier' + (tier === bots.tier ? ' on' : '');
+    b.disabled = bots.busy;
+    const title = document.createElement('strong');
+    title.textContent = t(name);
+    const sub = document.createElement('span');
+    sub.textContent = t(hint);
+    b.append(title, sub);
+    if (bots.hw?.suggested === tier) {
+      const badge = document.createElement('em');
+      badge.textContent = t('suggested');
+      b.append(badge);
+    }
+    b.addEventListener('click', () => {
+      bots.tier = tier;
+      bots.model = tierModel(tier) || bots.model;
+      renderBots();
+    });
+    return b;
+  }));
+}
+
+function modelLabel(m) {
+  const parts = [t('gb', { n: decimal(m.sizeGb) }), m.cardGb ? t('modelCard', { gb: m.cardGb }) : t('modelAnyPc')];
+  if (m.note) parts.push(t(m.note));
+  if (isInstalled(m.name)) parts.push(t('modelInstalled'));
+  else if (bots.hw && m.cardGb * 2 ** 30 > bots.hw.graphicsBytes * 1.05 && m.cardGb > 0) parts.push(t('modelTooBig'));
+  return `${m.name} · ${parts.join(', ')}`;
+}
+
+function renderModels() {
+  const select = $('bots-model');
+  select.replaceChildren();
+  bots.catalog.forEach((m) => option(select, m.name, modelLabel(m)));
+  // models already on this PC that are not in the list
+  (bots.status?.installed || [])
+    .filter((i) => !bots.catalog.some((m) => sameModel(m.name, i.name)))
+    .forEach((i) => option(select, i.name, `${i.name} · ${t('gb', { n: decimal(i.size / 2 ** 30) })}, ${t('modelInstalled')}`));
+  if (bots.model && ![...select.options].some((o) => o.value === bots.model)) option(select, bots.model, bots.model);
+  select.value = bots.model;
+  select.disabled = bots.busy;
+}
+
+function renderBotsStatus() {
+  const s = bots.status;
+  const pill = $('bots-state');
+  const card = $('bots-card');
+  if (!s) return;
+  const state = s.on ? 'on' : 'off';
+  pill.dataset.state = state;
+  card.dataset.state = state;
+  const model = s.model || '';
+  $('bots-state-text').textContent = s.on
+    ? (s.tier ? t('botsOn', { tier: tierName(s.tier), model }) : t('botsOnModel', { model }))
+    : t(s.settings.on && !s.running ? 'botsOffOllama' : 'botsOff');
+  $('bots-card-text').textContent = s.on ? t('botsCardOn', { tier: tierName(s.tier) || model }) : t('botsCardOff');
+  $('bots-ollama').textContent = s.running
+    ? t(s.managed ? 'ollamaManaged' : 'ollamaExternal', { version: s.version || '' })
+    : t(s.binary ? 'ollamaStopped' : 'ollamaMissing');
+  $('bots-enable').disabled = bots.busy;
+  $('bots-disable').disabled = bots.busy || !(s.on || s.managed || s.settings.on);
+  $('bots-remove').disabled = bots.busy || !(s.settings.pulled.length || s.model);
+}
+
+function renderBots() {
+  if (!bots.status) return;
+  botsDefaults();
+  renderHardware();
+  renderTiers();
+  renderModels();
+  renderBotsStatus();
+}
+
+function botsProgress(text, percent, kind = '') {
+  $('bots-progress').hidden = false;
+  const step = $('bots-step');
+  step.textContent = text;
+  step.className = 'small' + (kind ? ' ' + kind : '');
+  const bar = $('bots-bar');
+  bar.parentElement.classList.toggle('busy', percent == null && !kind);
+  bar.style.width = percent == null ? (kind ? '0%' : '') : `${Math.max(0, Math.min(100, percent))}%`;
+}
+
+async function refreshBots() {
+  if (bots.busy) return;
+  try {
+    bots.status = await invoke('bots_status');
+    renderBots();
+  } catch (e) {
+    console.debug('bots:', e);
+  }
+}
+
+async function botsAction(command, args, done = '') {
+  bots.busy = true;
+  renderBots();
+  botsProgress(t('working'), null);
+  try {
+    bots.status = await invoke(command, args);
+    bots.busy = false;
+    renderBots();
+    // turned on: the new status line ("Bot chat is on: High (…)")
+    botsProgress(done || $('bots-state-text').textContent, 100, 'ok');
+  } catch (e) {
+    botsProgress(String(e), null, 'err');
+  } finally {
+    bots.busy = false;
+    renderBots();
+  }
+}
+
+$('bots-model').addEventListener('change', (ev) => (bots.model = ev.target.value));
+$('bots-enable').addEventListener('click', () => botsAction('bots_enable', { tier: bots.tier, model: bots.model }));
+$('bots-disable').addEventListener('click', () => botsAction('bots_disable', {}, t('botsTurnedOff')));
+$('bots-remove').addEventListener('click', async () => {
+  const pulled = bots.status?.settings.pulled || [];
+  const text = pulled.length ? t('botsRemoveConfirm', { models: pulled.join(', ') }) : t('botsRemoveAliasOnly');
+  const yes = await window.__TAURI__.dialog.ask(text, { title: t('botsRemove'), kind: 'warning', okLabel: t('botsRemove'), cancelLabel: t('cancel') });
+  if (yes) botsAction('bots_remove', {}, t('botsRemoved'));
+});
+$('bots-card').addEventListener('click', () => showTab('bots'));
+
+listen('bots', ({ payload }) => {
+  const { kind, message, percent } = payload;
+  if (kind === 'done') botsProgress(message, 100, 'ok');
+  else botsProgress(message, percent);
+});
+
+async function initBots() {
+  try {
+    const [catalog, hw] = await Promise.all([invoke('bots_catalog'), invoke('bots_hardware')]);
+    bots.catalog = catalog;
+    bots.hw = hw;
+    // bot chat left on: Ollama is started again if needed
+    bots.status = await invoke('bots_resume');
+    renderBots();
+  } catch (e) {
+    console.debug('bots:', e);
+  }
+}
+
+// ------------------------------------------------------------------------------------------------ server (admins)
+// The website's admin API, called from Rust (admin.rs) with the launcher token. Any failure goes through refresh():
+// an expired session sends back to the login view, a refused admin loses the admin tabs.
+const SERVER_STATES = { running: 'srvRunning', stopped: 'srvStopped', starting: 'srvStarting', unknown: 'srvUnknown' };
+const SERVER_ACTIONS = { start: 'srvStart', stop: 'srvStop', restart: 'srvRestart' };
+const server = { status: null, timer: 0, loading: false, busy: false, history: [], historyAt: 0 };
+
+const ask = (text, okLabel) =>
+  window.__TAURI__.dialog.ask(text, { title: t('serverTitle'), kind: 'warning', okLabel, cancelLabel: t('cancel') });
+
+function srvLine(text, kind = '') {
+  const line = $('srv-line');
+  line.textContent = text;
+  line.className = 'small srv-line' + (kind ? ' ' + kind : '');
+}
+
+function stopServerPolling() {
+  clearInterval(server.timer);
+  server.timer = 0;
+}
+
+function openServer() {
+  const website = !!state.settings.server.website;
+  $('srv-no-website').hidden = website;
+  $('srv-body').hidden = !website;
+  stopServerPolling();
+  if (!website) return;
+  refreshServer();
+  server.timer = setInterval(refreshServer, 10000);
+}
+
+async function serverFailed(e) {
+  srvLine(String(e), 'err');
+  await refresh();
+}
+
+async function refreshServer() {
+  if (tab !== 'server' || server.loading) return;
+  server.loading = true;
+  try {
+    server.status = await invoke('admin_status');
+  } catch (e) {
+    server.status = null;
+    serverFailed(e);
+  } finally {
+    server.loading = false;
+    renderServer();
+  }
+}
+
+function since(iso) {
+  const d = iso ? new Date(iso) : null;
+  return d && !isNaN(d) ? t('srvSince', { time: d.toLocaleString(lang, { dateStyle: 'short', timeStyle: 'short' }) }) : '';
+}
+
+function renderComponent(c) {
+  const el = document.createElement('div');
+  el.className = 'srv-comp';
+  el.dataset.state = c.state === 'running' && !c.ready ? 'notready' : c.state;
+  const title = document.createElement('strong');
+  const dot = document.createElement('span');
+  dot.className = 'dot';
+  const words = [c.name, t(SERVER_STATES[c.state] || 'srvUnknown')];
+  if (c.state === 'running') words.push(t(c.ready ? 'srvReady' : 'srvNotReady'));
+  title.append(dot, words.join(' · '));
+  const image = document.createElement('span');
+  image.className = 'img';
+  image.textContent = c.image || '—';
+  image.title = c.image || '';
+  const more = document.createElement('span');
+  more.textContent = [t('srvReplicas', { n: c.replicas }), t('srvRestarts', { n: c.restarts }), since(c.since)].filter(Boolean).join(' · ');
+  el.append(title, image, more);
+  return el;
+}
+
+function renderServer() {
+  const s = server.status;
+  const realm = $('srv-realm');
+  if (!s) {
+    realm.dataset.state = 'unknown';
+    $('srv-realm-text').textContent = t('srvChecking');
+    $('srv-components').replaceChildren();
+    $('srv-players').textContent = '';
+  } else {
+    realm.dataset.state = s.realm.online ? 'on' : 'off';
+    const name = s.realm.name || state.settings.server.name || 'Forever';
+    $('srv-realm-text').textContent = t(s.realm.online ? 'srvRealmOnline' : 'srvRealmOffline', { name });
+    $('srv-components').replaceChildren(...s.components.map(renderComponent));
+    const players = s.players.length
+      ? t('srvPlayersNames', { n: s.playersOnline, names: s.players.join(', ') })
+      : t('srvPlayers', { n: s.playersOnline });
+    $('srv-players').textContent = `${players} · ${t('srvBots', { n: s.botsOnline })}`;
+  }
+  const none = s?.orchestrator === 'none';
+  $('srv-reason').hidden = !none;
+  for (const id of ['srv-start', 'srv-stop', 'srv-restart']) {
+    $(id).disabled = server.busy || !s || none;
+    $(id).title = none ? t('srvNoOrchestrator') : '';
+  }
+  $('srv-component').disabled = server.busy || none;
+}
+
+async function serverAction(action, component, force = false) {
+  const what = component === 'all' ? t('srvAll') : component;
+  const label = t(SERVER_ACTIONS[action]);
+  server.busy = true;
+  renderServer();
+  srvLine(t('srvSending', { action: label, what }));
+  let retry = false;
+  try {
+    const r = await invoke('admin_server', { action, component, force });
+    if (r.ok) {
+      srvLine(t('srvSent', { action: label, what }), 'ok');
+      setTimeout(refreshServer, 2000);
+    } else {
+      // real players online: say who, and send it again with force if the admin agrees
+      server.busy = false;
+      renderServer();
+      retry = await ask(t('srvPlayersConfirm', { action: label, what, players: r.players.join(', ') }), label);
+      if (!retry) srvLine(t('srvCancelled'), 'warn');
+    }
+  } catch (e) {
+    serverFailed(e);
+  } finally {
+    server.busy = false;
+    renderServer();
+  }
+  if (retry) serverAction(action, component, true);
+}
+
+for (const id of ['srv-start', 'srv-stop', 'srv-restart']) {
+  $(id).addEventListener('click', async (ev) => {
+    const action = ev.currentTarget.dataset.action;
+    const component = $('srv-component').value;
+    if (action === 'stop') {
+      const what = component === 'all' ? t('srvAll') : component;
+      if (!(await ask(t('srvStopConfirm', { what }), t('srvStop')))) return;
+    }
+    serverAction(action, component);
+  });
+}
+
+// Create account, Console and Settings open one at a time below the controls
+const SUBS = { 'srv-account': 'srv-open-account', 'srv-console': 'srv-open-console', 'srv-settings': 'srv-open-settings' };
+function toggleSub(id, focus) {
+  const el = $(id);
+  const open = el.hidden;
+  for (const [sub, button] of Object.entries(SUBS)) {
+    $(sub).hidden = sub !== id || !open;
+    $(button).classList.toggle('on', !$(sub).hidden);
+  }
+  if (open && focus) $(focus).focus();
+  return open;
+}
+$('srv-open-account').addEventListener('click', () => toggleSub('srv-account', 'srv-email'));
+$('srv-open-console').addEventListener('click', () => toggleSub('srv-console', 'srv-command'));
+$('srv-open-settings').addEventListener('click', () => {
+  // opening again reloads, unless there are unsaved changes
+  if (toggleSub('srv-settings') && !settingsChanged().size) loadSettings();
+});
+
+$('srv-account').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const btn = $('srv-account-btn');
+  btn.disabled = true;
+  const email = $('srv-email').value.trim();
+  try {
+    const account = await invoke('admin_create_account', {
+      email, password: $('srv-password').value, security: Number($('srv-security').value),
+    });
+    srvLine(t('srvAccountCreated', { account: account || email }), 'ok');
+    $('srv-email').value = '';
+    $('srv-password').value = '';
+    $('srv-security').value = '0';
+  } catch (e) {
+    serverFailed(e);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+function consoleLine(text, kind = '') {
+  const out = $('srv-output');
+  const line = document.createElement('span');
+  if (kind) line.className = kind;
+  line.textContent = text.endsWith('\n') ? text : text + '\n';
+  out.append(line);
+  out.scrollTop = out.scrollHeight;
+}
+
+$('srv-console').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const input = $('srv-command');
+  const command = input.value.trim();
+  if (!command) return;
+  if (server.history.at(-1) !== command) server.history.push(command);
+  server.history = server.history.slice(-50);
+  server.historyAt = server.history.length;
+  input.value = '';
+  consoleLine(`> ${command}`, 'cmd');
+  $('srv-send').disabled = true;
+  try {
+    const r = await invoke('admin_console', { command });
+    consoleLine(r.output || t(r.ok ? 'srvConsoleOk' : 'srvConsoleFailed'), r.ok ? '' : 'bad');
+  } catch (e) {
+    consoleLine(String(e), 'bad');
+    serverFailed(e);
+  } finally {
+    $('srv-send').disabled = false;
+    input.focus();
+  }
+});
+
+// up / down: the commands sent before
+$('srv-command').addEventListener('keydown', (ev) => {
+  const h = server.history;
+  if (ev.key === 'ArrowUp' && server.historyAt > 0) {
+    server.historyAt -= 1;
+  } else if (ev.key === 'ArrowDown' && server.historyAt < h.length) {
+    server.historyAt += 1;
+  } else {
+    return;
+  }
+  ev.preventDefault();
+  ev.currentTarget.value = h[server.historyAt] ?? '';
+});
+
+// ------------------------------------------------------------------------------------------------ server settings
+// GET /api/admin/settings lists the settings by group; `value` null means the server default (shown greyed, as the
+// placeholder). The inputs hold the edits, Save sends only the fields that differ from what the website sent, and
+// the answer says which server parts need a restart, which "Restart now" does through serverAction (so with its
+// players-online confirmation). Labels use data-i18n so a language change needs no rebuild.
+const settings = { data: null, loading: false, saving: false, component: null };
+const BUILDS = /^\d+(,\d+)*$/;
+
+const known = (key) => (TEXTS[lang]?.[key] ?? TEXTS.en[key]) !== undefined;
+const fields = () => settings.data?.groups.flatMap((g) => g.settings) ?? [];
+const fieldRow = (key) => [...document.querySelectorAll('.srv-set-field')].find((r) => r.dataset.key === key);
+
+function show(value) {
+  if (value === null || value === undefined) return '';
+  return Array.isArray(value) ? value.join(',') : String(value);
+}
+
+// "70450, 70451" → "70450,70451"
+const normBuilds = (v) => show(v).replace(/\s+/g, '');
+
+/// What the field's input holds now: {value} (null: the server default) or {error}.
+function readField(s, row) {
+  const input = row.querySelector('input');
+  if (s.type === 'bool') return { value: row.dataset.default === '1' ? null : input.checked };
+  const text = input.value.trim();
+  if (input.validity?.badInput) return { error: t('srvSetBadNumber') };
+  if (text === '') return { value: null };
+  if (s.type === 'int' || s.type === 'float') {
+    const n = Number(text);
+    if (!Number.isFinite(n) || (s.type === 'int' && !Number.isInteger(n))) {
+      return { error: t(s.type === 'int' ? 'srvSetBadInt' : 'srvSetBadNumber') };
+    }
+    if (s.min !== null && s.min !== undefined && n < s.min) return { error: t('srvSetMin', { n: s.min }) };
+    if (s.max !== null && s.max !== undefined && n > s.max) return { error: t('srvSetMax', { n: s.max }) };
+    return { value: n };
+  }
+  if (s.type === 'builds') {
+    const builds = normBuilds(text);
+    return BUILDS.test(builds) ? { value: builds } : { error: t('srvSetBadBuilds') };
+  }
+  return { value: text };
+}
+
+function sameValue(s, a, b) {
+  if (a === null || a === undefined || b === null || b === undefined) return (a ?? null) === (b ?? null);
+  if (s.type === 'builds') return normBuilds(a) === normBuilds(b);
+  if (s.type === 'int' || s.type === 'float') return Number(a) === Number(b);
+  return a === b;
+}
+
+/// key → new value for every changed field (invalid fields are left out; settingsErrors() has them).
+function settingsChanged() {
+  const changed = new Map();
+  for (const s of fields()) {
+    const row = fieldRow(s.key);
+    if (!row) continue;
+    const r = readField(s, row);
+    if (!r.error && !sameValue(s, r.value, s.value)) changed.set(s.key, r.value);
+  }
+  return changed;
+}
+
+function fieldError(row, text) {
+  const err = row.querySelector('.srv-set-err');
+  err.textContent = text || '';
+  err.hidden = !text;
+  row.classList.toggle('bad', !!text);
+}
+
+// after an edit: changed marker, the default button, the error of a bad value
+function updateField(s, row) {
+  const r = readField(s, row);
+  fieldError(row, r.error);
+  row.classList.toggle('changed', !r.error && !sameValue(s, r.value, s.value));
+  const isDefault = !r.error && r.value === null;
+  row.classList.toggle('is-default', isDefault);
+  row.querySelector('.srv-set-reset').disabled = isDefault || settingsReadOnly();
+  updateSettingsButtons();
+}
+
+// read-only without an orchestrator: the website could not apply anything
+const settingsReadOnly = () => !settings.data || settings.data.orchestrator === 'none';
+const settingsLocked = () => settingsReadOnly() || settings.saving;
+
+function updateSettingsButtons() {
+  const n = settingsChanged().size;
+  $('srv-set-save').disabled = settingsLocked() || n === 0;
+  $('srv-set-undo').disabled = settings.saving || n === 0;
+}
+
+function buildField(s) {
+  const row = document.createElement('div');
+  row.className = 'srv-set-field';
+  row.dataset.key = s.key;
+  row.dataset.type = s.type;
+  const name = document.createElement('span');
+  name.className = 'srv-set-name';
+  // an unknown label (a setting newer than this launcher) shows the raw key
+  if (known(s.labelKey)) {
+    name.dataset.i18n = s.labelKey;
+    name.textContent = t(s.labelKey);
+  } else {
+    name.textContent = s.key;
+  }
+  name.title = s.key;
+  const restart = document.createElement('span');
+  restart.className = 'srv-set-tag';
+  restart.textContent = s.restart === 'all' ? t('srvAll') : s.restart;
+  if (s.restart === 'all') restart.dataset.i18n = 'srvAll';
+  const head = document.createElement('span');
+  head.className = 'srv-set-head';
+  head.append(name, restart);
+
+  let input;
+  let control;
+  const def = show(s.default);
+  if (s.type === 'bool') {
+    input = document.createElement('input');
+    input.type = 'checkbox';
+    input.checked = s.value === null ? s.default === true : !!s.value;
+    row.dataset.default = s.value === null ? '1' : '0';
+    const mark = document.createElement('span');
+    mark.className = 'srv-set-default';
+    mark.dataset.i18n = 'srvSetDefault';
+    mark.textContent = t('srvSetDefault');
+    control = document.createElement('label');
+    control.className = 'switch';
+    control.append(input, mark);
+    input.addEventListener('change', () => {
+      row.dataset.default = '0';
+      updateField(s, row);
+    });
+  } else {
+    input = document.createElement('input');
+    if (s.type === 'int' || s.type === 'float') {
+      input.type = 'number';
+      input.step = s.type === 'int' ? '1' : 'any';
+      if (s.min !== null && s.min !== undefined) input.min = s.min;
+      if (s.max !== null && s.max !== undefined) input.max = s.max;
+    } else {
+      input.type = 'text';
+      input.spellcheck = false;
+      if (s.type === 'builds') input.inputMode = 'numeric';
+    }
+    input.value = show(s.value);
+    input.placeholder = def;
+    input.autocomplete = 'off';
+    input.addEventListener('input', () => updateField(s, row));
+    control = input;
+  }
+  input.id = `srv-set-${s.key.replace(/[^\w-]/g, '_')}`;
+  input.disabled = settingsReadOnly();
+
+  const reset = document.createElement('button');
+  reset.type = 'button';
+  reset.className = 'btn small ghost srv-set-reset';
+  reset.dataset.i18n = 'srvSetReset';
+  reset.textContent = t('srvSetReset');
+  reset.addEventListener('click', () => {
+    if (s.type === 'bool') {
+      row.dataset.default = '1';
+      input.checked = s.default === true;
+    } else {
+      input.value = '';
+    }
+    updateField(s, row);
+  });
+
+  const err = document.createElement('span');
+  err.className = 'srv-set-err small';
+  err.hidden = true;
+  row.append(head, control, reset, err);
+  updateField(s, row);
+  return row;
+}
+
+function renderSettings() {
+  const d = settings.data;
+  const none = d?.orchestrator === 'none';
+  const reason = $('srv-set-reason');
+  reason.hidden = !none;
+  if (none) {
+    reason.dataset.i18n = 'srvSetNoOrchestrator';
+    reason.textContent = t('srvSetNoOrchestrator');
+  }
+  const groups = (d?.groups ?? []).map((g) => {
+    const box = document.createElement('fieldset');
+    box.className = 'srv-set-group';
+    const legend = document.createElement('legend');
+    const key = `settings.${g.id}`;
+    if (known(key)) legend.dataset.i18n = key;
+    legend.textContent = known(key) ? t(key) : g.id;
+    box.append(legend, ...g.settings.map(buildField));
+    return box;
+  });
+  $('srv-set-groups').replaceChildren(...groups);
+  updateSettingsButtons();
+}
+
+function setLine(text, kind = '') {
+  const line = $('srv-set-line');
+  line.textContent = text;
+  line.className = 'small srv-line' + (kind ? ' ' + kind : '');
+}
+
+async function loadSettings() {
+  if (settings.loading) return;
+  settings.loading = true;
+  setLine(t('srvChecking'));
+  try {
+    settings.data = await invoke('admin_settings_get');
+    setLine('');
+  } catch (e) {
+    settings.data = null;
+    setLine(String(e), 'err');
+    serverFailed(e);
+  } finally {
+    settings.loading = false;
+    renderSettings();
+  }
+}
+
+function showRestart(restart, component) {
+  settings.component = component;
+  $('srv-set-restart').hidden = !component;
+  if (component) $('srv-set-restart-text').textContent = t('srvSetRestartNeeded', { what: restart.join(', ') });
+}
+
+$('srv-settings').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  if (settingsLocked()) return;
+  const bad = fields().filter((s) => readField(s, fieldRow(s.key)).error);
+  if (bad.length) {
+    setLine(t('srvSetFix'), 'err');
+    fieldRow(bad[0].key).querySelector('input').focus();
+    return;
+  }
+  const values = Object.fromEntries(settingsChanged());
+  if (!Object.keys(values).length) return;
+  settings.saving = true;
+  updateSettingsButtons();
+  setLine(t('srvSetSaving'));
+  try {
+    const r = await invoke('admin_settings_put', { values });
+    if (r.ok) {
+      showRestart(r.restart, r.component);
+      await loadSettings();   // the saved values become the new reference
+      setLine(t(r.restart.length ? 'srvSetSaved' : 'srvSetSavedNoRestart'), 'ok');
+    } else if (r.error) {
+      // one setting refused: say why next to it
+      const row = fieldRow(r.error.key);
+      if (row) {
+        fieldError(row, r.error.reason || t('srvSetRefused'));
+        row.querySelector('input').focus();
+      }
+      setLine(t('srvSetRefusedLine', { name: row?.querySelector('.srv-set-name').textContent || r.error.key }), 'err');
+    }
+  } catch (e) {
+    setLine(String(e), 'err');
+    serverFailed(e);
+  } finally {
+    settings.saving = false;
+    updateSettingsButtons();
+  }
+});
+
+$('srv-set-undo').addEventListener('click', () => {
+  renderSettings();
+  setLine('');
+});
+
+$('srv-set-restart-btn').addEventListener('click', () => {
+  const component = settings.component;
+  if (!component) return;
+  showRestart([], null);
+  serverAction('restart', component);
+});
+
+// ------------------------------------------------------------------------------------------------ background
+function rotateBackground() {
+  const slides = [...document.querySelectorAll('.backdrop .bg')];
+  let current = Math.floor(Math.random() * slides.length);
+  slides[current].classList.add('on');
+  setInterval(() => {
+    slides[current].classList.remove('on');
+    current = (current + 1) % slides.length;
+    slides[current].classList.add('on');
+  }, 20000);
+}
+
+// ------------------------------------------------------------------------------------------------ start
+rotateBackground();
+(async () => {
+  await refresh();
+  refreshStatus();
+  refreshNews();
+  if (state.email) {
+    refreshChecks();
+    // a remembered session: is this account (still) a server admin? Unreachable server: the last answer stays.
+    invoke('admin_refresh').catch((e) => console.debug('admin:', e)).finally(refresh);
+  }
+  initBots();   // at every start, admin or not: bot chat left on gets its local Ollama back
+  setInterval(refreshStatus, 20000);
+  setInterval(refreshBots, 20000);
+})();

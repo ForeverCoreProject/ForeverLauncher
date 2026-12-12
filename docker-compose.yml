@@ -1,0 +1,54 @@
+# Account sign-up website for a ForeverCore server. It runs next to the server: it creates accounts through the
+# worldserver's SOAP (port 7878) and reads the auth database, both only reachable on the server's "forever" Docker
+# network. Start the server first (ForeverCore, branch docker: docker/docker-compose.yml), then here:
+#   cp .env.example .env && docker compose up -d
+# Behind Traefik or Dokploy: route your domain to this service, port 8000 (docker-compose.traefik.yml).
+name: forever-web
+
+services:
+  web:
+    build: ./web
+    image: forever-web:latest
+    networks: [forever]
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-UTC}
+      DB_HOST: ${DB_HOST:-mysql}
+      DB_USER: ${DB_USER:-trinity}
+      DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env (the server's)}
+      SOAP_URL: ${SOAP_URL:-http://worldserver:7878/}
+      WORLD_HOST: ${WORLD_HOST:-worldserver}
+      SOAP_USER: ${SOAP_USER:-FOREVERWEB}
+      SOAP_PASSWORD: ${SOAP_PASSWORD:?set SOAP_PASSWORD in .env}
+      SERVER_NAME: ${REALM_NAME:-Forever}
+      GAME_VERSION: ${GAME_VERSION:-1.60.1}
+      PUBLIC_ADDRESS: ${PUBLIC_ADDRESS:-127.0.0.1}
+      CA_CERT: /certs/ca/forever_root_ca.crt
+      LAUNCHER_LINUX_URL: ${LAUNCHER_LINUX_URL:-}
+      LAUNCHER_WINDOWS_URL: ${LAUNCHER_WINDOWS_URL:-}
+      LAUNCHER_MAC_URL: ${LAUNCHER_MAC_URL:-}
+      LAUNCHER_REPO: ${LAUNCHER_REPO:-}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      SIGNUPS_PER_IP_PER_HOUR: ${SIGNUPS_PER_IP_PER_HOUR:-3}
+      # the launcher's Addons tab (README: "The Addons tab")
+      WOWUP_HUB: ${WOWUP_HUB:-1}
+      CURSEFORGE_API_KEY: ${CURSEFORGE_API_KEY:-}
+    expose:
+      - "8000"
+    # local access only (the public domain goes through the reverse proxy)
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8088}:8000"
+    volumes:
+      # only the CA's public certificate is read (never its key)
+      - ${CERTS_DIR:-./certs}/ca/forever_root_ca.crt:/certs/ca/forever_root_ca.crt:ro
+      # launchers served by /download/<os> (optional, see .env.example)
+      - ${DOWNLOADS_DIR:-./downloads}:/downloads:ro
+      # the server's own addon zips, catalog.json and sources.json (the Addons tab)
+      - ${ADDONS_DIR:-./addons}:/addons:ro
+
+# The server's network (ForeverCore docker/docker-compose.yml names it "forever"); a reverse proxy network added to
+# this service (e.g. Dokploy's) keeps this one, so the website always reaches mysql and worldserver.
+networks:
+  forever:
+    external: true
+    name: ${FOREVER_NETWORK:-forever}

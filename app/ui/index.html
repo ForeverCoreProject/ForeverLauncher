@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Forever Launcher</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- rotating key art behind everything -->
+  <div class="backdrop" aria-hidden="true">
+    <div class="bg scene-1"></div>
+    <div class="bg scene-2"></div>
+    <div class="bg scene-3"></div>
+    <div class="shade"></div>
+  </div>
+
+  <header class="topbar">
+    <div class="top-left">
+      <div class="top-logo"><strong>FOREVER</strong><small>WoW 1.60 private server</small></div>
+      <nav class="tabs" aria-label="Launcher">
+        <button class="tab on" type="button" data-tab="play" data-i18n="tabPlay">Play</button>
+        <button class="tab" type="button" data-tab="addons" data-i18n="tabAddons" id="tab-addons" hidden>Addons</button>
+        <!-- admin tools: shown only to a server administrator (a game account at security 3) -->
+        <button class="tab admin-only" type="button" data-tab="bots" data-i18n="tabBots" hidden>Bots</button>
+        <button class="tab admin-only" type="button" data-tab="server" data-i18n="tabServer" hidden>Server</button>
+      </nav>
+    </div>
+
+    <div class="status" id="status" data-state="unknown">
+      <span class="dot"></span><span id="status-text" data-i18n="checking">Checking the server…</span>
+    </div>
+
+    <div class="top-actions">
+      <div class="account" id="account" hidden>
+        <div class="avatar" id="avatar">?</div>
+        <div class="account-text">
+          <strong id="account-email"></strong>
+          <span class="online" data-i18n="connected">Logged in</span>
+        </div>
+        <button class="btn ghost small" id="logout" data-i18n="logout" title="Log out">Log out</button>
+      </div>
+      <button class="icon-btn" id="open-settings" data-i18n-title="settings" title="Settings" aria-label="Settings">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><use href="#gear"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- PC preparation needed (hosts / certificate) -->
+  <div class="banner" id="setup-notice" hidden>
+    <div>
+      <strong data-i18n="setupNeeded">PC setup needed</strong>
+      <p id="setup-detail"></p>
+    </div>
+    <button class="btn light" id="setup-fix" data-i18n="setupFix">Set up</button>
+  </div>
+
+  <main class="stage">
+    <!-- login -->
+    <section class="view view-login" id="view-login" hidden>
+      <div class="card">
+        <h2 data-i18n="loginTitle">Log in</h2>
+        <p class="muted" data-i18n="loginHint">Your server account. The launcher remembers you for 30 days.</p>
+        <form id="login-form" class="form">
+          <label><span data-i18n="email">E-mail address</span><input id="email" type="email" required autocomplete="username"></label>
+          <label><span data-i18n="password">Password</span><input id="password" type="password" required autocomplete="current-password"></label>
+          <p class="error" id="login-error" hidden></p>
+          <button class="btn primary big" type="submit" id="login-btn" data-i18n="loginButton">Log in</button>
+        </form>
+        <p class="muted small" id="signup" hidden><span data-i18n="noAccount">No account?</span> <a href="#" id="signup-link" data-i18n="createAccount">Create one</a></p>
+      </div>
+    </section>
+
+    <!-- play -->
+    <section class="view view-play" id="view-play" hidden>
+      <div class="launch">
+        <!-- bot chat at a glance; opens the Bots tab -->
+        <button class="bots-card admin-only" id="bots-card" type="button" data-state="unknown" hidden>
+          <span class="dot"></span>
+          <span class="label" data-i18n="botsCard">Bots</span>
+          <strong id="bots-card-text">…</strong>
+        </button>
+        <span class="label" data-i18n="versionRealm">Game version &amp; realm</span>
+        <div class="field" id="game-field">WoW Forever</div>
+        <div class="field" id="realm-field">Realm Forever</div>
+        <div class="play-group">
+          <button class="btn play" id="play" disabled>Play</button>
+          <button class="btn play-gear" id="play-settings" data-i18n-title="gameSettings" title="Game settings" aria-label="Game settings">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><use href="#gear"/></svg>
+          </button>
+        </div>
+        <p class="step" id="step"></p>
+        <p class="version"><span id="version"></span> · <a href="#" id="toggle-log" data-i18n="journal">Log</a></p>
+      </div>
+
+      <div class="news">
+        <div class="news-head">
+          <span class="label" data-i18n="news">News</span>
+          <a href="#" id="news-more" data-i18n="seeAll" hidden>See all</a>
+        </div>
+        <div class="news-list" id="news"></div>
+      </div>
+
+      <div class="log" id="log-box" hidden>
+        <div class="log-head"><strong data-i18n="journal">Log</strong><button class="icon-btn" id="close-log" data-i18n-title="close" aria-label="Close">✕</button></div>
+        <pre id="log"></pre>
+      </div>
+    </section>
+
+    <!-- addons -->
+    <section class="view view-addons" id="view-addons" hidden>
+      <div class="addons">
+        <nav class="subtabs" id="addon-tabs">
+          <button class="subtab on" type="button" data-view="mine" data-i18n="addonMine">My Addons</button>
+          <button class="subtab" type="button" data-view="discover" data-i18n="addonDiscover">Discover</button>
+          <button class="subtab" type="button" data-view="browse" data-i18n="addonBrowse">Browse</button>
+        </nav>
+        <div class="addon-detail" id="addon-detail" hidden></div>
+        <div class="addon-toolbar" id="addon-toolbar">
+          <button class="tool-btn" type="button" id="addon-update-all">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 4a8 8 0 1 0 7.75 10h-2.1A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35A7.96 7.96 0 0 0 12 4z"/></svg>
+            <span data-i18n="addonUpdateAll">Update all</span><span class="count" id="addon-update-count" hidden></span>
+          </button>
+          <div class="tool-search">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16a6.47 6.47 0 0 0 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+            <input id="addon-search" type="search" spellcheck="false" data-i18n-placeholder="addonSearch" placeholder="Search addons">
+          </div>
+          <button class="tool-icon" type="button" id="addon-refresh" data-i18n-title="addonRefresh" title="Refresh" aria-label="Refresh">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.75 10h-2.1A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
+          </button>
+        </div>
+        <div class="addon-table" id="addon-table">
+          <div class="addon-row addon-header" id="addon-header">
+            <!-- hidden on Discover, which is a grid of cards -->
+            <span></span>
+            <button type="button" class="col sortable" data-sort="name"><span data-i18n="colName">Name</span><i></i></button>
+            <span class="col" data-i18n="colAction">Action</span>
+            <button type="button" class="col sortable" data-sort="latest"><span data-i18n="colLatest">Latest Version</span><i></i></button>
+            <button type="button" class="col sortable" data-sort="author"><span data-i18n="colAuthor">Author</span><i></i></button>
+            <span></span>
+          </div>
+          <div class="addon-list" id="addon-list"></div>
+        </div>
+        <p class="muted small" id="addon-note"></p>
+      </div>
+    </section>
+
+    <!-- bot chat: a local Ollama serving the forevercore-bots model to the server's bot bridge -->
+    <section class="view view-bots" id="view-bots" hidden>
+      <div class="panel">
+        <header class="panel-head">
+          <div>
+            <h2 data-i18n="botsTitle">Bot chat</h2>
+            <p class="muted" data-i18n="botsIntro">Bots answer your whispers and party chat in their own words. Orders like follow, stay and attack work as before.</p>
+          </div>
+          <div class="bots-state" id="bots-state" data-state="unknown"><span class="dot"></span><span id="bots-state-text" data-i18n="botsChecking">Checking bot chat…</span></div>
+        </header>
+        <p class="hw" id="bots-hw"></p>
+        <span class="label" data-i18n="botsPower">What this PC can run</span>
+        <div class="tiers" id="bots-tiers"></div>
+        <label><span data-i18n="botsModel">Model</span><select id="bots-model"></select></label>
+        <div class="bots-progress" id="bots-progress" hidden>
+          <div class="bar"><span id="bots-bar"></span></div>
+          <p class="small" id="bots-step"></p>
+        </div>
+        <div class="bots-actions">
+          <button class="btn primary" id="bots-enable" type="button" data-i18n="botsEnable">Check and turn on</button>
+          <button class="btn" id="bots-disable" type="button" data-i18n="botsDisable">Turn off</button>
+          <button class="btn ghost" id="bots-remove" type="button" data-i18n="botsRemove">Remove models</button>
+        </div>
+        <p class="small muted" id="bots-ollama"></p>
+        <p class="small muted" data-i18n="botsLocal">Everything runs on this PC with Ollama, listening on 127.0.0.1 only: nothing you say to the bots leaves it.</p>
+      </div>
+    </section>
+
+    <!-- server administration through the website's admin API (admins only) -->
+    <section class="view view-server" id="view-server" hidden>
+      <div class="panel">
+        <header class="panel-head">
+          <div>
+            <h2 data-i18n="serverTitle">Server</h2>
+            <p class="muted" id="srv-intro" data-i18n="serverIntro">Start, stop and watch the realm, create accounts and use the console.</p>
+          </div>
+          <div class="bots-state" id="srv-realm" data-state="unknown"><span class="dot"></span><span id="srv-realm-text" data-i18n="srvChecking">Checking…</span></div>
+        </header>
+        <p class="small muted" id="srv-no-website" data-i18n="srvNoWebsite" hidden>No website configured: set it in Settings > Server (advanced) to manage the server from here.</p>
+        <div id="srv-body">
+          <div class="srv-box" id="srv-box">
+            <div class="srv-components" id="srv-components"></div>
+            <p class="small" id="srv-players"></p>
+          </div>
+          <div class="srv-controls">
+            <label><span data-i18n="srvComponent">Component</span>
+              <select id="srv-component">
+                <option value="all" data-i18n="srvAll">Whole server</option>
+                <option value="worldserver">worldserver</option>
+                <option value="bnetserver">bnetserver</option>
+              </select>
+            </label>
+            <div class="bots-actions">
+              <button class="btn primary" id="srv-start" type="button" data-action="start" data-i18n="srvStart">Start server</button>
+              <button class="btn" id="srv-stop" type="button" data-action="stop" data-i18n="srvStop">Stop server</button>
+              <button class="btn" id="srv-restart" type="button" data-action="restart" data-i18n="srvRestart">Restart</button>
+            </div>
+          </div>
+          <div class="bots-actions">
+            <button class="btn small" id="srv-open-account" type="button" data-i18n="srvCreateAccount">Create account</button>
+            <button class="btn small" id="srv-open-console" type="button" data-i18n="srvConsole">Console</button>
+            <button class="btn small" id="srv-open-settings" type="button" data-i18n="srvSettings">Settings</button>
+          </div>
+          <p class="small srv-line warn" id="srv-reason" data-i18n="srvNoOrchestrator" hidden>Start, stop and restart are off: the website does not run the server (no orchestrator).</p>
+          <p class="small srv-line" id="srv-line"></p>
+
+          <form class="srv-sub" id="srv-account" hidden>
+            <span class="label" data-i18n="srvCreateAccount">Create account</span>
+            <div class="srv-grid">
+              <label><span data-i18n="email">E-mail address</span><input id="srv-email" type="email" required autocomplete="off"></label>
+              <label><span data-i18n="password">Password</span><input id="srv-password" type="password" required autocomplete="new-password"></label>
+              <label><span data-i18n="srvSecurity">Security level</span>
+                <select id="srv-security">
+                  <option value="0" data-i18n="srvSec0">0 · Player</option>
+                  <option value="1" data-i18n="srvSec1">1 · Moderator</option>
+                  <option value="2" data-i18n="srvSec2">2 · Game master</option>
+                  <option value="3" data-i18n="srvSec3">3 · Administrator</option>
+                </select>
+              </label>
+            </div>
+            <div><button class="btn primary small" type="submit" id="srv-account-btn" data-i18n="srvCreate">Create</button></div>
+          </form>
+
+          <form class="srv-sub" id="srv-console" hidden>
+            <span class="label" data-i18n="srvConsole">Console</span>
+            <pre class="srv-output" id="srv-output"></pre>
+            <span class="row"><input id="srv-command" type="text" spellcheck="false" autocomplete="off" data-i18n-placeholder="srvCommandHint" placeholder="server info"><button class="btn small" type="submit" id="srv-send" data-i18n="srvSend">Send</button></span>
+          </form>
+
+          <!-- server settings (GET/PUT /api/admin/settings): built in app.js from what the website sends -->
+          <form class="srv-sub" id="srv-settings" novalidate hidden>
+            <span class="label" data-i18n="srvSettings">Settings</span>
+            <p class="small muted srv-help" data-i18n="srvSetHelp">Changes take effect after a restart of the server part they belong to.</p>
+            <p class="small srv-line warn" id="srv-set-reason" hidden></p>
+            <div class="srv-set-groups" id="srv-set-groups"></div>
+            <div class="bots-actions">
+              <button class="btn primary small" type="submit" id="srv-set-save" data-i18n="srvSetSave">Save</button>
+              <button class="btn small" type="button" id="srv-set-undo" data-i18n="srvSetUndo">Undo changes</button>
+            </div>
+            <p class="small srv-line" id="srv-set-line"></p>
+            <div class="srv-set-restart" id="srv-set-restart" hidden>
+              <span class="small" id="srv-set-restart-text"></span>
+              <button class="btn small primary" type="button" id="srv-set-restart-btn" data-i18n="srvSetRestartNow">Restart now</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="gear" viewBox="0 0 24 24"><path fill="currentColor" d="M19.14 12.94a7.07 7.07 0 0 0 .05-.94 7.07 7.07 0 0 0-.05-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7 7 0 0 0-1.63-.94l-.36-2.54A.5.5 0 0 0 13.9 2h-3.84a.5.5 0 0 0-.5.42l-.36 2.54a7.3 7.3 0 0 0-1.63.94l-2.39-.96a.5.5 0 0 0-.6.22L2.66 8.48a.5.5 0 0 0 .12.64l2.03 1.58a7.07 7.07 0 0 0 0 1.88l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.13.22.39.3.6.22l2.39-.96c.5.39 1.05.7 1.63.94l.36 2.54c.05.24.26.42.5.42h3.84c.25 0 .45-.18.5-.42l.36-2.54a7.3 7.3 0 0 0 1.63-.94l2.39.96c.22.08.47 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.64zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z"/></symbol></svg>
+
+  <!-- settings drawer -->
+  <div class="scrim" id="scrim" hidden></div>
+  <section class="drawer" id="settings" data-i18n-title="settings" aria-label="Settings" hidden>
+    <header class="drawer-head">
+      <h2 data-i18n="settings">Settings</h2>
+      <button class="icon-btn" id="close-settings" data-i18n-title="close" aria-label="Close">✕</button>
+    </header>
+    <div class="drawer-body">
+      <fieldset>
+        <legend data-i18n="game">Game</legend>
+        <label><span><span data-i18n="gameDir">Game folder</span> <span class="muted small" data-i18n="gameDirHint">· _forever_, holds Wow.exe (or the game app on Mac)</span></span>
+          <span class="row"><input id="s-game-dir" type="text" spellcheck="false"><button class="btn small" id="pick-game" data-i18n="browse">Browse</button></span>
+        </label>
+        <p class="small" id="game-dir-state"></p>
+        <label><span data-i18n="gameLocale">Game language</span><select id="s-locale"></select></label>
+        <label><span data-i18n="language">Launcher language</span><select id="s-language"></select></label>
+        <label class="switch"><input id="s-hide" type="checkbox"><span><span data-i18n="hideWhilePlaying">Hide the launcher while playing</span> <span class="muted small" data-i18n="hideWhilePlayingHint">· it comes back when the game closes</span></span></label>
+      </fieldset>
+
+      <fieldset id="linux-settings" hidden>
+        <legend>Linux</legend>
+        <label>Proton / Wine<select id="s-runner"></select></label>
+        <label><span data-i18n="winePrefix">Wine prefix</span>
+          <span class="row"><input id="s-prefix" type="text" spellcheck="false"><button class="btn small" id="pick-prefix" data-i18n="browse">Browse</button></span>
+        </label>
+        <label class="switch"><input id="s-gamescope" type="checkbox"><span>Gamescope</span></label>
+        <label><span data-i18n="gamescopeOptions">Gamescope options</span><input id="s-gamescope-args" type="text" placeholder="-W 2560 -H 1440 -f" spellcheck="false"></label>
+        <label><span data-i18n="gamescopeKeyboard">Keyboard in gamescope</span><input id="s-keyboard" type="text" placeholder="fr+azerty" spellcheck="false"></label>
+      </fieldset>
+
+      <fieldset>
+        <legend data-i18n="checksTitle">Checks</legend>
+        <div class="check" id="check-hosts"><span class="ico"></span><div><strong data-i18n="serverAddressCheck">Server address</strong><p class="small"></p></div></div>
+        <div class="check" id="check-cert"><span class="ico"></span><div><strong data-i18n="serverCertCheck">Server certificate</strong><p class="small"></p></div></div>
+        <button class="btn small" id="repair" data-i18n="repair">Fix</button>
+      </fieldset>
+
+      <details class="advanced">
+        <summary data-i18n="advanced">Server (advanced)</summary>
+        <label><span data-i18n="serverAddress">Server address</span><input id="s-address" type="text" spellcheck="false"></label>
+        <label><span data-i18n="website">Website</span><input id="s-website" type="url" placeholder="https://…" spellcheck="false"></label>
+        <label><span data-i18n="portal">Portal</span><input id="s-portal" type="text" spellcheck="false"></label>
+      </details>
+    </div>
+    <footer class="drawer-foot">
+      <button class="btn ghost" id="cancel-settings" data-i18n="cancel">Cancel</button>
+      <button class="btn primary" id="save-settings" data-i18n="save">Save</button>
+    </footer>
+  </section>
+
+  <div class="toast" id="toast" hidden></div>
+  <script src="i18n.js"></script>
+  <script src="app.js"></script>
+  <script src="addons.js"></script>
+</body>
+</html>
