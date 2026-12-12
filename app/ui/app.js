@@ -74,13 +74,14 @@ function showViews() {
   $('view-addons').hidden = tab !== 'addons' || !logged;
   $('tab-addons').hidden = !logged;
   if (tab !== 'server') stopServerPolling();
+  if (tab !== 'bots') stopBotsPolling();
   document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
 }
 
 function showTab(name) {
   tab = name;
   showViews();
-  if (tab === 'bots') refreshBots();
+  if (tab === 'bots') openBots();
   if (tab === 'server') openServer();
   if (tab === 'addons' && window.loadAddons) window.loadAddons();
 }
@@ -386,7 +387,8 @@ async function refreshNews() {
 // Bot chat: Rust (bots.rs) finds or downloads Ollama, runs it on 127.0.0.1:11434 and points the forevercore-bots
 // model alias, which the server's bot bridge calls, at the chosen model.
 const TIERS = { cpu: ['tierCpu', 'tierCpuHint'], low: ['tierLow', 'tierLowHint'], med: ['tierMed', 'tierMedHint'], high: ['tierHigh', 'tierHighHint'] };
-const bots = { catalog: [], hw: null, status: null, tier: '', model: '', busy: false };
+// mode: '' until known, then 'server' (the cluster's Ollama, through the website) or 'local' (bots.rs)
+const bots = { catalog: [], hw: null, status: null, tier: '', model: '', busy: false, mode: '' };
 
 const gbText = (bytes) => t('gb', { n: Math.round(bytes / 2 ** 30) });
 const decimal = (n) => n.toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -466,13 +468,16 @@ function renderBotsStatus() {
   const card = $('bots-card');
   if (!s) return;
   const state = s.on ? 'on' : 'off';
-  pill.dataset.state = state;
-  card.dataset.state = state;
   const model = s.model || '';
-  $('bots-state-text').textContent = s.on
-    ? (s.tier ? t('botsOn', { tier: tierName(s.tier), model }) : t('botsOnModel', { model }))
-    : t(s.settings.on && !s.running ? 'botsOffOllama' : 'botsOff');
-  $('bots-card-text').textContent = s.on ? t('botsCardOn', { tier: tierName(s.tier) || model }) : t('botsCardOff');
+  // Server mode: the pill and the card show the server's state (renderServerBots)
+  if (botsMode() === 'local') {
+    pill.dataset.state = state;
+    card.dataset.state = state;
+    $('bots-state-text').textContent = s.on
+      ? (s.tier ? t('botsOn', { tier: tierName(s.tier), model }) : t('botsOnModel', { model }))
+      : t(s.settings.on && !s.running ? 'botsOffOllama' : 'botsOff');
+    $('bots-card-text').textContent = s.on ? t('botsCardOn', { tier: tierName(s.tier) || model }) : t('botsCardOff');
+  }
   $('bots-ollama').textContent = s.running
     ? t(s.managed ? 'ollamaManaged' : 'ollamaExternal', { version: s.version || '' })
     : t(s.binary ? 'ollamaStopped' : 'ollamaMissing');
@@ -482,12 +487,15 @@ function renderBotsStatus() {
 }
 
 function renderBots() {
-  if (!bots.status) return;
-  botsDefaults();
-  renderHardware();
-  renderTiers();
-  renderModels();
-  renderBotsStatus();
+  renderBotsMode();
+  if (bots.status) {
+    botsDefaults();
+    renderHardware();
+    renderTiers();
+    renderModels();
+    renderBotsStatus();
+  }
+  renderServerBots();
 }
 
 function botsProgress(text, percent, kind = '') {
@@ -501,6 +509,8 @@ function botsProgress(text, percent, kind = '') {
 }
 
 async function refreshBots() {
+  // the bots card follows the server too (the open tab polls on its own)
+  if (botsMode() === 'server' && tab !== 'bots' && isAdmin()) refreshServerBots();
   if (bots.busy) return;
   try {
     bots.status = await invoke('bots_status');
@@ -556,7 +566,316 @@ async function initBots() {
   } catch (e) {
     console.debug('bots:', e);
   }
+  // an admin: the website says whether the bots' model runs in the server's cluster (Server mode by default)
+  if (isAdmin()) refreshServerBots();
 }
+
+// ------------------------------------------------------------------------------------------------ bots: server mode
+// The bots' model in the server's cluster, through the website's admin API (admin.rs, /api/admin/bots/...): the
+// cluster's Ollama on or off, its models (download, select, delete) and the model the bridge uses. Polled every 10 s
+// while the tab is open, every 2 s while a download runs. Selecting a model needs a worldserver restart, done through
+// serverAction (so with its players-online confirmation).
+// again: a refresh was asked for while one was loading (after an action), so it runs once more when it ends
+const bsv = { data: null, timer: 0, loading: false, again: false, busy: false, pick: '', component: null };
+
+// the mode chosen in the tab, else the website's answer, else the saved one, else This Mac / This PC
+const botsMode = () => bots.mode || bots.status?.settings?.mode || 'local';
+const decimalGb = (bytes) => t('gb', { n: decimal(bytes / 1e9) });
+const pulling = () => !!(bsv.data?.pull && !bsv.data.pull.done);
+const serverModelOn = (d) => !!(d && d.bridgeOn && d.ollama.replicas > 0 && d.ollama.ready && d.activeModel);
+
+function stopBotsPolling() {
+  clearTimeout(bsv.timer);
+  bsv.timer = 0;
+}
+
+function scheduleServerBots() {
+  stopBotsPolling();
+  if (tab === 'bots' && botsMode() === 'server') bsv.timer = setTimeout(refreshServerBots, pulling() ? 2000 : 10000);
+}
+
+function openBots() {
+  refreshBots();
+  if (botsMode() === 'server') refreshServerBots();
+}
+
+function bsvLine(text, kind = '') {
+  const line = $('bsv-line');
+  line.textContent = text;
+  line.className = 'small srv-line' + (kind ? ' ' + kind : '');
+}
+
+async function refreshServerBots() {
+  if (!state.settings.server.website) {
+    bsv.data = null;
+    renderBots();
+    return;
+  }
+  if (bsv.loading) {
+    bsv.again = true;
+    return;
+  }
+  bsv.loading = true;
+  bsv.again = false;
+  try {
+    bsv.data = await invoke('admin_bots_model_get');
+    if (!bots.mode) bots.mode = bsv.data.mode;
+  } catch (e) {
+    bsv.data = null;
+    if (botsMode() === 'server') bsvLine(String(e), 'err');
+    refresh();   // an expired session or a refused admin
+  } finally {
+    bsv.loading = false;
+    renderBots();
+    if (bsv.again) refreshServerBots();
+    else scheduleServerBots();
+  }
+}
+
+function renderBotsMode() {
+  const mode = botsMode();
+  $('bots-mode-local').textContent = t(state?.platform === 'macos' ? 'botsModeMac' : 'botsModePc');
+  document.querySelectorAll('#bots-mode .mode').forEach((b) => {
+    b.classList.toggle('on', b.dataset.mode === mode);
+    b.setAttribute('aria-selected', String(b.dataset.mode === mode));
+  });
+  $('bots-server').hidden = mode !== 'server';
+  $('bots-local').hidden = mode !== 'local';
+}
+
+function ollamaState(o) {
+  if (!o || o.replicas <= 0) return 'stopped';
+  return o.ready ? 'running' : 'starting';
+}
+
+function renderServerPill(d) {
+  const pill = $('bots-state');
+  const card = $('bots-card');
+  const on = serverModelOn(d);
+  pill.dataset.state = d ? (on ? 'on' : 'off') : 'unknown';
+  card.dataset.state = pill.dataset.state;
+  let text = t(bsv.loading ? 'srvChecking' : 'bsvStateUnknown');
+  if (d) {
+    const o = ollamaState(d.ollama);
+    text = on ? t('bsvStateOn', { model: d.activeModel })
+      : !d.bridgeOn ? t('bsvStateBridgeOff')
+      : o === 'stopped' ? t('bsvStateOllamaOff')
+      : o === 'starting' ? t('bsvStateStarting')
+      : t('bsvStateNoModel');
+  }
+  $('bots-state-text').textContent = text;
+  $('bots-card-text').textContent = !d ? '…' : on ? t('botsCardServerOn', { model: d.activeModel }) : t('botsCardServerOff');
+}
+
+function renderServerOllama(d) {
+  const o = d?.ollama;
+  const st = d ? ollamaState(o) : 'unknown';
+  $('bsv-ollama').dataset.state = st === 'starting' ? 'notready' : st;
+  const words = [t('bsvOllama'), t({ running: 'bsvOllamaOn', starting: 'bsvOllamaStarting', stopped: 'bsvOllamaOff' }[st] || 'srvChecking')];
+  if (o?.version) words.push(o.version);
+  $('bsv-ollama-text').textContent = words.join(' · ');
+  $('bsv-ollama-image').textContent = o?.image || '—';
+  $('bsv-ollama-image').title = o?.image || '';
+  $('bsv-ollama-more').textContent = o
+    ? [t('srvReplicas', { n: o.replicas }), o.replicas > 0 ? t(o.reachable ? 'bsvReachable' : 'bsvUnreachable') : ''].filter(Boolean).join(' · ')
+    : '';
+  const power = $('bsv-power');
+  const on = !!o && o.replicas > 0;
+  power.textContent = t(on ? 'bsvTurnOff' : 'bsvTurnOn');
+  power.classList.toggle('primary', !on);
+  power.dataset.on = on ? '1' : '0';
+  power.disabled = bsv.busy || !d?.inCluster;
+}
+
+function serverModelRow(m, d) {
+  const active = sameModel(m.name, d.activeModel);
+  const usable = d.inCluster && d.ollama.reachable && !bsv.busy;
+  const row = document.createElement('div');
+  row.className = 'bsv-model' + (active ? ' active' : '');
+  const name = document.createElement('span');
+  name.className = 'name';
+  name.textContent = m.name;
+  name.title = m.name;
+  if (active) {
+    const badge = document.createElement('em');
+    badge.textContent = t('bsvInUse');
+    name.append(badge);
+  }
+  const meta = document.createElement('span');
+  meta.className = 'meta' + (m.slow ? ' slow' : '');
+  meta.textContent = m.slow ? `${decimalGb(m.size)} · ${t('bsvTooSlow')}` : decimalGb(m.size);
+  const select = document.createElement('button');
+  select.type = 'button';
+  select.className = 'btn small';
+  select.textContent = t('bsvSelect');
+  select.disabled = active || !usable;
+  select.addEventListener('click', () => selectServerModel(m.name));
+  const del = document.createElement('button');
+  del.type = 'button';
+  del.className = 'btn small ghost del';
+  del.textContent = t('bsvDelete');
+  del.disabled = active || !usable || pulling();
+  if (active) del.title = t('bsvDeleteActive');
+  del.addEventListener('click', () => deleteServerModel(m.name));
+  row.append(name, meta, select, del);
+  return row;
+}
+
+function renderServerPicker(d) {
+  const select = $('bsv-pick');
+  const installed = (name) => (d?.models || []).some((m) => sameModel(m.name, name));
+  const suggested = d?.suggested || 'llama3.2:3b';
+  if (!bsv.pick) bsv.pick = suggested;
+  select.replaceChildren();
+  bots.catalog.forEach((m) => {
+    const parts = [t('gb', { n: decimal(m.sizeGb) })];
+    if (sameModel(m.name, suggested)) parts.push(t('suggested'));
+    if (m.serverSlow) parts.push(t('bsvTooSlow'));
+    if (installed(m.name)) parts.push(t('bsvOnServer'));
+    option(select, m.name, `${m.name} · ${parts.join(', ')}`);
+  });
+  if (![...select.options].some((o) => o.value === bsv.pick)) option(select, bsv.pick, bsv.pick);
+  select.value = bsv.pick;
+  const usable = !!d?.inCluster && !!d?.ollama.reachable;
+  select.disabled = bsv.busy || !usable;
+  $('bsv-pull').disabled = bsv.busy || !usable || pulling() || installed(bsv.pick);
+  const picked = bots.catalog.find((m) => sameModel(m.name, bsv.pick));
+  const slow = $('bsv-slow');
+  slow.hidden = !picked?.serverSlow;
+  if (picked?.serverSlow) slow.textContent = t('bsvSlowWarn', { model: picked.name, suggested });
+}
+
+function renderServerPull(d) {
+  const p = d?.pull;
+  const box = $('bsv-progress');
+  box.hidden = !p;
+  if (!p) return;
+  const step = $('bsv-step');
+  const bar = $('bsv-bar');
+  let text;
+  let kind = '';
+  let percent = null;
+  if (!p.done) {
+    percent = p.total > 0 ? (p.completed / p.total) * 100 : null;
+    text = p.total > 0
+      ? t('bsvPulling', { model: p.model, done: decimalGb(p.completed), total: decimalGb(p.total) })
+      : t('bsvPullingStatus', { model: p.model, status: p.status || '…' });
+  } else if (p.error) {
+    kind = 'err';
+    text = t('bsvPullFailed', { model: p.model, e: p.error });
+  } else {
+    kind = 'ok';
+    percent = 100;
+    text = t('bsvPulled', { model: p.model });
+  }
+  step.textContent = text;
+  step.className = 'small' + (kind ? ' ' + kind : '');
+  bar.parentElement.classList.toggle('busy', percent == null && !kind);
+  bar.style.width = percent == null ? (kind ? '0%' : '') : `${Math.max(0, Math.min(100, percent))}%`;
+}
+
+function renderServerBots() {
+  if (botsMode() !== 'server') return;
+  const d = bsv.data;
+  const website = !!state?.settings.server.website;
+  $('bsv-no-website').hidden = website;
+  $('bsv-not-cluster').hidden = !d || d.inCluster;
+  $('bsv-bridge-off').hidden = !d || d.bridgeOn;
+  renderServerPill(website ? d : null);
+  renderServerOllama(d);
+  $('bsv-active').textContent = d?.activeModel || t('bsvNoActive');
+  const models = d?.models || [];
+  if (d && !models.length) {
+    $('bsv-models').replaceChildren(Object.assign(document.createElement('p'), { className: 'bsv-empty', textContent: t('bsvNoModels') }));
+  } else {
+    $('bsv-models').replaceChildren(...models.map((m) => serverModelRow(m, d)));
+  }
+  renderServerPicker(d);
+  renderServerPull(d);
+}
+
+/// Runs one admin call of the tab; returns {value} or null when it failed (the line says why).
+async function bsvAction(command, args, done) {
+  bsv.busy = true;
+  renderBots();
+  bsvLine(t('working'));
+  try {
+    const value = await invoke(command, args);
+    bsvLine(typeof done === 'function' ? done(value) : done, 'ok');
+    return { value };
+  } catch (e) {
+    bsvLine(String(e), 'err');
+    refresh();
+    return null;
+  } finally {
+    bsv.busy = false;
+    renderBots();
+    refreshServerBots();
+  }
+}
+
+function showServerRestart(restart, component) {
+  bsv.component = component;
+  $('bsv-restart').hidden = !component;
+  if (component) $('bsv-restart-text').textContent = t('bsvRestartNeeded', { what: restart.join(', ') });
+}
+
+async function selectServerModel(model) {
+  const r = await bsvAction('admin_bots_model_select', { model }, t('bsvSelected', { model }));
+  if (r) showServerRestart(r.value.restart, r.value.component);
+}
+
+async function deleteServerModel(model) {
+  const yes = await window.__TAURI__.dialog.ask(t('bsvDeleteConfirm', { model }), {
+    title: t('botsTitle'), kind: 'warning', okLabel: t('bsvDelete'), cancelLabel: t('cancel'),
+  });
+  if (yes) bsvAction('admin_bots_model_delete', { name: model }, t('bsvDeleted', { model }));
+}
+
+document.querySelectorAll('#bots-mode .mode').forEach((b) => b.addEventListener('click', () => {
+  const mode = b.dataset.mode;
+  if (mode === botsMode() && bots.mode) return;
+  bots.mode = mode;
+  invoke('bots_set_mode', { mode }).catch((e) => console.debug('bots mode:', e));
+  bsvLine('');
+  renderBots();
+  if (mode === 'server') refreshServerBots();
+  else stopBotsPolling();
+}));
+
+$('bsv-pick').addEventListener('change', (ev) => {
+  bsv.pick = ev.target.value;
+  renderBots();
+});
+
+$('bsv-pull').addEventListener('click', async () => {
+  const model = bsv.pick;
+  bsvAction('admin_bots_model_pull', { model }, t('bsvPullStarted', { model }));
+});
+
+$('bsv-power').addEventListener('click', async (ev) => {
+  const on = ev.currentTarget.dataset.on !== '1';
+  if (!on) {
+    const yes = await window.__TAURI__.dialog.ask(t('bsvTurnOffConfirm'), {
+      title: t('botsTitle'), kind: 'warning', okLabel: t('bsvTurnOff'), cancelLabel: t('cancel'),
+    });
+    if (!yes) return;
+  }
+  bsvAction('admin_bots_model_power', { on }, t(on ? 'bsvTurningOn' : 'bsvTurnedOff'));
+});
+
+// bot chat off on the server: its switch is in Server > Settings (bots)
+$('bsv-open-settings').addEventListener('click', () => {
+  showTab('server');
+  if ($('srv-settings').hidden && toggleSub('srv-settings') && !settingsChanged().size) loadSettings();
+});
+
+$('bsv-restart-btn').addEventListener('click', () => {
+  const component = bsv.component;
+  if (!component) return;
+  showServerRestart([], null);
+  serverAction('restart', component, false, bsvLine);
+});
 
 // ------------------------------------------------------------------------------------------------ server (admins)
 // The website's admin API, called from Rust (admin.rs) with the launcher token. Any failure goes through refresh():
@@ -660,32 +979,34 @@ function renderServer() {
   $('srv-component').disabled = server.busy || none;
 }
 
-async function serverAction(action, component, force = false) {
+// `line` says how it went: the Server tab's line, or the Bots tab's after selecting a model
+async function serverAction(action, component, force = false, line = srvLine) {
   const what = component === 'all' ? t('srvAll') : component;
   const label = t(SERVER_ACTIONS[action]);
   server.busy = true;
   renderServer();
-  srvLine(t('srvSending', { action: label, what }));
+  line(t('srvSending', { action: label, what }));
   let retry = false;
   try {
     const r = await invoke('admin_server', { action, component, force });
     if (r.ok) {
-      srvLine(t('srvSent', { action: label, what }), 'ok');
+      line(t('srvSent', { action: label, what }), 'ok');
       setTimeout(refreshServer, 2000);
     } else {
       // real players online: say who, and send it again with force if the admin agrees
       server.busy = false;
       renderServer();
       retry = await ask(t('srvPlayersConfirm', { action: label, what, players: r.players.join(', ') }), label);
-      if (!retry) srvLine(t('srvCancelled'), 'warn');
+      if (!retry) line(t('srvCancelled'), 'warn');
     }
   } catch (e) {
-    serverFailed(e);
+    line(String(e), 'err');
+    refresh();
   } finally {
     server.busy = false;
     renderServer();
   }
-  if (retry) serverAction(action, component, true);
+  if (retry) serverAction(action, component, true, line);
 }
 
 for (const id of ['srv-start', 'srv-stop', 'srv-restart']) {

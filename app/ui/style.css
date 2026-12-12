@@ -274,6 +274,24 @@ input:focus, select:focus { outline: none; border-color: var(--blue); box-shadow
 .bots-progress .err { color: #ffb4b4; }
 .bots-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 #bots-remove:not(:disabled):hover { color: #ffc2c2; }
+.bots-mode { display: inline-flex; justify-self: start; padding: 3px; gap: 3px; background: rgba(0, 0, 0, 0.45); border: 1px solid var(--line-2); border-radius: 6px; }
+.bots-mode .mode { padding: 6px 16px; font: 600 13px var(--font); color: var(--muted); background: none; border: 0; border-radius: 4px; cursor: pointer; }
+.bots-mode .mode:hover:not(.on) { color: var(--text); }
+.bots-mode .mode.on { color: #fff; background: var(--blue); }
+.bots-server, .bots-local { display: grid; gap: 12px; }
+.bsv-ollama { grid-template-columns: 1fr auto; align-items: center; }
+.bsv-active { font-size: 13.5px; }
+.bsv-active .label { margin-right: 6px; }
+.bots-server .row select { flex: 1; min-width: 0; }
+.bsv-models { display: grid; gap: 6px; margin-top: -4px; }
+.bsv-model { display: grid; grid-template-columns: 1fr auto auto auto; align-items: center; gap: 8px; padding: 7px 10px; background: rgba(0, 0, 0, 0.35); border: 1px solid var(--line-2); border-radius: 6px; font-size: 13px; }
+.bsv-model.active { border-color: var(--blue); background: rgba(20, 142, 255, 0.12); }
+.bsv-model .name { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bsv-model .name em { margin-left: 8px; font: 700 9.5px var(--font); letter-spacing: 0.06em; text-transform: uppercase; font-style: normal; color: #1b1405; background: var(--gold); padding: 1px 6px; border-radius: 3px; }
+.bsv-model .meta { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.bsv-model .meta.slow { color: var(--warn); }
+.bsv-model .del:not(:disabled):hover { color: #ffc2c2; }
+.bsv-empty { font-size: 12.5px; color: var(--muted); }
 
 /* ------------------------------------------------------------------ server tab (admins) */
 .view-server { display: flex; align-items: center; padding-bottom: 32px; }

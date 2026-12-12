@@ -125,6 +125,75 @@ pub struct Setting {
     pub source: String,
 }
 
+/// `GET /api/admin/bots/model`: the bots' chat model in the server's cluster (the Bots tab's Server mode).
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(default, rename_all(serialize = "camelCase"))]
+pub struct BotsModel {
+    /// The website runs in the server's cluster and can manage its Ollama.
+    pub in_cluster: bool,
+    /// The server's bot bridge is on (Server > Settings, bots).
+    pub bridge_on: bool,
+    pub bridge_url: String,
+    /// The model the bridge asks for ("" when none).
+    pub active_model: String,
+    pub ollama: ClusterOllama,
+    pub models: Vec<ClusterModel>,
+    /// The download in progress (or the last one), None when there was none.
+    pub pull: Option<ModelPull>,
+    /// The launcher's own: the mode the tab opens in (see bots::resolve_mode) and the model suggested for the
+    /// server's CPU. Not sent by the website.
+    #[serde(skip_deserializing)]
+    pub mode: String,
+    #[serde(skip_deserializing)]
+    pub suggested: String,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ClusterOllama {
+    /// 0: turned off.
+    pub replicas: i64,
+    pub ready: bool,
+    pub image: String,
+    /// The website could talk to it.
+    pub reachable: bool,
+    pub version: Option<String>,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ClusterModel {
+    pub name: String,
+    /// Bytes.
+    pub size: u64,
+    pub modified: String,
+    /// Too slow on the server's CPU (bots::server_slow); computed here.
+    #[serde(skip_deserializing)]
+    pub slow: bool,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ModelPull {
+    pub model: String,
+    pub status: String,
+    pub completed: u64,
+    pub total: u64,
+    pub done: bool,
+    pub error: Option<String>,
+    pub started: String,
+}
+
+/// After "Select": the components to restart for the bots to use the new model, and the one restart that covers
+/// them (as for a settings save).
+#[derive(Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ModelSelected {
+    pub restart: Vec<String>,
+    #[serde(skip_deserializing)]
+    pub component: Option<String>,
+}
+
 /// Result of `PUT /api/admin/settings`: saved (with the components to restart for it to apply), or one setting
 /// refused by the website (400 invalid_setting), which the UI shows next to that field.
 #[derive(Debug, Default, PartialEq, Serialize)]
@@ -254,6 +323,46 @@ pub fn parse_save(status: u16, text: &str) -> std::result::Result<SaveOutcome, F
     let reply: SaveReply = parse(status, text)?;
     let component = restart_component(&reply.restart);
     Ok(SaveOutcome { ok: true, restart: reply.restart, component, error: None })
+}
+
+/// The bots' model answer, with what the launcher adds: the size warnings, the suggestion and the tab's mode.
+pub fn parse_bots_model(status: u16, text: &str, saved_mode: &str) -> std::result::Result<BotsModel, Failure> {
+    let mut m: BotsModel = parse(status, text)?;
+    for model in &mut m.models {
+        model.slow = crate::bots::server_slow(model.size);
+    }
+    m.suggested = crate::bots::SERVER_MODEL.into();
+    m.mode = crate::bots::resolve_mode(saved_mode, Some(m.in_cluster)).into();
+    Ok(m)
+}
+
+pub fn parse_model_selected(status: u16, text: &str) -> std::result::Result<ModelSelected, Failure> {
+    let mut r: ModelSelected = parse(status, text)?;
+    r.component = restart_component(&r.restart);
+    Ok(r)
+}
+
+/// A model name the website can be asked about: Ollama's characters only (they are all safe in a URL path), and
+/// never the launcher's local alias.
+pub fn model_name(name: &str) -> Option<&str> {
+    let name = name.trim();
+    (crate::bots::valid_model(name) && !crate::bots::is_alias(name)).then_some(name)
+}
+
+/// The message key for the refusals of the bots' model calls, None for the others (the usual admin messages).
+pub fn model_refusal(failure: &Failure) -> Option<&'static str> {
+    match failure {
+        Failure::Refused(e) => match e.as_str() {
+            "pull_running" => Some("bots_srv_pull_running"),
+            "model_active" => Some("bots_srv_model_active"),
+            "model_not_installed" => Some("bots_srv_model_not_installed"),
+            "not_found" | "model_not_found" => Some("bots_srv_model_missing"),
+            _ => None,
+        },
+        Failure::Http(404) => Some("bots_srv_model_missing"),
+        Failure::NotSupported => Some("bots_srv_not_supported"),
+        _ => None,
+    }
 }
 
 struct Client {
@@ -387,6 +496,53 @@ pub async fn admin_settings_put(state: State<'_, AppState>, values: serde_json::
     let body = settings_body(&values).ok_or(t("admin_invalid"))?;
     let (status, text) = Client::new(&state)?.send(reqwest::Method::PUT, "/settings", Some(body)).await?;
     parse_save(status, &text).map_err(|f| settings_fail(&state, f))
+}
+
+fn model_fail(state: &AppState, failure: Failure) -> String {
+    match model_refusal(&failure) {
+        Some(key) => t(key).into(),
+        None => fail(state, failure),
+    }
+}
+
+/// Sends one bots' model call; the answer's body is not needed.
+async fn model_call(state: &AppState, method: reqwest::Method, path: &str, body: Option<Value>) -> Result<()> {
+    let (status, text) = Client::new(state)?.send(method, path, body).await?;
+    parse::<Value>(status, &text).map(|_| ()).map_err(|f| model_fail(state, f))
+}
+
+#[tauri::command]
+pub async fn admin_bots_model_get(state: State<'_, AppState>) -> Result<BotsModel> {
+    let (status, text) = Client::new(&state)?.call("/bots/model", None).await?;
+    let saved = crate::bots::BotsSettings::load().mode;
+    parse_bots_model(status, &text, &saved).map_err(|f| model_fail(&state, f))
+}
+
+/// Starts downloading `model` into the cluster's Ollama; GET shows the progress.
+#[tauri::command]
+pub async fn admin_bots_model_pull(state: State<'_, AppState>, model: String) -> Result<()> {
+    let model = model_name(&model).ok_or(t("bots_bad_model"))?;
+    model_call(&state, reqwest::Method::POST, "/bots/model/pull", Some(json!({"model": model}))).await
+}
+
+#[tauri::command]
+pub async fn admin_bots_model_delete(state: State<'_, AppState>, name: String) -> Result<()> {
+    let name = model_name(&name).ok_or(t("bots_bad_model"))?;
+    model_call(&state, reqwest::Method::DELETE, &format!("/bots/model/{name}"), None).await
+}
+
+/// Turns the cluster's Ollama on (one replica) or off.
+#[tauri::command]
+pub async fn admin_bots_model_power(state: State<'_, AppState>, on: bool) -> Result<()> {
+    model_call(&state, reqwest::Method::POST, "/bots/ollama", Some(json!({"on": on}))).await
+}
+
+/// Points the bots at an installed model; worldserver needs a restart for it (the answer says which component).
+#[tauri::command]
+pub async fn admin_bots_model_select(state: State<'_, AppState>, model: String) -> Result<ModelSelected> {
+    let model = model_name(&model).ok_or(t("bots_bad_model"))?;
+    let (status, text) = Client::new(&state)?.call("/bots/model/select", Some(json!({"model": model}))).await?;
+    parse_model_selected(status, &text).map_err(|f| model_fail(&state, f))
 }
 
 #[cfg(test)]
@@ -582,12 +738,110 @@ mod tests {
         assert_eq!(settings_body(&map(json!({" ": 1}))), None);
     }
 
+    const BOTS_MODEL: &str = r#"{"in_cluster":true,"bridge_on":true,"bridge_url":"http://ollama.forever.svc:11434",
+        "active_model":"llama3.2:3b",
+        "ollama":{"replicas":1,"ready":true,"image":"ollama/ollama:0.12.3","reachable":true,"version":"0.12.3"},
+        "models":[{"name":"llama3.2:3b","size":2019393189,"modified":"2026-12-10T09:00:00Z"},
+                  {"name":"llama3.1:8b","size":4920753328,"modified":"2026-12-11T09:00:00Z"}],
+        "pull":{"model":"qwen3.5:4b","status":"pulling 6a0746a1ec1a","completed":1200000000,"total":3400000000,
+                "done":false,"error":null,"started":"2026-12-12T10:00:00Z"}}"#;
+
+    #[test]
+    fn bots_model_is_parsed() {
+        let m = parse_bots_model(200, BOTS_MODEL, "").unwrap();
+        assert!(m.in_cluster && m.bridge_on);
+        assert_eq!(m.bridge_url, "http://ollama.forever.svc:11434");
+        assert_eq!(m.active_model, "llama3.2:3b");
+        let o = &m.ollama;
+        assert_eq!((o.replicas, o.ready, o.reachable), (1, true, true));
+        assert_eq!((o.image.as_str(), o.version.as_deref()), ("ollama/ollama:0.12.3", Some("0.12.3")));
+        assert_eq!(m.models.len(), 2);
+        assert_eq!((m.models[0].name.as_str(), m.models[0].size, m.models[0].slow), ("llama3.2:3b", 2019393189, false));
+        assert_eq!(m.models[0].modified, "2026-12-10T09:00:00Z");
+        assert!(m.models[1].slow);
+        let p = m.pull.as_ref().unwrap();
+        assert_eq!((p.model.as_str(), p.completed, p.total, p.done), ("qwen3.5:4b", 1200000000, 3400000000, false));
+        assert_eq!((p.status.as_str(), p.error.as_deref(), p.started.as_str()), ("pulling 6a0746a1ec1a", None, "2026-12-12T10:00:00Z"));
+        assert_eq!((m.mode.as_str(), m.suggested.as_str()), ("server", "llama3.2:3b"));
+        // the UI reads camelCase
+        let out = serde_json::to_value(&m).unwrap();
+        assert_eq!(out["inCluster"], true);
+        assert_eq!(out["bridgeOn"], true);
+        assert_eq!(out["activeModel"], "llama3.2:3b");
+        assert_eq!(out["models"][1]["slow"], true);
+        assert_eq!(out["pull"]["completed"], 1200000000u64);
+    }
+
+    #[test]
+    fn bots_model_off_and_outside_the_cluster() {
+        let text = r#"{"in_cluster":false,"bridge_on":false,"bridge_url":"","active_model":"",
+            "ollama":{"replicas":0,"ready":false,"image":"","reachable":false,"version":null},"models":[],"pull":null}"#;
+        let m = parse_bots_model(200, text, "").unwrap();
+        assert!(!m.in_cluster && !m.bridge_on);
+        assert_eq!((m.ollama.replicas, m.ollama.ready, m.ollama.version.as_deref()), (0, false, None));
+        assert!(m.models.is_empty() && m.pull.is_none());
+        assert_eq!(m.mode, "local");
+        // a mode chosen in the tab wins over the website's answer
+        assert_eq!(parse_bots_model(200, text, "server").unwrap().mode, "server");
+        assert_eq!(parse_bots_model(200, BOTS_MODEL, "local").unwrap().mode, "local");
+        // a finished pull that failed
+        let text = r#"{"in_cluster":true,"pull":{"model":"x:1b","status":"error","completed":0,"total":0,"done":true,"error":"pull model manifest: file does not exist","started":"2026-12-12T10:00:00Z"}}"#;
+        let p = parse_bots_model(200, text, "").unwrap().pull.unwrap();
+        assert!(p.done);
+        assert_eq!(p.error.as_deref(), Some("pull model manifest: file does not exist"));
+    }
+
+    #[test]
+    fn bots_model_answers() {
+        assert_eq!(parse::<Value>(202, r#"{"ok":true}"#), Ok(json!({"ok": true})));
+        let pull = parse::<Value>(409, r#"{"error":"pull_running"}"#).unwrap_err();
+        assert_eq!(model_refusal(&pull), Some("bots_srv_pull_running"));
+        let active = parse::<Value>(409, r#"{"error":"model_active"}"#).unwrap_err();
+        assert_eq!(model_refusal(&active), Some("bots_srv_model_active"));
+        let missing = parse::<Value>(404, r#"{"detail":"Not Found"}"#).unwrap_err();
+        assert_eq!(missing, Failure::Http(404));
+        assert_eq!(model_refusal(&missing), Some("bots_srv_model_missing"));
+        let missing = parse::<Value>(404, r#"{"error":"not_found"}"#).unwrap_err();
+        assert_eq!(model_refusal(&missing), Some("bots_srv_model_missing"));
+        let not_installed = parse_model_selected(400, r#"{"error":"model_not_installed"}"#).unwrap_err();
+        assert_eq!(model_refusal(&not_installed), Some("bots_srv_model_not_installed"));
+        assert_eq!(model_refusal(&parse::<Value>(501, "").unwrap_err()), Some("bots_srv_not_supported"));
+        // the others keep the usual admin messages (expired session, not an admin, …)
+        assert_eq!(model_refusal(&parse::<Value>(401, "").unwrap_err()), None);
+        assert_eq!(model_refusal(&parse::<Value>(403, "").unwrap_err()), None);
+        assert_eq!(model_refusal(&parse::<Value>(500, "oops").unwrap_err()), None);
+        assert_eq!(model_refusal(&Failure::Refused("bad".into())), None);
+        assert!(matches!(parse_bots_model(200, "<html>", ""), Err(Failure::Unexpected)));
+    }
+
+    #[test]
+    fn model_select_says_what_to_restart() {
+        assert_eq!(
+            parse_model_selected(200, r#"{"ok":true,"restart":["worldserver"]}"#),
+            Ok(ModelSelected { restart: vec!["worldserver".into()], component: Some("worldserver".into()) })
+        );
+        assert_eq!(parse_model_selected(200, r#"{"ok":true}"#), Ok(ModelSelected::default()));
+        assert_eq!(parse_model_selected(403, ""), Err(Failure::Forbidden));
+    }
+
+    #[test]
+    fn model_names_sent_to_the_website() {
+        assert_eq!(model_name(" llama3.2:3b "), Some("llama3.2:3b"));
+        assert_eq!(model_name("hf.co/org/model:q4_K_M"), Some("hf.co/org/model:q4_K_M"));
+        assert_eq!(model_name(""), None);
+        assert_eq!(model_name("../etc"), None);
+        assert_eq!(model_name("a b"), None);
+        assert_eq!(model_name("x?y=1"), None);
+        assert_eq!(model_name("forevercore-bots"), None);
+    }
+
     #[test]
     fn every_message_exists() {
         for key in [
             "admin_no_website", "admin_forbidden", "admin_not_supported", "admin_players_online", "admin_refused_by_site",
             "admin_http", "admin_unreachable", "admin_invalid", "session_expired", "login_first", "unexpected_site",
-            "network_error", "admin_settings_not_supported",
+            "network_error", "admin_settings_not_supported", "bots_bad_model", "bots_srv_pull_running",
+            "bots_srv_model_active", "bots_srv_model_not_installed", "bots_srv_model_missing", "bots_srv_not_supported",
         ] {
             assert!(!t(key).is_empty(), "{key}");
         }

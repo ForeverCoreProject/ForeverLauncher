@@ -43,12 +43,36 @@ pub struct Model {
     pub tier: Option<&'static str>,
     /// Key of a short note the UI translates ("" for none).
     pub note: &'static str,
+    /// Too slow for the server's CPU (Server mode warns before downloading it there).
+    pub server_slow: bool,
 }
 
 pub const TIERS: [&str; 4] = ["cpu", "low", "med", "high"];
 
 const fn m(name: &'static str, size_gb: f32, card_gb: u32, workers: u32, tier: Option<&'static str>, note: &'static str) -> Model {
-    Model { name, size_gb, card_gb, workers, tier, note }
+    Model { name, size_gb, card_gb, workers, tier, note, server_slow: size_gb > SERVER_SLOW_GB }
+}
+
+/// Server mode: the model suggested for the cluster's Ollama, which runs on the server's CPU.
+pub const SERVER_MODEL: &str = "llama3.2:3b";
+/// Above this download size (GB), a model answers too slowly on the server's CPU for chat.
+pub const SERVER_SLOW_GB: f32 = 4.0;
+
+/// An installed model of `bytes` (Ollama's sizes are decimal GB) is too slow on the server's CPU.
+pub fn server_slow(bytes: u64) -> bool {
+    bytes as f64 / 1e9 > SERVER_SLOW_GB as f64
+}
+
+/// The Bots tab's mode: "server" (the bots' model in the server's cluster, through the website) or "local" (an
+/// Ollama on this computer). A mode chosen in the tab is kept; else Server when the website says it runs in the
+/// cluster, This Mac / This PC otherwise (or when the website could not be asked: `in_cluster` None).
+pub fn resolve_mode(saved: &str, in_cluster: Option<bool>) -> &'static str {
+    match saved {
+        "server" => "server",
+        "local" => "local",
+        _ if in_cluster == Some(true) => "server",
+        _ => "local",
+    }
 }
 
 /// Karrz1's list (bot_bridge_models.txt, test of 2026-11-12): one model per tier, then the extras.
@@ -74,7 +98,7 @@ fn full_name(name: &str) -> String {
     if n.contains(':') { n } else { format!("{n}:latest") }
 }
 
-fn same_model(a: &str, b: &str) -> bool {
+pub fn same_model(a: &str, b: &str) -> bool {
     full_name(a) == full_name(b)
 }
 
@@ -100,7 +124,7 @@ pub fn unified_graphics(memory_bytes: u64) -> u64 {
 }
 
 /// A model name Ollama accepts (and nothing a shell or URL could misread).
-fn valid_model(name: &str) -> bool {
+pub fn valid_model(name: &str) -> bool {
     !name.is_empty()
         && name.len() < 200
         && !name.starts_with(['-', '.', '/'])
@@ -608,6 +632,8 @@ pub struct BotsSettings {
     pub model: String,
     /// Models this tab downloaded: the only ones "Remove models" deletes.
     pub pulled: Vec<String>,
+    /// "server" or "local" once chosen in the tab; "" follows the website (see resolve_mode).
+    pub mode: String,
 }
 
 impl BotsSettings {
@@ -752,6 +778,17 @@ pub fn bots_catalog() -> &'static [Model] {
     CATALOG
 }
 
+/// Remembers the mode chosen in the tab ("server" or "local").
+#[tauri::command]
+pub fn bots_set_mode(mode: String) -> Result<()> {
+    if !["server", "local"].contains(&mode.as_str()) {
+        return Err(t("admin_invalid").into());
+    }
+    let mut settings = BotsSettings::load();
+    settings.mode = mode;
+    settings.save()
+}
+
 #[tauri::command]
 pub async fn bots_status() -> Status {
     status().await
@@ -886,6 +923,37 @@ pub async fn bots_resume() -> Status {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mode_follows_the_choice_then_the_website() {
+        assert_eq!(resolve_mode("", Some(true)), "server");
+        assert_eq!(resolve_mode("", Some(false)), "local");
+        assert_eq!(resolve_mode("", None), "local");
+        assert_eq!(resolve_mode("local", Some(true)), "local");
+        assert_eq!(resolve_mode("server", Some(false)), "server");
+        assert_eq!(resolve_mode("server", None), "server");
+        assert_eq!(resolve_mode("other", Some(true)), "server");
+        // an old bots.json has no mode
+        let s: BotsSettings = serde_json::from_str(r#"{"on":true,"tier":"cpu","model":"llama3.2:1b","pulled":[]}"#).unwrap();
+        assert_eq!(s.mode, "");
+    }
+
+    #[test]
+    fn models_over_4_gb_are_too_slow_on_the_server() {
+        let slow = |name| catalog_model(name).unwrap().server_slow;
+        assert!(!slow(SERVER_MODEL));
+        assert!(!slow("llama3.2:1b"));
+        assert!(!slow("qwen3.5:4b"));
+        assert!(slow("llama3.1:8b"));
+        assert!(slow("gemma4:e2b"));
+        assert!(slow("qwen2.5:14b"));
+        assert!(!server_slow(2_019_393_189));
+        assert!(!server_slow(4_000_000_000));
+        assert!(server_slow(4_920_753_328));
+        assert!(server_slow(9_000_000_000));
+        // the UI reads camelCase
+        assert_eq!(serde_json::to_value(catalog_model("llama3.1:8b").unwrap()).unwrap()["serverSlow"], true);
+    }
 
     #[test]
     fn tier_follows_graphics_memory() {

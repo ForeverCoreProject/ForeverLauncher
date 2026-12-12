@@ -155,6 +155,49 @@
           </div>
           <div class="bots-state" id="bots-state" data-state="unknown"><span class="dot"></span><span id="bots-state-text" data-i18n="botsChecking">Checking bot chat…</span></div>
         </header>
+        <!-- where the bots' model runs: in the server's cluster (through the website) or on this computer -->
+        <div class="bots-mode" role="tablist" id="bots-mode">
+          <button type="button" class="mode" data-mode="server" data-i18n="botsModeServer">Server</button>
+          <button type="button" class="mode" data-mode="local" id="bots-mode-local">This Mac</button>
+        </div>
+
+        <!-- Server mode: the cluster's Ollama, managed through the website (/api/admin/bots/...) -->
+        <div class="bots-server" id="bots-server" hidden>
+          <p class="small muted" id="bsv-no-website" data-i18n="srvNoWebsite" hidden>No website configured: set it in Settings > Server (advanced) to manage the server from here.</p>
+          <p class="small srv-line warn" id="bsv-not-cluster" data-i18n="bsvNotInCluster" hidden>The website does not run in the server's cluster: it cannot manage the bots' model there. Use This Mac instead.</p>
+          <div class="srv-set-restart" id="bsv-bridge-off" hidden>
+            <span class="small" data-i18n="bsvBridgeOff">Bot chat is off on the server: turn it on in Server > Settings (Bots).</span>
+            <button class="btn small" type="button" id="bsv-open-settings" data-i18n="bsvOpenSettings">Open settings</button>
+          </div>
+          <div class="srv-box bsv-ollama">
+            <div class="srv-comp" id="bsv-ollama" data-state="unknown">
+              <strong><span class="dot"></span><span id="bsv-ollama-text" data-i18n="srvChecking">Checking…</span></strong>
+              <span class="img" id="bsv-ollama-image"></span>
+              <span id="bsv-ollama-more"></span>
+            </div>
+            <button class="btn small" id="bsv-power" type="button" data-i18n="bsvTurnOn">Turn on</button>
+          </div>
+          <p class="bsv-active"><span class="label" data-i18n="bsvActive">Model the bots use</span> <strong id="bsv-active">—</strong></p>
+          <span class="label" data-i18n="bsvInstalled">Models on the server</span>
+          <div class="bsv-models" id="bsv-models"></div>
+          <label><span data-i18n="bsvDownload">Download a model</span>
+            <span class="row"><select id="bsv-pick"></select><button class="btn small" id="bsv-pull" type="button" data-i18n="bsvDownloadBtn">Download</button></span>
+          </label>
+          <p class="small srv-line warn" id="bsv-slow" hidden></p>
+          <div class="bots-progress" id="bsv-progress" hidden>
+            <div class="bar"><span id="bsv-bar"></span></div>
+            <p class="small" id="bsv-step"></p>
+          </div>
+          <p class="small srv-line" id="bsv-line"></p>
+          <div class="srv-set-restart" id="bsv-restart" hidden>
+            <span class="small" id="bsv-restart-text"></span>
+            <button class="btn small primary" type="button" id="bsv-restart-btn" data-i18n="srvSetRestartNow">Restart now</button>
+          </div>
+          <p class="small muted" data-i18n="bsvHelp">The model runs in the server's cluster, on its CPU: small models answer fastest.</p>
+        </div>
+
+        <!-- This Mac / This PC mode: a local Ollama (bots.rs) -->
+        <div class="bots-local" id="bots-local">
         <p class="hw" id="bots-hw"></p>
         <span class="label" data-i18n="botsPower">What this PC can run</span>
         <div class="tiers" id="bots-tiers"></div>
@@ -170,6 +213,7 @@
         </div>
         <p class="small muted" id="bots-ollama"></p>
         <p class="small muted" data-i18n="botsLocal">Everything runs on this PC with Ollama, listening on 127.0.0.1 only: nothing you say to the bots leaves it.</p>
+        </div>
       </div>
     </section>
 

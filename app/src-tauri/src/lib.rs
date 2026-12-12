@@ -476,7 +476,9 @@ pub fn run() {
             bots::bots_hardware, bots::bots_catalog, bots::bots_status, bots::bots_enable, bots::bots_disable,
             bots::bots_remove, bots::bots_resume, admin_refresh, admin::admin_me, admin::admin_status,
             admin::admin_server, admin::admin_create_account, admin::admin_console, admin::admin_settings_get,
-            admin::admin_settings_put
+            admin::admin_settings_put, admin::admin_bots_model_get, admin::admin_bots_model_pull,
+            admin::admin_bots_model_delete, admin::admin_bots_model_power, admin::admin_bots_model_select,
+            bots::bots_set_mode
         ])
         .build(tauri::generate_context!())
         .expect("error while building Forever Launcher")

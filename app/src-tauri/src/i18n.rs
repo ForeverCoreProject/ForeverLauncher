@@ -152,6 +152,11 @@ const MESSAGES: &[(&str, Texts)] = &[
     ("admin_http", ["erreur du site (HTTP {})", "website error (HTTP {})", "error del sitio (HTTP {})", "erro do site (HTTP {})"]),
     ("admin_unreachable", ["site injoignable", "website unreachable", "sitio inaccesible", "site inacessível"]),
     ("admin_settings_not_supported", ["le site ne peut pas modifier les réglages de ce serveur (pas d'orchestrateur)", "the website cannot change this server's settings (no orchestrator)", "el sitio no puede cambiar los ajustes de este servidor (sin orquestador)", "o site não pode alterar as configurações deste servidor (sem orquestrador)"]),
+    ("bots_srv_pull_running", ["un téléchargement de modèle est déjà en cours sur le serveur", "a model download is already running on the server", "ya hay una descarga de modelo en curso en el servidor", "já há um download de modelo em andamento no servidor"]),
+    ("bots_srv_model_active", ["c'est le modèle utilisé par les bots : choisissez-en un autre avant de le supprimer", "the bots use this model: select another one before deleting it", "los bots usan este modelo: elige otro antes de eliminarlo", "os bots usam este modelo: escolha outro antes de excluí-lo"]),
+    ("bots_srv_model_not_installed", ["ce modèle n'est pas installé sur le serveur : téléchargez-le d'abord", "this model is not installed on the server: download it first", "este modelo no está instalado en el servidor: descárgalo primero", "este modelo não está instalado no servidor: baixe-o primeiro"]),
+    ("bots_srv_model_missing", ["modèle introuvable sur le serveur", "model not found on the server", "modelo no encontrado en el servidor", "modelo não encontrado no servidor"]),
+    ("bots_srv_not_supported", ["le site ne peut pas gérer l'Ollama du serveur (il ne tourne pas dans son cluster)", "the website cannot manage the server's Ollama (it does not run in its cluster)", "el sitio no puede gestionar el Ollama del servidor (no se ejecuta en su clúster)", "o site não pode gerenciar o Ollama do servidor (ele não roda no cluster)"]),
     ("admin_invalid", ["demande invalide", "invalid request", "solicitud no válida", "pedido inválido"]),
 ];
 
