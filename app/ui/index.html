@@ -12,6 +12,8 @@
     <div class="bg scene-1"></div>
     <div class="bg scene-2"></div>
     <div class="bg scene-3"></div>
+    <!-- drifting motes of light, filled in by app.js -->
+    <div class="motes" id="motes"></div>
     <div class="shade"></div>
   </div>
 
@@ -20,6 +22,7 @@
       <div class="top-logo"><strong>FOREVER</strong><small>WoW 1.60 private server</small></div>
       <nav class="tabs" aria-label="Launcher">
         <button class="tab on" type="button" data-tab="play" data-i18n="tabPlay">Play</button>
+        <button class="tab" type="button" data-tab="patchnotes" data-i18n="tabPatchNotes">Patch Notes</button>
         <button class="tab" type="button" data-tab="addons" data-i18n="tabAddons" id="tab-addons" hidden>Addons</button>
         <!-- admin tools: shown only to a server administrator (a game account at security 3) -->
         <button class="tab admin-only" type="button" data-tab="bots" data-i18n="tabBots" hidden>Bots</button>
@@ -74,15 +77,14 @@
     <!-- play -->
     <section class="view view-play" id="view-play" hidden>
       <div class="launch">
-        <!-- bot chat at a glance; opens the Bots tab -->
-        <button class="bots-card admin-only" id="bots-card" type="button" data-state="unknown" hidden>
-          <span class="dot"></span>
-          <span class="label" data-i18n="botsCard">Bots</span>
-          <strong id="bots-card-text">…</strong>
-        </button>
-        <span class="label" data-i18n="versionRealm">Game version &amp; realm</span>
-        <div class="field" id="game-field">WoW Forever</div>
-        <div class="field" id="realm-field">Realm Forever</div>
+        <!-- the server's name as a game logo above the Play button, Battle.net-style -->
+        <div class="crest" aria-hidden="true">
+          <img src="art/emblem.svg" alt="">
+        </div>
+        <span class="label" data-i18n="versionAccount">Game version &amp; account</span>
+        <!-- Battle.net-style pickers, filled by app.js (dropdown()) -->
+        <div class="dropdown" id="game-pick"></div>
+        <div class="dropdown" id="account-pick"></div>
         <div class="play-group">
           <button class="btn play" id="play" disabled>Play</button>
           <button class="btn play-gear" id="play-settings" data-i18n-title="gameSettings" title="Game settings" aria-label="Game settings">
@@ -94,6 +96,16 @@
       </div>
 
       <div class="news">
+        <!-- the newest patch note, Battle.net-style featured article; filled by patchnotes.js -->
+        <button class="feature" id="feature" type="button" hidden>
+          <span class="feature-art" id="feature-art"></span>
+          <span class="feature-body">
+            <span class="tag" id="feature-tag" data-i18n="patchLatest">Latest patch</span>
+            <strong id="feature-title"></strong>
+            <span class="feature-text" id="feature-text"></span>
+            <span class="feature-more"><span data-i18n="patchRead">Read the patch notes</span> →</span>
+          </span>
+        </button>
         <div class="news-head">
           <span class="label" data-i18n="news">News</span>
           <a href="#" id="news-more" data-i18n="seeAll" hidden>See all</a>
@@ -104,6 +116,28 @@
       <div class="log" id="log-box" hidden>
         <div class="log-head"><strong data-i18n="journal">Log</strong><button class="icon-btn" id="close-log" data-i18n-title="close" aria-label="Close">✕</button></div>
         <pre id="log"></pre>
+      </div>
+    </section>
+
+    <!-- patch notes: release notes of the server and the launcher (website /api/patchnotes), patchnotes.js -->
+    <section class="view view-patchnotes" id="view-patchnotes" hidden>
+      <div class="patch">
+        <header class="patch-head">
+          <h2 data-i18n="tabPatchNotes">Patch Notes</h2>
+          <nav class="subtabs patch-kinds" id="patch-kinds">
+            <button class="subtab on" type="button" data-kind="" data-i18n="patchAll">All</button>
+            <button class="subtab" type="button" data-kind="server" data-i18n="patchServer">Server</button>
+            <button class="subtab" type="button" data-kind="launcher" data-i18n="patchLauncher">Launcher</button>
+          </nav>
+          <div class="tool-search">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16a6.47 6.47 0 0 0 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+            <input id="patch-search" type="search" spellcheck="false" data-i18n-placeholder="patchSearch" placeholder="Search by version or text">
+          </div>
+        </header>
+        <div class="patch-body">
+          <nav class="patch-index" id="patch-index" aria-label="Versions"></nav>
+          <div class="patch-notes" id="patch-notes"></div>
+        </div>
       </div>
     </section>
 
@@ -355,5 +389,6 @@
   <script src="i18n.js"></script>
   <script src="app.js"></script>
   <script src="addons.js"></script>
+  <script src="patchnotes.js"></script>
 </body>
 </html>

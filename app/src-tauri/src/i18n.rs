@@ -79,6 +79,7 @@ const MESSAGES: &[(&str, Texts)] = &[
     ("unreachable", ["serveur injoignable", "server unreachable", "servidor inaccesible", "servidor inacessível"]),
     ("network_error", ["erreur réseau : {}", "network error: {}", "error de red: {}", "erro de rede: {}"]),
     ("no_news", ["pas de nouveautés (HTTP {})", "no news (HTTP {})", "sin novedades (HTTP {})", "sem novidades (HTTP {})"]),
+    ("no_patch_notes", ["pas de notes de mise à jour (HTTP {})", "no patch notes (HTTP {})", "sin notas del parche (HTTP {})", "sem notas de atualização (HTTP {})"]),
     ("addons_no_game", ["choisissez d'abord le dossier du jeu", "choose the game folder first", "elige primero la carpeta del juego", "escolha primeiro a pasta do jogo"]),
     ("addons_unknown", ["l'addon {} n'est plus dans la liste du serveur", "the addon {} is no longer in the server's list", "el addon {} ya no está en la lista del servidor", "o addon {} não está mais na lista do servidor"]),
     ("unexpected_site", ["réponse inattendue du site", "unexpected answer from the website", "respuesta inesperada del sitio", "resposta inesperada do site"]),
