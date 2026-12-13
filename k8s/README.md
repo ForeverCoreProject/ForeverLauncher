@@ -116,3 +116,30 @@ WowUp Hub is on by default. CurseForge stays off until its key is in the `cursef
 ```sh
 kubectl --context forever -n forever create secret generic curseforge --from-file=apiKey=/dev/stdin
 ```
+
+## Breaking News
+
+The game downloads the Breaking News box on the login and character screens from
+`breaking-news.support.blizzard.com/service/…`. When a player's PC sends that name to this website (plain HTTP on
+port 80: the game refuses the server's own certificate), `/service/…` answers with the server's news, read from the
+optional ConfigMap `forever-breaking-news` (`web/app/breakingnews.py`). It is not in git, so an apply never puts old
+news back; with no ConfigMap, or an empty one, the box is not shown.
+
+```sh
+# set or replace the news: plain text (a blank line starts a paragraph) or breaking_news.html (wins over the text)
+kubectl --context forever -n forever create configmap forever-breaking-news \
+  --from-file=breaking_news.txt=./news.txt --dry-run=client -o yaml | kubectl --context forever apply -f -
+# no box
+kubectl --context forever -n forever delete configmap forever-breaking-news
+```
+
+No restart is needed: the kubelet updates the mounted files within about a minute and every request reads them
+again. Players see the change the next time the login or character screen downloads the news. The box is the
+game's SimpleHTML frame, not a browser: `h1`–`h3`, `p`, `br`, `a` and `align=` work, colors are
+`|cffRRGGBB…|r` and icons `|TInterface\Icons\<name>:<size>|t`; `img`, `b`, `font`, CSS and scripts do not.
+
+Check what the game will get:
+
+```sh
+curl -s http://<website>/service/wow_forever/public/us/enUS
+```

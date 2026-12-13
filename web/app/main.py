@@ -24,7 +24,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import addons, community, curseforge, i18n, patchnotes, updates, wowup
+from . import addons, breakingnews, community, curseforge, i18n, patchnotes, updates, wowup
 from .logsafe import clean
 
 log = logging.getLogger('forever-web')
@@ -55,6 +55,8 @@ LAUNCHER_MAC_URL = os.environ.get('LAUNCHER_MAC_URL', '')
 DOWNLOADS_DIR = Path(os.environ.get('DOWNLOADS_DIR', '/downloads'))
 # the launcher's Addons tab: catalog.json and the addon zips (app/addons.py builds the catalog)
 ADDONS_DIR = Path(os.environ.get('ADDONS_DIR', '/addons'))
+# the game's Breaking News box: breaking_news.html or .txt (app/breakingnews.py)
+NEWS_DIR = Path(os.environ.get('NEWS_DIR', '/news'))
 # community addons from their authors' GitHub releases (app/community.py), listed in ADDONS_DIR/sources.json
 COMMUNITY = community.Community(ADDONS_DIR, Path(os.environ.get('COMMUNITY_CACHE', '/tmp/forever-community.json')))
 # WowUp Hub's WoW Forever addons (app/wowup.py); WOWUP_HUB=0 turns it off
@@ -425,6 +427,15 @@ async def cf_download(mod_id: int, file_id: int):
     except curseforge.CurseForgeError as ex:
         return JSONResponse({'error': str(ex)}, status_code=502)
     return Response(data, media_type='application/zip')
+
+
+# The game's Breaking News download (breaking-news.support.blizzard.com/service/<product>/<branch>/<region>/<locale>),
+# when the player's PC points that name here. Plain HTTP: the client refuses our certificate. Never cached, so an
+# edit shows the next time a player opens the login or character screen.
+@app.get('/service/{_path:path}')
+async def breaking_news(_path: str):
+    return Response(breakingnews.render(NEWS_DIR), media_type='text/html; charset=UTF-8',
+                    headers={'Cache-Control': 'no-store'})
 
 
 @app.get('/healthz')
