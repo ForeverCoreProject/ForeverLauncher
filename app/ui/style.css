@@ -702,9 +702,9 @@ body { background: var(--slate); }
 .btn.play { height: 56px; font-size: 22px; background: #2f72db; }
 .btn.play-gear { width: 40px; height: 56px; background: #2f72db; border-left: 1px solid rgba(255, 255, 255, 0.25); }
 .btn.play:hover:not(:disabled), .btn.play-gear:hover:not(:disabled) { background: #3a80ea; }
-/* the status line under Play only takes room when it says something */
-.step { min-height: 0; margin: 8px 0 0; }
-.step:empty { display: none; }
+/* the status line under Play always keeps its one line, empty or not, so launching the game never moves Play and
+   the pickers above it; a longer message ends in "…" (the whole of it is in the title and the Log) */
+.step { min-height: 1.4em; line-height: 1.4; margin: 8px 0 0; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .version { margin: 8px 0 0; font-size: 13px; }
 .crest { margin-bottom: 22px; }
 

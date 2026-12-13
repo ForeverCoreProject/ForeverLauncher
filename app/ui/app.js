@@ -26,6 +26,7 @@ function log(line) {
 function setStep(text, kind = '') {
   const s = $('step');
   s.textContent = text;
+  s.title = text;   // the line is cut with "…" when the message is longer than it
   s.className = 'step' + (kind ? ' ' + kind : '');
 }
 
