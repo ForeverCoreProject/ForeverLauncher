@@ -528,16 +528,36 @@ legend { padding: 0; margin-bottom: 6px; font-size: 11px; font-weight: 700; colo
 .detail-actions { display: flex; align-items: center; gap: 10px; }
 .detail-actions .row-remove { opacity: 1; }
 .detail-actions .act-btn { width: 130px; padding: 11px 0; font-size: 14px; }
-.detail-facts { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+/* under the name, as on CurseForge: downloads · updated · version */
+.detail-stats { display: flex; flex-wrap: wrap; gap: 4px 0; margin-top: 6px; color: var(--muted); font-size: 12.5px; }
+.detail-stats span + span::before { content: "·"; margin: 0 8px; opacity: 0.6; }
+.detail-summary { margin: 12px 0 0; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13.5px; }
 .detail-tags { display: flex; gap: 6px; flex-wrap: wrap; }
 .detail-tags .tag { padding: 3px 10px; border: 1px solid var(--line-2); border-radius: var(--radius); font-size: 12.5px; color: var(--text); }
-.detail-meta { display: flex; gap: 18px; color: var(--muted); font-size: 12.5px; white-space: nowrap; }
 .detail-tabs { margin-top: 14px; }
 .detail-body { padding: 4px 2px 20px; font-size: 14px; line-height: 1.6; user-select: text; }
 .detail-body p { margin: 0 0 12px; }
 .detail-body h3 { margin: 18px 0 8px; font-size: 16px; }
 .detail-body ul { margin: 0 0 12px; padding-left: 20px; }
-.detail-links { margin-bottom: 12px; }
+/* the tab's content beside a side column (About, Categories, Author, Links) */
+.detail-layout { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 20px; align-items: start; }
+.detail-layout .detail-body { min-width: 0; }
+.detail-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.detail-side { display: flex; flex-direction: column; gap: 12px; padding: 4px 0 20px; }
+.side-box { background: var(--glass-2); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; backdrop-filter: blur(10px); }
+.side-box h4 { margin: 0 0 10px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.side-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 7px 12px; margin: 0; font-size: 13px; }
+.side-facts dt { color: var(--muted); }
+.side-facts dd { margin: 0; text-align: right; overflow-wrap: anywhere; user-select: text; }
+.side-author { display: flex; align-items: center; gap: 10px; font-size: 13.5px; }
+.side-author .addon-icon { width: 28px; height: 28px; font-size: 13px; }
+.side-link { display: block; width: 100%; text-align: left; padding: 6px 0; font: 500 13px/1.3 var(--font); color: #8cc8ff; background: none; border: 0; cursor: pointer; }
+.side-link + .side-link { border-top: 1px solid var(--line); }
+.side-link:hover { color: var(--text); text-decoration: underline; }
+.side-link.inline { display: inline; width: auto; padding: 0; }
+@media (max-width: 860px) {
+  .detail-layout { grid-template-columns: minmax(0, 1fr); }
+}
 /* an addon's screenshots: a strip on Overview, a grid in Gallery, and the full-size viewer */
 .shot-strip, .shot-grid { display: grid; gap: 10px; margin: 0 0 16px; }
 .shot-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
