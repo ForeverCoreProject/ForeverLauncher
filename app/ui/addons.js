@@ -216,7 +216,9 @@
       const v = sort.key === 'name' ? it.name : sort.key === 'latest' ? it.latest : it.author;
       return (v || '').toString().toLowerCase();
     };
-    return items.sort((a, b) => key(a).localeCompare(key(b), undefined, { numeric: true }) * sort.dir);
+    // Addons with an update waiting come first, whatever the column sort; the sort orders each group.
+    return items.sort((a, b) => (!!b.outdated - !!a.outdated)
+      || key(a).localeCompare(key(b), undefined, { numeric: true }) * sort.dir);
   }
 
   // Plain text as safe blocks: blank lines split paragraphs, "# " starts a heading, "- " a bullet. Never HTML.
@@ -416,7 +418,7 @@
       const st = status(entry, folders);
       if (view === 'mine' && st.kind === 'available') continue;
       if (!matches(q, entry.name, entry.author, entry.summary, (entry.tags || []).join(' '))) continue;
-      items.push({ name: entry.name, latest: entry.version, author: entry.author, row: () => catalogRow(entry, st) });
+      items.push({ name: entry.name, latest: entry.version, author: entry.author, outdated: st.kind === 'update', row: () => catalogRow(entry, st) });
     }
     if (view === 'mine') {
       for (const a of local.installed) {
