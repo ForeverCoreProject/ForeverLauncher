@@ -15,8 +15,9 @@ to it; the launcher is built for it.
 
 | Launcher | Website |
 |---|---|
-| ![Launcher](docs/screenshots/launcher.png) | ![Website](docs/screenshots/website.png) |
-| ![Launcher login](docs/screenshots/launcher-login.png) | ![Character selection](docs/screenshots/game-characters.jpg) |
+| ![Launcher](docs/screenshots/launcher.jpg) | ![Website](docs/screenshots/website.jpg) |
+| ![Patch notes](docs/screenshots/launcher-patchnotes.png) | ![Launcher login](docs/screenshots/launcher-login.png) |
+| ![Launcher settings](docs/screenshots/launcher-settings.png) | ![Character selection](docs/screenshots/game-characters.jpg) |
 
 ## How it works
 
@@ -131,6 +132,8 @@ signed by Apple, so players run `xattr -cr "/Applications/Forever Launcher.app"`
 The launcher checks your website for a newer version at start and every six hours. When there is one it shows
 **Launcher x.y.z is available — Update now**; one click downloads it, checks its signature, installs it and restarts
 the launcher (not while the game runs). Nothing is installed without the player's click.
+
+![A new launcher is available](docs/screenshots/launcher-update.jpg)
 
 Updates are signed with **your** key, so a launcher only ever installs what you published:
 
