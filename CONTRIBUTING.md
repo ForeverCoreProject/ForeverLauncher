@@ -36,5 +36,13 @@ it, you grant a license broad enough to include sublicensing, and you affirm the
 
   CI runs both, plus the compose check, on every pull request.
 
+## Releases
+
+Releases are release-please's. Every merge to `main` updates one standing pull request, `chore(main): release X.Y.Z`,
+with the next version (from the PR titles: `feat:` minor, `fix:` patch, `!` major) and its `CHANGELOG.md` section.
+Merging it is the release: it tags `vX.Y.Z`, publishes the notes, and builds, signs and attaches the launcher; servers'
+websites then offer it as a download and as an update in the launcher. Never tag by hand. Releases are batched: the
+release pull request waits until the maintainer merges it.
+
 Please also read the [Code of Conduct](CODE_OF_CONDUCT.md). Security issues go through [SECURITY.md](SECURITY.md),
 never a public issue.
