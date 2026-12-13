@@ -75,7 +75,24 @@ pub struct CatalogEntry {
     pub installable: bool,
     #[serde(default)]
     pub downloads: u64,
+    /// Preview images for the detail page's Gallery (README images, CurseForge screenshots, meta.json).
+    #[serde(default)]
+    pub screenshots: Vec<Screenshot>,
 }
+
+/// One preview image: the full-size `url`, an optional smaller `thumb`, and a caption.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Screenshot {
+    pub url: String,
+    #[serde(default)]
+    pub thumb: String,
+    #[serde(default)]
+    pub title: String,
+}
+
+/// Most screenshots kept per addon.
+const MAX_SCREENSHOTS: usize = 8;
 
 fn yes() -> bool {
     true
@@ -285,9 +302,29 @@ fn absolutize(base: &str, raw: Vec<CatalogEntry>) -> Vec<CatalogEntry> {
                     *link = format!("{base}{link}");
                 }
             }
+            e.screenshots = screenshots(base, std::mem::take(&mut e.screenshots));
             e
         })
         .filter(|e| validate_entry(e).is_ok())
+        .collect()
+}
+
+/// The screenshots worth showing: https images, or images on the server's own website (its relative links made
+/// absolute); anything else (another plain-http host, a data: or file: URL) is dropped, and at most MAX_SCREENSHOTS.
+fn screenshots(base: &str, raw: Vec<Screenshot>) -> Vec<Screenshot> {
+    let fix = |link: &str| -> Option<String> {
+        let link = link.trim();
+        let abs = if link.starts_with('/') && !link.starts_with("//") { format!("{base}{link}") } else { link.to_string() };
+        let ok = abs.starts_with("https://") || (!base.is_empty() && abs.starts_with(&format!("{base}/")));
+        (ok && abs.len() <= 1000).then_some(abs)
+    };
+    raw.into_iter()
+        .filter_map(|s| {
+            let url = fix(&s.url)?;
+            let thumb = if s.thumb.is_empty() { String::new() } else { fix(&s.thumb).unwrap_or_default() };
+            Some(Screenshot { url, thumb, title: s.title.chars().take(120).collect() })
+        })
+        .take(MAX_SCREENSHOTS)
         .collect()
 }
 
@@ -507,6 +544,7 @@ mod tests {
             source: String::new(),
             installable: true,
             downloads: 0,
+            screenshots: Vec::new(),
         }
     }
 
@@ -546,6 +584,25 @@ mod tests {
         for bad in ["", "..", ".hidden", "a/b", "a\\b", "C:", "x\0"] {
             assert!(!safe_folder_name(bad), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn screenshots_https_or_the_servers_own_and_at_most_eight() {
+        let shot = |url: &str, thumb: &str| Screenshot { url: url.into(), thumb: thumb.into(), title: "t".into() };
+        let base = "http://forever.test";
+        let got = screenshots(base, vec![
+            shot("/addons/a.png", "/addons/a-small.png"),
+            shot("https://i.imgur.com/b.png", "http://elsewhere.test/t.png"),
+            shot("http://elsewhere.test/c.png", ""),
+            shot("//evil.test/d.png", ""),
+            shot("data:image/png;base64,AAAA", ""),
+            shot("file:///etc/passwd", ""),
+        ]);
+        assert_eq!(got.iter().map(|s| s.url.as_str()).collect::<Vec<_>>(), ["http://forever.test/addons/a.png", "https://i.imgur.com/b.png"]);
+        assert_eq!(got[0].thumb, "http://forever.test/addons/a-small.png");
+        assert_eq!(got[1].thumb, "", "a thumbnail on another plain-http host is dropped, the image kept");
+        let many = (0..20).map(|i| shot(&format!("https://i.imgur.com/{i}.png"), "")).collect();
+        assert_eq!(screenshots(base, many).len(), MAX_SCREENSHOTS);
     }
 
     #[test]

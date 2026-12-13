@@ -20,6 +20,7 @@ addons at once (each its own entry): [{"repo": "me/Pack", "asset": "AddonA-"}, {
 from __future__ import annotations
 
 import asyncio
+import base64
 import io
 import json
 import logging
@@ -31,7 +32,7 @@ from pathlib import Path
 
 import httpx
 
-from . import addons
+from . import addons, gallery
 
 log = logging.getLogger("forever-web")
 API = "https://api.github.com"
@@ -120,8 +121,24 @@ class GitHub:
                 if info is None or (chosen is None and not info["forever"]):
                     continue
                 repo_info = (await c.get(f"{API}/repos/{repo}")).json()
-                return self._entry(source, rel, asset, digest, info, repo_info), "ok"
+                shots = gallery.listed(source.get("screenshots")) or await self._readme_shots(c, repo)
+                return self._entry(source, rel, asset, digest, info, repo_info, shots), "ok"
         return None, "no zip for WoW Forever"
+
+    @staticmethod
+    async def _readme_shots(c: httpx.AsyncClient, repo: str) -> list[dict]:
+        """The preview images in the repository's README, its relative links read against the README's own folder."""
+        try:
+            r = await c.get(f"{API}/repos/{repo}/readme")
+            if r.status_code != 200:
+                return []
+            meta = r.json()
+            text = base64.b64decode(meta.get("content") or "").decode("utf-8", "replace")
+            base = (meta.get("download_url") or "").rsplit("/", 1)[0] + "/"
+            return gallery.from_readme(text, base if base.startswith("https://") else "")
+        except (httpx.HTTPError, ValueError) as ex:
+            log.warning("community: README of %s: %s", repo, ex)
+            return []
 
     @staticmethod
     def _read_zip(data: bytes, name: str) -> dict | None:
@@ -147,7 +164,8 @@ class GitHub:
             return None
 
     @staticmethod
-    def _entry(source: dict, rel: dict, asset: dict, digest: str, info: dict, repo_info: dict) -> dict:
+    def _entry(source: dict, rel: dict, asset: dict, digest: str, info: dict, repo_info: dict,
+               screenshots: list[dict] | None = None) -> dict:
         toc, folders = info["toc"], info["folders"]
         clean = lambda s: addons._COLOR.sub("", s or "").strip()
         owner = (repo_info.get("owner") or {})
@@ -169,6 +187,7 @@ class GitHub:
             "featured": bool(source.get("featured")),
             "changelog": (rel.get("body") or "")[:8000],
             "updated": (rel.get("published_at") or "")[:10],
+            "screenshots": screenshots or [],
         }
 
 

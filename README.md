@@ -78,6 +78,11 @@ installed), **Discover** (cards, featured first) and **Browse** (a sortable tabl
 | **WowUp Hub** | The index behind the WowUp addon manager, which has a WoW Forever list | On by default (`WOWUP_HUB=0` turns it off). Synced by the website every six hours, never by players' launchers; each zip's SHA-256 is computed by the website since the hub gives none |
 | **CurseForge** | CurseForge's WoW Forever addons | `CURSEFORGE_API_KEY` (an approved key from console.curseforge.com). The key stays on the website, which also proxies the downloads; without it CurseForge stays off |
 
+Each addon page has a **Gallery** when there is something to preview: CurseForge's screenshots, the images in the
+author's README (GitHub and WowUp Hub addons; badges and buttons are left out), or the server's own list, a
+`"screenshots"` entry in `meta.json` (image files beside the zips, or https URLs) or in a `sources.json` item. The first
+three show at the top of Overview; a click opens them full size.
+
 Every install is checked by the launcher: the download must match the listed SHA-256 (CurseForge: SHA-1), every
 file in the zip must sit inside the folders the list names, the new copy replaces the old one only once it has
 unpacked completely, and an addon folder that is a symlink (a developer's linked checkout) is never replaced or
