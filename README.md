@@ -7,9 +7,9 @@
 The players' side of a [ForeverCore](https://github.com/blairham/ForeverCore) server for **World of Warcraft
 Forever** (client 1.60.1): an **account sign-up website** and a **launcher** for Windows, Linux and macOS.
 
-The server itself (MySQL, worldserver, bnetserver, in Docker) is ForeverCore's `docker` branch
-([`docker/README.md`](https://github.com/blairham/ForeverCore/blob/docker/docker/README.md)). The website runs next
-to it; the launcher is built for it.
+The server itself (MySQL, worldserver, bnetserver) runs in Docker from ForeverCore's `docker` branch
+([`docker/README.md`](https://github.com/blairham/ForeverCore/blob/docker/docker/README.md)), or on Kubernetes (AWS
+EKS) from its `eks` branch. The website runs next to it; the launcher is built for it.
 
 ![In game](docs/screenshots/game.jpg)
 
@@ -18,6 +18,7 @@ to it; the launcher is built for it.
 | ![Launcher](docs/screenshots/launcher.jpg) | ![Website](docs/screenshots/website.jpg) |
 | ![Patch notes](docs/screenshots/launcher-patchnotes.png) | ![Launcher login](docs/screenshots/launcher-login.png) |
 | ![Launcher settings](docs/screenshots/launcher-settings.png) | ![Character selection](docs/screenshots/game-characters.jpg) |
+| ![Addons](docs/screenshots/launcher-addons.png) | ![An addon's page and its Gallery](docs/screenshots/launcher-addon-gallery.jpg) |
 
 ## How it works
 
@@ -37,7 +38,8 @@ or browser language.
 build the server accepts (its `CLIENT_BUILD`).
 
 **No Blizzard assets**: this repository contains no game client, game data, artwork or logo (only screenshots of the
-game running on this server). The launcher and the website use neutral visuals drawn in CSS. The game data the
+game running on this server). The launcher's artwork is original SVG drawn for it (see **Artwork** below); the
+website is styled in CSS. The game data the
 server needs is extracted from your own client.
 
 ## Run the website
@@ -108,7 +110,7 @@ and certificate, so each server publishes its own build. GitHub does it for you,
    | `FOREVER_SERVER_NAME` | optional, realm name shown in the launcher (default `Forever`) |
 
 3. **Actions > Launcher > Run workflow**, type a version (e.g. `1.0.0`) and run. About 15 minutes later the
-   release **v1.0.0** holds the Windows installer, the Linux AppImage and the macOS dmg. (Without a version, the
+   release **v1.0.0** holds the Windows installer (and a portable `.exe`), the Linux AppImage and the macOS dmg. (Without a version, the
    builds are only kept on the run page. This repository itself releases through release-please; see
    `CONTRIBUTING.md`.)
 4. Point your website at it: `LAUNCHER_REPO=<owner>/<repo>` in `.env` (plus `GITHUB_TOKEN` if that repository is private).
@@ -156,10 +158,20 @@ the key was set update once by hand; every build after that updates itself.
 
 ## Bot chat (Bots tab)
 
-With a server running the PlayerbotV2 bots and their bot bridge, the launcher's **Bots** tab runs the language
-model the bridge talks to, on the player's own PC with [Ollama](https://ollama.com). The bridge asks for the model
-**`forevercore-bots`** at `http://<host>:11434/v1` (from the server's kind cluster on the same Mac:
-`host.lima.internal`); the tab points that name at the chosen model.
+With a server running the PlayerbotV2 bots and their bot bridge, the **Bots** tab (server administrators only, see
+below) manages the language model the bridge talks to. The bridge asks an OpenAI-compatible server for the model in
+`BOT_BRIDGE_MODEL`. The tab has two modes; it opens on **Server** when the website runs in the cluster, else on
+**This Mac / This PC**, and remembers the one picked.
+
+**Server** manages the model in the server's cluster, through the website's admin API (`/api/admin/bots/...`, see
+[docs/ADMIN_API.md](docs/ADMIN_API.md)): the `bot-chat` Deployment (Ollama) and, when there is one, `llama-gpu`
+(llama.cpp serving the active model on the GPU). It lists, downloads and deletes models, turns Ollama on and off,
+and picks the model the bots use. It suggests `llama3.2:3b` and warns before a model over 4 GB, which answers too
+slowly on the server's CPU.
+
+**This Mac / This PC** runs the model on the admin's own computer with [Ollama](https://ollama.com), for a server
+on that same computer: the tab points the model name **`forevercore-bots`** at the chosen model, on
+`127.0.0.1:11434`.
 
 - **Tiers** (a tested list): No graphics card `llama3.2:1b`, Low (card 4 GB+) `lfm3:1.7b`, Medium (8 GB+)
   `llama3.1:8b`, High (16 GB+) `gemma4:12b`, plus a few other models. The tab suggests one from the graphics memory
@@ -184,8 +196,8 @@ The **Server** tab talks to the website's admin API (`<FOREVER_WEBSITE>/api/admi
 token, and the website checks the account's level again: the realm and the worldserver/bnetserver status (refreshed
 every 10 seconds), Start / Stop / Restart for the whole server or one component (asks before stopping, and names
 the players online before going ahead anyway), Create account (with its security level) and a Console. Without a
-configured website the tab says so; when the website does not run the server (no orchestrator), start, stop and
-restart are off.
+configured website the tab says so; when the website does not run the server (no orchestrator, as under Docker
+Compose), start, stop and restart are off.
 
 **Settings** in the same tab edits the server settings the website exposes (`GET`/`PUT /api/admin/settings`): bots,
 rates and realm, each with a **Default** button that goes back to the server's default. Save sends only the changed
@@ -204,7 +216,8 @@ restart and offers **Restart now** for exactly those. Without an orchestrator th
 Issues and pull requests are welcome: read [CONTRIBUTING.md](CONTRIBUTING.md) first (no Blizzard files, no secrets,
 four languages in sync, a signed [CLA](CLA.md)). Security problems go through [SECURITY.md](SECURITY.md), which also
 explains exactly what the launcher changes on a player's computer. Problems with the game itself belong to
-[ForeverCore](https://github.com/Karrz1/ForeverCore).
+upstream [ForeverCore](https://github.com/Karrz1/ForeverCore); this server's Docker and EKS packaging is the
+[blairham/ForeverCore](https://github.com/blairham/ForeverCore) fork.
 
 ## License
 
