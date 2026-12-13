@@ -39,7 +39,7 @@ API = "https://api.github.com"
 FOREVER_INTERFACE = 16001
 MAX_ZIP = 160 * 1024 * 1024   # Questie, GW2 UI and Musician are 85-100 MB
 SYNC_SECONDS = 6 * 3600
-REPO = re.compile(r"^[A-Za-z0-9_.-]{1,64}/[A-Za-z0-9_.-]{1,100}$")
+REPO = re.compile(r"^[A-Za-z0-9_.-]{1,64}/[A-Za-z0-9_.-]{1,100}\Z")
 GITHUB_DOWNLOAD = re.compile(r"^https://github\.com/[^/]+/[^/]+/releases/download/")
 
 

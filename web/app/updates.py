@@ -29,8 +29,8 @@ log = logging.getLogger("forever-web")
 API = "https://api.github.com"
 CACHE_SECONDS = 300
 MANIFEST = "latest.json"
-NAME = re.compile(r"^[A-Za-z0-9 _.+-]{1,200}$")   # a file name, never a path
-PART = re.compile(r"^[a-z0-9_]{1,20}$")           # a target (linux, windows, darwin) or an arch (x86_64, aarch64)
+NAME = re.compile(r"^[A-Za-z0-9 _.+-]{1,200}\Z")   # a file name, never a path
+PART = re.compile(r"^[a-z0-9_]{1,20}\Z")           # a target (linux, windows, darwin) or an arch (x86_64, aarch64)
 
 
 class Unavailable(Exception):

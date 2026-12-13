@@ -27,6 +27,8 @@ import pymysql
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
+from .logsafe import clean
+
 
 class _Core:
     """The website's module (app.main), looked up on use: it imports this one, so neither can import the other
@@ -47,7 +49,7 @@ COMPONENTS = ('worldserver', 'bnetserver')
 ACTIONS = ('start', 'stop', 'restart')
 AH_BOT_ACCOUNT = 2000000001
 BOT_EMAIL_SUFFIX = '@PLAYERBOT-V2.LOCAL'
-TOKEN_RE = re.compile(r'^[0-9A-Fa-f]{64}$')
+TOKEN_RE = re.compile(r'^[0-9A-Fa-f]{64}\Z')
 # failed admin authentications per client IP per hour before answering 429
 AUTH_FAILURES_PER_HOUR = int(os.environ.get('ADMIN_AUTH_FAILURES_PER_IP_PER_HOUR', '10'))
 # compose: components are only probed over TCP
@@ -123,7 +125,7 @@ def _auth_blocked(ip: str) -> bool:
 
 def _auth_failed(ip: str, status: int, code: str, reason: str) -> ApiError:
     _auth_failures[ip].append(time.time())
-    log.warning('admin auth refused from %s: %s', ip, reason)    # never the token
+    log.warning('admin auth refused from %s: %s', clean(ip), clean(reason))    # never the token
     return error(status, code)
 
 
@@ -359,14 +361,14 @@ async def server(request: Request):
         except pymysql.MySQLError as ex:
             raise error(503, 'database_unavailable') from ex
         if players:
-            log.info('admin %s: %s %s refused, players online: %s', admin, action, component, ', '.join(players))
+            log.info('admin %s: %s %s refused, players online: %s', clean(admin), clean(action), clean(component), clean(', '.join(players)))
             raise error(409, 'players_online', players=players)
-    log.info('admin %s: %s %s%s', admin, action, component, ' (force)' if force else '')
+    log.info('admin %s: %s %s%s', clean(admin), clean(action), clean(component), ' (force)' if force else '')
     try:
         for name in targets:
             await k8s_act(action, name)
     except K8sError as ex:
-        log.warning('admin %s: %s %s failed: %s', admin, action, component, ex)
+        log.warning('admin %s: %s %s failed: %s', clean(admin), clean(action), clean(component), clean(ex))
         raise error(502, 'orchestrator_error') from ex
     return JSONResponse({'ok': True}, status_code=202)
 
@@ -383,14 +385,14 @@ async def accounts(request: Request):
         raise error(400, 'invalid_password')
     if isinstance(security, bool) or not isinstance(security, int) or not 0 <= security <= ADMIN_LEVEL:
         raise error(400, 'invalid_security')
-    log.info('admin %s: bnetaccount create %s *** (security %s)', admin, email, security)
+    log.info('admin %s: bnetaccount create %s *** (security %s)', clean(admin), clean(email), clean(security))
     try:
         result = await core.soap_command(f'bnetaccount create {email} {password}')
     except core.SoapError as ex:
-        log.warning('admin %s: account %s not created: %s', admin, email, ex)
+        log.warning('admin %s: account %s not created: %s', clean(admin), clean(email), clean(ex))
         raise error(400, str(ex)) from ex
     if 'created' not in result.lower():
-        log.warning('admin %s: account %s: unexpected answer %r', admin, email, result)
+        log.warning('admin %s: account %s: unexpected answer %s', clean(admin), clean(email), clean(repr(result)))
         raise error(400, result or 'unexpected answer')
     # "Battle.net account created: <email> with game account <id>#1"
     found = re.search(r'game account (\S+)', result)
@@ -399,11 +401,11 @@ async def accounts(request: Request):
     account = found.group(1)
     if security > 0:
         command = f'account set gmlevel {account} {security} -1'
-        log.info('admin %s: %s', admin, command)
+        log.info('admin %s: %s', clean(admin), clean(command))
         try:
             await core.soap_command(command)
         except core.SoapError as ex:
-            log.warning('admin %s: %s failed: %s', admin, command, ex)
+            log.warning('admin %s: %s failed: %s', clean(admin), clean(command), clean(ex))
             raise error(400, str(ex), account=account) from ex
     return {'ok': True, 'account': account}
 
@@ -416,7 +418,7 @@ async def console(request: Request):
     if not isinstance(command, str) or not command.strip() or len(command) > 1000:
         raise error(400, 'bad_request')
     command = command.strip()
-    log.info('admin %s: console %s', admin, redact(command))
+    log.info('admin %s: console %s', clean(admin), clean(redact(command)))
     try:
         return {'ok': True, 'output': await core.soap_command(command)}
     except core.SoapError as ex:

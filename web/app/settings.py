@@ -92,9 +92,9 @@ GROUPS = ('bots', 'rates', 'realm')
 COMPONENT_ORDER = ('worldserver', 'bnetserver')
 
 # realm name: entrypoint.sh puts it in a MySQL string with only ' doubled, so a backslash would escape; no control chars
-REALM_NAME_RE = re.compile(r'^[^\\\x00-\x1f\x7f]+$')
-MODEL_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._:/@+-]*$')
-BUILDS_RE = re.compile(r'^(\d{1,9}(,\d{1,9})*)?$')
+REALM_NAME_RE = re.compile(r'^[^\\\x00-\x1f\x7f]+\Z')
+MODEL_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._:/@+-]*\Z')
+BUILDS_RE = re.compile(r'^(\d{1,9}(,\d{1,9})*)?\Z')
 # "Key = Value" (comments and blank lines are not); the entrypoint trims both sides the same way
 LINE_RE = re.compile(r'^\s*([^#\s=][^=]*?)\s*=(.*)$')
 TRUE_WORDS, FALSE_WORDS = ('1', 'true', 'yes'), ('0', 'false', 'no')
