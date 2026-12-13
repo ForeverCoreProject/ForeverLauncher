@@ -154,11 +154,15 @@ jobs:
           v="${VERSION#v}"
           echo "TAG=v$v" >> "$GITHUB_ENV"
 
-      # GitHub turns spaces in asset names into dots; do it first so latest.json names the files as published.
+      # An artifact made from files in two folders keeps them in subfolders (nsis/, dmg/, macos/), and the release
+      # step publishes only the files at the top: flatten first. GitHub turns spaces in asset names into dots; do that
+      # too, so latest.json names the files as published.
       - name: Asset names
         working-directory: dist
         shell: bash
         run: |
+          find . -mindepth 2 -type f -exec mv -n {} . \;
+          find . -mindepth 1 -type d -empty -delete
           for f in *' '*; do [ -e "$f" ] && mv "$f" "${f// /.}"; done
           ls -l
 
