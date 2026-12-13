@@ -11,6 +11,9 @@
   let armed = null;              // id whose Remove was clicked once
   let armTimer = 0;
   let loaded = false;
+  let loadedAt = 0;              // when the catalog was read, and from which website
+  let loadedFrom = '';
+  const STALE_MS = 10 * 60 * 1000;   // the website re-reads the authors' releases; a tab left open catches up
   let detail = null;             // id of the addon whose page is open
   let detailTab = 'overview';    // overview, changelog or versions
 
@@ -394,8 +397,11 @@
   }
 
   async function load(force = false) {
-    if (loaded && !force) return render();
+    const site = (state && state.settings.server.website) || '';
+    if (loaded && !force && site === loadedFrom && Date.now() - loadedAt < STALE_MS) return render();
     loaded = true;
+    loadedAt = Date.now();
+    loadedFrom = site;
     const note = $('addon-note');
     note.textContent = t('addonLoading');
     await loadLocal();

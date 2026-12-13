@@ -70,9 +70,16 @@ impl Default for LinuxSettings {
     }
 }
 
+/// The settings file's format. Since 2 the file keeps only the server fields a player changed; the rest come from
+/// the running build every time, so a new launcher that moves the server (or its website) reaches players who
+/// saved their settings with an older one.
+pub const SETTINGS_VERSION: u32 = 2;
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Settings {
+    /// [`SETTINGS_VERSION`] of the file; 0 for a file written before it existed.
+    pub version: u32,
     pub server: Server,
     /// The game folder: `_forever_` (Wow.exe) since client 70790, `_classic_beta_` (WowB.exe) before; on macOS the
     /// folder holding the game .app.
@@ -127,8 +134,38 @@ fn write_private(path: &Path, data: &[u8]) -> std::io::Result<()> {
 }
 
 impl Settings {
+    /// Settings from the file's JSON. A file from before [`SETTINGS_VERSION`] 2 saved every server field as the
+    /// build that wrote it had them, so none of them is known to be the player's choice: they are replaced by this
+    /// build's, except a website this build has none for.
+    pub fn from_file(value: serde_json::Value) -> Self {
+        Self::from_file_with(value, Server::default())
+    }
+
+    fn from_file_with(value: serde_json::Value, built_in: Server) -> Self {
+        let mut s: Settings = serde_json::from_value(value).unwrap_or_default();
+        if s.version < SETTINGS_VERSION {
+            let saved_website = std::mem::take(&mut s.server.website);
+            s.server = built_in;
+            if s.server.website.is_empty() {
+                s.server.website = saved_website;
+            }
+        }
+        s.version = SETTINGS_VERSION;
+        s
+    }
+
+    /// The file's JSON: the server fields equal to this build's are left out, so they follow the build.
+    pub fn to_file(&self) -> serde_json::Value {
+        let mut value = serde_json::to_value(Settings { version: SETTINGS_VERSION, ..self.clone() }).unwrap();
+        let built_in = serde_json::to_value(Server::default()).unwrap();
+        if let (Some(server), Some(built_in)) = (value.get_mut("server").and_then(|s| s.as_object_mut()), built_in.as_object()) {
+            server.retain(|k, v| built_in.get(k) != Some(v));
+        }
+        value
+    }
+
     pub fn load() -> Self {
-        let mut s: Settings = read_json(&config_dir().join("settings.json")).unwrap_or_default();
+        let mut s = read_json::<serde_json::Value>(&config_dir().join("settings.json")).map(Self::from_file).unwrap_or_default();
         if s.game_dir.is_empty() {
             s.game_dir = detect_game_dir().unwrap_or_default();
         }
@@ -148,7 +185,7 @@ impl Settings {
     }
 
     pub fn save(&self) -> std::io::Result<()> {
-        write_private(&config_dir().join("settings.json"), &serde_json::to_vec_pretty(self).unwrap())
+        write_private(&config_dir().join("settings.json"), &serde_json::to_vec_pretty(&self.to_file()).unwrap())
     }
 
     /// Wow.exe / WowB.exe (Windows, Linux/Wine) or the game .app (macOS).
@@ -284,4 +321,53 @@ fn detect_game_dir() -> Option<String> {
         }
     }
     candidates.into_iter().find(|p| game_binary(p).exists()).map(|p| p.to_string_lossy().into_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn built_in(website: &str) -> Server {
+        Server { website: website.into(), address: "play.example.test".into(), ..Server::default() }
+    }
+
+    #[test]
+    fn unchanged_server_fields_are_not_written() {
+        let file = Settings::default().to_file();
+        assert_eq!(file["version"], SETTINGS_VERSION);
+        assert_eq!(file["server"], json!({}));
+    }
+
+    #[test]
+    fn a_players_own_server_fields_survive() {
+        let mut s = Settings::default();
+        s.server.address = "10.0.0.5".into();
+        let file = s.to_file();
+        assert_eq!(file["server"], json!({"address": "10.0.0.5"}));
+        let back = Settings::from_file(file);
+        assert_eq!(back.server.address, "10.0.0.5");
+        assert_eq!(back.server.website, Server::default().website);
+        assert_eq!(back.server.bnet_port, 1119);
+    }
+
+    #[test]
+    fn an_old_file_takes_this_builds_server() {
+        // written by a launcher built for the server's previous address and website
+        let old = json!({"server": {"name": "Forever", "address": "203.0.113.9", "website": "http://old.example.test",
+                                    "bnetPort": 1119}, "gameDir": "/games/_forever_", "locale": "frFR"});
+        let s = Settings::from_file_with(old.clone(), built_in("http://new.example.test"));
+        assert_eq!(s.server.address, "play.example.test");
+        assert_eq!(s.server.website, "http://new.example.test");
+        assert_eq!((s.game_dir.as_str(), s.locale.as_str()), ("/games/_forever_", "frFR"));
+        assert_eq!(s.version, SETTINGS_VERSION);
+        // a build with no website of its own keeps the one the player had
+        assert_eq!(Settings::from_file_with(old, built_in("")).server.website, "http://old.example.test");
+    }
+
+    #[test]
+    fn a_current_file_is_not_migrated() {
+        let file = json!({"version": SETTINGS_VERSION, "server": {"address": "10.0.0.5"}});
+        assert_eq!(Settings::from_file_with(file, built_in("http://new.example.test")).server.address, "10.0.0.5");
+    }
 }
