@@ -9,7 +9,7 @@ breaking_news.html is sent as it is and wins over breaking_news.txt, whose parag
 escaped and wrapped. Both are read on every request, so changing the news needs no restart. No file, or an empty
 one, means no box.
 
-The box is the game's SimpleHTML frame, not a browser: h1 h2 h3 p br a and align= work, colours are |cffRRGGBB…|r,
+The box is the game's SimpleHTML frame, not a browser: h1 h2 h3 p br a and align= work, colors are |cffRRGGBB…|r,
 icons |TInterface\\Icons\\<name>:<size>|t; img, b, font, CSS and scripts do not.
 """
 import html

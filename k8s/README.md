@@ -135,7 +135,7 @@ kubectl --context forever -n forever delete configmap forever-breaking-news
 
 No restart is needed: the kubelet updates the mounted files within about a minute and every request reads them
 again. Players see the change the next time the login or character screen downloads the news. The box is the
-game's SimpleHTML frame, not a browser: `h1`–`h3`, `p`, `br`, `a` and `align=` work, colours are
+game's SimpleHTML frame, not a browser: `h1`–`h3`, `p`, `br`, `a` and `align=` work, colors are
 `|cffRRGGBB…|r` and icons `|TInterface\Icons\<name>:<size>|t`; `img`, `b`, `font`, CSS and scripts do not.
 
 Check what the game will get:
