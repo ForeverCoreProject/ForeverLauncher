@@ -15,7 +15,7 @@ from tests.test_admin import PLAYER_TOKEN, auth, client, fakes  # noqa: F401  (f
 NS = '/api/v1/namespaces/forever/configmaps/'
 DEPLOY = '/apis/apps/v1/namespaces/forever/deployments/'
 # as on the live cluster (kubectl get configmap forever-env), trimmed
-ENV = {'BOT_BRIDGE': '1', 'BOT_BRIDGE_URL': 'http://ollama:11434/v1', 'BOT_BRIDGE_MODEL': 'llama3.2:3b',
+ENV = {'BOT_BRIDGE': '1', 'BOT_BRIDGE_URL': 'http://bot-chat:11434/v1', 'BOT_BRIDGE_MODEL': 'llama3.2:3b',
        'DB_HOST': 'mysql', 'REALM_NAME': 'Forever'}
 # GET /api/tags of the live ollama/ollama:0.40.18, trimmed
 LLAMA = {'name': 'llama3.2:3b', 'model': 'llama3.2:3b', 'modified_at': '2026-12-12T19:16:44.919878915Z',
@@ -57,11 +57,11 @@ class FakeK8s:
             return httpx.Response(200, json={'metadata': {'resourceVersion': '20'}, 'data': {'worldserver.conf': ''}})
         if path in (DEPLOY + 'llama-gpu', DEPLOY + 'llama-gpu/scale') and method == 'PATCH':
             return httpx.Response(200, json={})
-        if path == DEPLOY + 'ollama/scale':
+        if path == DEPLOY + 'bot-chat/scale':
             if method == 'PATCH':
                 self.replicas = body['spec']['replicas']
             return httpx.Response(200, json={'spec': {'replicas': self.replicas}})
-        if path == DEPLOY + 'ollama' and method == 'GET':
+        if path == DEPLOY + 'bot-chat' and method == 'GET':
             return httpx.Response(200, json={
                 'spec': {'replicas': self.replicas, 'template': {'spec': {'containers': [
                     {'name': 'ollama', 'image': 'ollama/ollama:0.40.18'}]}}},
@@ -165,7 +165,7 @@ def test_get_model(client, k8s, ollama):
     r = client.get('/api/admin/bots/model', headers=auth())
     assert r.status_code == 200
     assert r.json() == {
-        'in_cluster': True, 'bridge_on': True, 'bridge_url': 'http://ollama:11434/v1', 'active_model': 'llama3.2:3b',
+        'in_cluster': True, 'bridge_on': True, 'bridge_url': 'http://bot-chat:11434/v1', 'active_model': 'llama3.2:3b',
         'ollama': {'replicas': 1, 'ready': True, 'image': 'ollama/ollama:0.40.18', 'reachable': True,
                    'version': '0.40.18'},
         'models': [{'name': 'llama3.2:3b', 'size': 2019393189, 'modified': '2026-12-12T19:16:44.919878915Z'},
@@ -182,8 +182,8 @@ def test_get_model_ollama_stopped(client, k8s, ollama):
 
 
 @pytest.mark.parametrize('url,inside', [
-    ('http://ollama:11434/v1', True), ('http://ollama.forever.svc.cluster.local:11434/v1', True),
-    ('http://ollama.forever:11434/v1', True), ('http://host.lima.internal:11434/v1', False),
+    ('http://bot-chat:11434/v1', True), ('http://bot-chat.forever.svc.cluster.local:11434/v1', True),
+    ('http://bot-chat.forever:11434/v1', True), ('http://host.lima.internal:11434/v1', False),
     ('http://ollama.other:11434/v1', False), ('', False), ('http://[bad', False),
     ('http://llama-gpu:8080/v1', True), ('http://llama-gpu.forever.svc:8080/v1', True)])
 def test_in_cluster(client, k8s, ollama, url, inside):
@@ -199,7 +199,7 @@ def test_get_model_bridge_off_and_default_model(client, k8s, ollama):
 
 
 def test_get_model_compose_uses_environment(client, ollama, monkeypatch):
-    monkeypatch.setenv('BOT_BRIDGE_URL', 'http://ollama:11434/v1')
+    monkeypatch.setenv('BOT_BRIDGE_URL', 'http://bot-chat:11434/v1')
     monkeypatch.setenv('BOT_BRIDGE_MODEL', 'qwen2.5:0.5b')
     monkeypatch.setenv('BOT_BRIDGE', '1')
     body = client.get('/api/admin/bots/model', headers=auth()).json()
@@ -228,9 +228,9 @@ def test_admin_only(client, k8s, ollama, method, path, body):
 @pytest.mark.parametrize('env,url', [
     ({'OLLAMA_URL': 'http://x:1/', 'BOT_BRIDGE_URL': 'http://y:2/v1'}, 'http://x:1'),
     ({'BOT_BRIDGE_URL': 'http://host.lima.internal:11434/v1'}, 'http://host.lima.internal:11434'),
-    ({'BOT_BRIDGE_URL': 'http://ollama:11434/v1/'}, 'http://ollama:11434'),
-    ({}, 'http://ollama:11434'),
-    ({'BOT_BRIDGE_URL': 'http://llama-gpu:8080/v1'}, 'http://ollama:11434')])
+    ({'BOT_BRIDGE_URL': 'http://bot-chat:11434/v1/'}, 'http://bot-chat:11434'),
+    ({}, 'http://bot-chat:11434'),
+    ({'BOT_BRIDGE_URL': 'http://llama-gpu:8080/v1'}, 'http://bot-chat:11434')])
 def test_ollama_url(monkeypatch, env, url):
     for key in ('OLLAMA_URL', 'BOT_BRIDGE_URL'):
         monkeypatch.delenv(key, raising=False)
@@ -366,7 +366,7 @@ def test_delete_ollama_down_is_502(client, k8s, ollama):
 def test_scale_ollama(client, k8s, on, replicas):
     r = client.post('/api/admin/bots/ollama', headers=auth(), json={'on': on})
     assert r.status_code == 202 and r.json() == {'ok': True}
-    assert k8s.patches() == [(DEPLOY + 'ollama/scale', {'spec': {'replicas': replicas}})]
+    assert k8s.patches() == [(DEPLOY + 'bot-chat/scale', {'spec': {'replicas': replicas}})]
     assert all(c[2] == 'application/merge-patch+json' for c in k8s.calls if c[0] == 'PATCH')
 
 
@@ -481,11 +481,11 @@ def test_only_ollama_and_forever_env_are_touched(client, k8s, ollama):
     client.delete('/api/admin/bots/model/llama3.2:3b', headers=auth())
     put_model(client, 'llama3.2:3b')
     paths = {c[1] for c in k8s.calls}
-    assert paths <= {NS + 'forever-env', NS + 'overrides', DEPLOY + 'ollama', DEPLOY + 'ollama/scale'}
-    assert {DEPLOY + 'ollama', DEPLOY + 'ollama/scale', NS + 'forever-env'} <= paths
+    assert paths <= {NS + 'forever-env', NS + 'overrides', DEPLOY + 'bot-chat', DEPLOY + 'bot-chat/scale'}
+    assert {DEPLOY + 'bot-chat', DEPLOY + 'bot-chat/scale', NS + 'forever-env'} <= paths
     assert {c[0] for c in k8s.calls} == {'GET', 'PATCH'}
     deployment_calls = {(c[0], c[1]) for c in k8s.calls if c[1].startswith(DEPLOY)}
-    assert deployment_calls == {('GET', DEPLOY + 'ollama'), ('PATCH', DEPLOY + 'ollama/scale')}
+    assert deployment_calls == {('GET', DEPLOY + 'bot-chat'), ('PATCH', DEPLOY + 'bot-chat/scale')}
 
 
 # ---------------- llama-gpu (llama.cpp on the GPU, models from Ollama's store) ----------------
@@ -494,7 +494,7 @@ def test_scale_also_scales_gpu_server(client, k8s):
     k8s.env['data']['BOT_BRIDGE_URL'] = 'http://llama-gpu:8080/v1'
     r = client.post('/api/admin/bots/ollama', headers=auth(), json={'on': False})
     assert r.status_code == 202
-    assert k8s.patches() == [(DEPLOY + 'ollama/scale', {'spec': {'replicas': 0}}),
+    assert k8s.patches() == [(DEPLOY + 'bot-chat/scale', {'spec': {'replicas': 0}}),
                              (DEPLOY + 'llama-gpu/scale', {'spec': {'replicas': 0}})]
 
 

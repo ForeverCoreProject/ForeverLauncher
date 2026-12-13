@@ -226,11 +226,11 @@ Other errors: a body that is not a JSON object is 400 `{"error":"invalid_json"}`
 
 The bot-bridge sidecar (in the worldserver pod) asks the OpenAI-compatible server at `BOT_BRIDGE_URL` for the model
 `BOT_BRIDGE_MODEL`, both from `forever-env`, read when worldserver starts. In the cluster that server is the
-`ollama` Deployment and Service (ForeverCore, branch `eks`, `docker/k8s/overlays/eks/ollama.yaml`). These
+`bot-chat` Deployment and Service, which run Ollama (ForeverCore, branch `eks`, `docker/k8s/overlays/eks/bot-chat.yaml`). These
 endpoints (`web/app/bots_model.py`) manage its models, start and stop it, and choose the bots' model.
 
 The website reaches Ollama at `OLLAMA_URL`; by default that is `BOT_BRIDGE_URL` of its own environment without the
-trailing `/v1`, else `http://ollama:11434`. Model names follow the `BOT_BRIDGE_MODEL` rules (1-128 characters,
+trailing `/v1`, else `http://bot-chat:11434`. Model names follow the `BOT_BRIDGE_MODEL` rules (1-128 characters,
 letters, digits and `. _ : / @ + -`); a name without a tag means `:latest`, as for Ollama, so `llama3.2` and
 `llama3.2:latest` are the same model. A bad name is 400 `{"error":"invalid_model"}`.
 
@@ -238,7 +238,7 @@ letters, digits and `. _ : / @ + -`); a name without a tag means `:latest`, as f
 
 ```json
 {
-  "in_cluster": true, "bridge_on": true, "bridge_url": "http://ollama:11434/v1", "active_model": "llama3.2:3b",
+  "in_cluster": true, "bridge_on": true, "bridge_url": "http://bot-chat:11434/v1", "active_model": "llama3.2:3b",
   "ollama": {"replicas": 1, "ready": true, "image": "ollama/ollama:0.40.18", "reachable": true, "version": "0.40.18"},
   "models": [{"name": "llama3.2:3b", "size": 2019393189, "modified": "2026-12-12T19:16:44.919878915Z"}],
   "pull": {"model": "qwen2.5:1.5b", "status": "pulling 6a0746a1ec1a", "completed": 400, "total": 1000,
@@ -250,7 +250,7 @@ letters, digits and `. _ : / @ + -`); a name without a tag means `:latest`, as f
   (in Docker Compose, of the website's environment); `active_model` is `forevercore-bots` when unset.
 - `in_cluster`: `bridge_url`'s host is the in-cluster Service (`ollama`, `ollama.forever`, `ollama.forever.svc` or
   `ollama.forever.svc.cluster.local`).
-- `ollama.replicas`, `ready` (ready replicas >= `replicas` > 0) and `image` come from the `ollama` Deployment; 0,
+- `ollama.replicas`, `ready` (ready replicas >= `replicas` > 0) and `image` come from the `bot-chat` Deployment; 0,
   false and `""` when it cannot be read or outside Kubernetes. `reachable` is whether Ollama answered `/api/tags`;
   `version` is its `/api/version` (null when not reachable).
 - `models`: Ollama's `/api/tags` (`size` in bytes, `modified` is Ollama's `modified_at`); `[]` when not reachable.
@@ -290,7 +290,7 @@ Deletes an installed model (`name` may contain `/`). 200 `{"ok":true}`; 409 `{"e
 {"on": true}
 ```
 
-Scales the `ollama` Deployment to 1 (`true`) or 0 (merge patch of `deployments/ollama/scale`): 202 `{"ok":true}`.
+Scales the `bot-chat` Deployment to 1 (`true`) or 0 (merge patch of `deployments/bot-chat/scale`): 202 `{"ok":true}`.
 `on` not a boolean: 400 `{"error":"bad_request"}`; outside Kubernetes 501 `{"error":"not_supported"}`; the
 Kubernetes API refused or failed: 502 `{"error":"orchestrator_error"}`. Stopping Ollama while `bridge_on` leaves the
 bots without chat until it runs again.
