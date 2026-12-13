@@ -145,7 +145,8 @@
   function excerpt(body) {
     const text = String(body || '').split('\n')
       .map((l) => l.replace(/^\s*(#+|[-*+]|\d+[.)]|>)\s*/, '').replace(/[*_`]/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').trim())
-      .filter((l) => l && !/^[-*_]{3,}$/.test(l));
+      // a rule, or GitHub's "Full list of changes" / "Full Changelog" link line, says nothing in a teaser
+      .filter((l) => l && !/^[-*_]{3,}$/.test(l) && !/^full (list of changes|changelog)\b/i.test(l));
     return text.join(' · ').slice(0, 220);
   }
 

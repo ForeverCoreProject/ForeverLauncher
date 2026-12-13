@@ -248,8 +248,8 @@ letters, digits and `. _ : / @ + -`); a name without a tag means `:latest`, as f
 
 - `bridge_on`, `bridge_url`, `active_model`: `BOT_BRIDGE`, `BOT_BRIDGE_URL` and `BOT_BRIDGE_MODEL` of `forever-env`
   (in Docker Compose, of the website's environment); `active_model` is `forevercore-bots` when unset.
-- `in_cluster`: `bridge_url`'s host is the in-cluster Service (`ollama`, `ollama.forever`, `ollama.forever.svc` or
-  `ollama.forever.svc.cluster.local`).
+- `in_cluster`: `bridge_url`'s host is an in-cluster model server: the `bot-chat` Service (Ollama) or `llama-gpu`
+  (llama.cpp on the GPU), as `<name>`, `<name>.forever`, `<name>.forever.svc` or `<name>.forever.svc.cluster.local`.
 - `ollama.replicas`, `ready` (ready replicas >= `replicas` > 0) and `image` come from the `bot-chat` Deployment; 0,
   false and `""` when it cannot be read or outside Kubernetes. `reachable` is whether Ollama answered `/api/tags`;
   `version` is its `/api/version` (null when not reachable).
@@ -323,7 +323,7 @@ The website runs as the ServiceAccount `forever-web` (`k8s/rbac.yaml`), bound by
 | apps | deployments | worldserver, bnetserver | get, list, patch |
 | apps | deployments/scale | worldserver, bnetserver | get, patch |
 | (core) | pods | all in the namespace | get, list |
-| apps | deployments, deployments/scale | ollama | get, patch |
+| apps | deployments, deployments/scale | bot-chat, llama-gpu | get, patch |
 | (core) | configmaps | forever-env, overrides | get, patch |
 
 The website calls `https://kubernetes.default.svc` with the projected token and CA under

@@ -1,5 +1,6 @@
 //! Bot chat: a local Ollama that serves the model alias `forevercore-bots`, which the server's bot bridge calls
-//! (from the kind cluster: http://host.lima.internal:11434/v1, which reaches 127.0.0.1 on this Mac).
+//! when the server runs on this computer (from a colima VM: http://host.lima.internal:11434/v1, which reaches
+//! 127.0.0.1 on this Mac). A server in the cloud uses its own `bot-chat` Ollama instead (the Bots tab's Server mode).
 //!
 //! Ollama always listens on 127.0.0.1:11434 only. One that is already listening (the Ollama app, a service, the
 //! copy WoW Forever Launcher started) is used as it is; otherwise the launcher starts `ollama serve` itself,
@@ -22,7 +23,7 @@ pub type Result<T> = std::result::Result<T, String>;
 
 /// The model name the bot bridge asks for.
 pub const ALIAS: &str = "forevercore-bots";
-/// Loopback only: pods reach it through host.lima.internal; never 0.0.0.0.
+/// Loopback only: a local VM's pods reach it through the host address (host.lima.internal); never 0.0.0.0.
 pub const HOST: &str = "127.0.0.1:11434";
 const BASE: &str = "http://127.0.0.1:11434";
 const GIB: u64 = 1 << 30;

@@ -86,7 +86,7 @@ then set `website_alb_ready = true` and `terraform apply` again: it points `<dom
 
 ## The admin API's permissions
 
-The Role lets the website scale and restart only the worldserver and bnetserver Deployments (and the bots' `ollama`
+The Role lets the website scale and restart only the worldserver and bnetserver Deployments (and the bots' `bot-chat`
 and `llama-gpu`), read pods, and merge-patch the server's `forever-env` and `overrides` ConfigMaps: the launcher's
 admin API (`docs/ADMIN_API.md`, "Kubernetes permissions") uses it. It is plain namespaced RBAC with the pod's own
 ServiceAccount token.
