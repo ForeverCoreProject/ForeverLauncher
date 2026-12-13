@@ -11,6 +11,9 @@ in. On a player's machine it:
   the server (see *Rules* in [`AGENTS.md`](AGENTS.md)).
 - **Puts the server's public key into the running game client**, in memory; the game files are never changed. On
   macOS this means re-signing a copy of the game and loading `app/macos/keypatch.c` into it ([`docs/MACOS.md`](docs/MACOS.md)).
+- **Updates itself only when the player clicks "Update now"**, and only to a build signed with the server operator's
+  key (compiled in as `FOREVER_UPDATER_PUBKEY`) whose signature names the version offered, so an older or foreign build
+  is refused. The check goes to the server's website; it never installs while the game runs.
 - **Keeps a 30-day launcher token** from the bnetserver in its config folder (`session.json`), never the password.
 - **Installs addons** only after checking the listed checksum, that every file stays inside the folders the list
   names, and never replaces or removes a symlinked addon folder. All of those checks are in Rust (`addons.rs`).
@@ -44,6 +47,7 @@ In scope, among others:
 - the admin API acting for an account below security level 3, or account creation bypassing its rate limit
 - the launcher token or a password written somewhere readable by other users, or sent anywhere but the server
 - Ollama reachable from another machine because of the launcher
+- the launcher installing an update that the operator's key did not sign, or a version older than its own
 
 Out of scope: a server operator's own CA key or passwords being leaked by that operator, and problems in the game
 client or in ForeverCore itself (report those to [ForeverCore](https://github.com/Karrz1/ForeverCore)).
