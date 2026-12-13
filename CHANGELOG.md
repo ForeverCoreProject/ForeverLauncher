@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.5.0](https://github.com/blairham/ForeverCoreLauncher/compare/v1.4.0...v1.5.0) (2026-12-13)
+
+
+### Added
+
+* **addons:** CurseForge-style addon page with an About side column ([#19](https://github.com/blairham/ForeverCoreLauncher/issues/19)) ([98e47de](https://github.com/blairham/ForeverCoreLauncher/commit/98e47dee51b17767529bf4283b82b0211b563d96))
+
+
+### Fixed
+
+* **launcher:** the featured patch's teaser leaves out the "Full list of changes" link ([#18](https://github.com/blairham/ForeverCoreLauncher/issues/18)) ([69ff068](https://github.com/blairham/ForeverCoreLauncher/commit/69ff06836c16d514e1e6321be86866ee131f3f3f))
+
 ## [1.4.0](https://github.com/blairham/ForeverCoreLauncher/compare/v1.3.0...v1.4.0) (2026-12-13)
 
 
