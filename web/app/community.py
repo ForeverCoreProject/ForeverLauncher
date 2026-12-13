@@ -176,7 +176,11 @@ class GitHub:
             "author": toc.get("author") or owner.get("login", ""),
             "summary": source.get("summary") or clean(toc.get("notes")) or repo_info.get("description") or "",
             "description": repo_info.get("description") or "",
-            "version": toc.get("version") or rel.get("tag_name", ""),
+            # The release tag, not the TOC's version: the launcher asks the repository itself for its latest release
+            # (repo, asset below) and compares tags, so both sides must speak the same version.
+            "version": (rel.get("tag_name") or "").removeprefix("v") or toc.get("version") or "",
+            "repo": source["repo"],
+            "asset": source.get("asset") or "",
             "download": asset["browser_download_url"],
             "sha256": digest,
             "size": info["size"],

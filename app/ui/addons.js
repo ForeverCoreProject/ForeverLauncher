@@ -36,7 +36,9 @@
     const here = folders[entry.folders[0].toLowerCase()];
     if (!here) return { kind: 'available' };
     if (here.linked) return { kind: 'linked', version: here.version };
-    const version = here.version || local.managed[entry.id] || '';
+    // An addon from a GitHub repository is versioned by its release tag, which its TOC may not carry (a pack's
+    // addons keep their own numbers): what the launcher installed from it is the version to compare.
+    const version = (entry.repo && local.managed[entry.id]) || here.version || local.managed[entry.id] || '';
     return { kind: version === entry.version ? 'current' : 'update', version };
   }
 

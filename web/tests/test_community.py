@@ -79,7 +79,8 @@ class CommunityTest(unittest.TestCase):
         self.gh.add("funkydude/BugSack", {"BugSack-v12.1.12.zip": zip_}, packager_json("BugSack-v12.1.12.zip"))
         e, why = self.entry("funkydude/BugSack", tags=["Debug"], featured=True)
         self.assertEqual(why, "ok")
-        self.assertEqual((e["id"], e["source"], e["name"], e["author"], e["version"]), ("BugSack", "github", "BugSack", "Funkydude", "v12.1.12"))
+        self.assertEqual((e["id"], e["source"], e["name"], e["author"], e["version"]), ("BugSack", "github", "BugSack", "Funkydude", "1"))
+        self.assertEqual((e["repo"], e["asset"]), ("funkydude/BugSack", ""), "the launcher checks the repository itself")
         self.assertEqual(e["sha256"], hashlib.sha256(zip_).hexdigest())
         self.assertEqual(e["download"], "https://github.com/funkydude/BugSack/releases/download/v1/BugSack-v12.1.12.zip")
         self.assertEqual(e["folders"], ["BugSack"])
@@ -133,6 +134,7 @@ class CommunityTest(unittest.TestCase):
         e, why = self.entry("me/Pack", asset="ForeverBots-")
         self.assertEqual(why, "ok")
         self.assertEqual((e["id"], e["folders"]), ("ForeverBots", ["ForeverBots"]))
+        self.assertEqual((e["repo"], e["asset"]), ("me/Pack", "ForeverBots-"))
         self.assertTrue(e["download"].endswith("/ForeverBots-1.0.1.zip"))
         self.assertEqual(self.entry("me/Pack", asset="ForeverDots-")[0]["id"], "ForeverDots")
 
