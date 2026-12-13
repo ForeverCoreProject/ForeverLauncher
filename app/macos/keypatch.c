@@ -5,11 +5,13 @@
 // u8 flag, 3 bytes padding) in a heap array; the entry of the region group (8) gets the server's key.
 //
 // Two mechanisms race to replace the key before the client uses it for the realm handshake:
-//   1. A memcpy/memmove interpose (DYLD) catches the store the instant it is built — when the entry-1 anchor
-//      key is copied in — and patches region-8 synchronously, before memcpy returns to the game. This wins the
-//      first-login race deterministically and so keeps auto-login without the reconnect bounce.
-//   2. A background thread scans memory for the store, as a fallback for any copy the compiler inlined (so the
-//      interpose never sees it). It also keeps the key in place across relogs.
+//   1. A memcpy/memmove interpose (DYLD) would catch the store the instant it is built — when the entry-1 anchor
+//      key is copied in — and patch region-8 before memcpy returns. In the 1.60.1 client the store is built with
+//      inlined copies, so the interpose never sees it; it stays for builds that do call memcpy.
+//   2. A background thread scans memory for the store. This is what patches the key today, and it also keeps it
+//      in place across relogs. The store appears when the realm connection opens and is used about 1.6 s later,
+//      so a scan pass has to be well under a second for auto-login to reach character selection instead of the
+//      Reconnect button: hence the aligned prefilter and the regions it skips (see find_stores).
 //
 // Environment: FOREVER_SERVER_KEY (64 hex chars, default: TrinityCore), FOREVER_REGION_GROUP (default 8),
 // FOREVER_PATCH_LOG (log file, default: stderr).
@@ -72,11 +74,20 @@ static volatile int in_hook;
 // store can be told apart from a run where the interpose is not firing at all (inlined copies vs dead hook).
 static volatile int g_seen;
 
+static double now_ms(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return t.tv_sec * 1e3 + t.tv_nsec / 1e6;
+}
+
+// Milliseconds in the timestamp: the first-login race is decided within about a second of the realm connection,
+// so lining this log up against the game's Logs/Connection.log needs better than whole seconds.
 static void say(const char *fmt, ...) {
-    time_t t = time(NULL);
+    struct timespec now;
+    clock_gettime(CLOCK_REALTIME, &now);
     char ts[16];
-    strftime(ts, sizeof ts, "%H:%M:%S", localtime(&t));
-    fprintf(log_file, "%s [forever] ", ts);
+    strftime(ts, sizeof ts, "%H:%M:%S", localtime(&now.tv_sec));
+    fprintf(log_file, "%s.%03ld [forever] ", ts, now.tv_nsec / 1000000);
     va_list ap;
     va_start(ap, fmt);
     vfprintf(log_file, fmt, ap);
@@ -102,9 +113,7 @@ static int read_mem(mach_vm_address_t addr, void *buf, mach_vm_size_t len) {
            got == len;
 }
 
-static enum state store_state(mach_vm_address_t array) {
-    uint8_t raw[BLOCK];
-    if (!read_mem(array, raw, BLOCK)) return INVALID;
+static enum state check_block(const uint8_t *raw) {
     for (int e = 0; e < COUNT; e++) {
         const uint8_t *o = raw + e * ENTRY;
         // Manual little-endian read rather than memcpy: this runs under the memcpy interpose, and a memcpy here
@@ -118,31 +127,90 @@ static enum state store_state(mach_vm_address_t array) {
     return memcmp(raw + (group - 1) * ENTRY + 4, new_key, 32) == 0 ? PATCHED : ORIGINAL;
 }
 
+static enum state store_state(mach_vm_address_t array) {
+    uint8_t raw[BLOCK];
+    enum state st = read_mem(array, raw, BLOCK) ? check_block(raw) : INVALID;
+    // Wipe the copy: left on this thread's stack it is a complete, valid store, and the next scan pass would
+    // find it as a second store and refuse to patch either ("2 key stores at once").
+    for (volatile uint8_t *v = raw; v < raw + BLOCK; v++) *v = 0;
+    return st;
+}
+
+// Regions a heap-allocated key store cannot be in: GPU, IOKit and window-server memory. On Apple silicon these
+// can be gigabytes of the game's address space, and reading them is most of what a scan pass would cost.
+static int never_heap(unsigned tag) {
+    switch (tag) {
+    case VM_MEMORY_IOKIT:
+    case VM_MEMORY_IOSURFACE:
+    case VM_MEMORY_COREGRAPHICS:
+    case VM_MEMORY_COREGRAPHICS_DATA:
+    case VM_MEMORY_COREGRAPHICS_SHARED:
+    case VM_MEMORY_COREGRAPHICS_FRAMEBUFFERS:
+    case VM_MEMORY_COREGRAPHICS_BACKINGSTORES:
+    case VM_MEMORY_COREGRAPHICS_XALLOC:
+    case VM_MEMORY_LAYERKIT:
+    case VM_MEMORY_CGIMAGE:
+    case VM_MEMORY_GLSL:
+    case VM_MEMORY_OPENCL:
+    case VM_MEMORY_COREIMAGE:
+        return 1;
+    }
+    return 0;
+}
+
+// Where the last scan pass looked, for the log: the race is won or lost on how long a pass takes.
+static unsigned long long scan_bytes;
+static unsigned found_tag;
+
+// Candidate stores in one copied chunk. The entry-1 anchor key sits at store+4 and the store is 4-aligned, so
+// compare one aligned 32-bit word first and only then the whole key: about four times faster than memmem over
+// the same bytes, which is what lets a pass finish inside the window between realm connect and the handshake.
+static int scan_chunk(const uint8_t *buf, size_t len, mach_vm_address_t off, unsigned tag, mach_vm_address_t *out,
+                      int max, int n) {
+    if (len < 32) return n;
+    uint32_t anchor;
+    memcpy(&anchor, keys[0], 4);
+    const uint8_t *end = buf + len - 32;
+    for (const uint8_t *p = buf + (4 - off % 4) % 4; p <= end; p += 4) {
+        uint32_t v;
+        __builtin_memcpy(&v, p, 4);
+        if (v != anchor || memcmp(p, keys[0], 32) != 0) continue;
+        mach_vm_address_t hit = off + (p - buf);
+        if (hit >= 4 && store_state(hit - 4) != INVALID) {
+            if (n < max) out[n] = hit - 4;
+            found_tag = tag;
+            n++;
+        }
+    }
+    return n;
+}
+
 // Read/write regions holding a store. Returns the number found (at most `max` are stored in `out`).
 static int find_stores(mach_vm_address_t *out, int max) {
     int n = 0;
     mach_vm_address_t addr = 0;
+    scan_bytes = 0;
     for (;;) {
         mach_vm_size_t size = 0;
-        vm_region_basic_info_data_64_t info;
-        mach_msg_type_number_t cnt = VM_REGION_BASIC_INFO_COUNT_64;
+        vm_region_extended_info_data_t info;
+        mach_msg_type_number_t cnt = VM_REGION_EXTENDED_INFO_COUNT;
         mach_port_t obj;
-        if (mach_vm_region(mach_task_self(), &addr, &size, VM_REGION_BASIC_INFO_64, (vm_region_info_t)&info, &cnt,
+        if (mach_vm_region(mach_task_self(), &addr, &size, VM_REGION_EXTENDED_INFO, (vm_region_info_t)&info, &cnt,
                            &obj) != KERN_SUCCESS)
             break;
         int rw = (info.protection & (VM_PROT_READ | VM_PROT_WRITE)) == (VM_PROT_READ | VM_PROT_WRITE);
-        int ours = addr <= (mach_vm_address_t)chunk && (mach_vm_address_t)chunk < addr + size;
-        if (rw && !ours) {
+        // Our own scan buffer holds copies of what we read, a store included. It can span more than one region,
+        // so skip every region that overlaps it, not only the one its first byte is in.
+        mach_vm_address_t c = (mach_vm_address_t)chunk;
+        int ours = addr < c + CHUNK && c < addr + size;
+        // A store that was just built is resident; reserved-but-untouched memory would only be zero-filled by
+        // reading it.
+        if (rw && !ours && info.pages_resident > 0 && !never_heap(info.user_tag)) {
+            scan_bytes += size;
             for (mach_vm_address_t off = addr; off < addr + size;) {
                 mach_vm_size_t take = addr + size - off < CHUNK ? addr + size - off : CHUNK;
                 if (!read_mem(off, chunk, take)) break;
-                for (uint8_t *p = chunk; (p = memmem(p, take - (p - chunk), keys[0], 32)); p++) {
-                    mach_vm_address_t hit = off + (p - chunk);
-                    if (hit % 4 == 0 && hit >= 4 && store_state(hit - 4) != INVALID) {
-                        if (n < max) out[n] = hit - 4;
-                        n++;
-                    }
-                }
+                n = scan_chunk(chunk, take, off, info.user_tag, out, max, n);
                 if (take < CHUNK) break;
                 off += CHUNK - 32;
             }
@@ -270,7 +338,7 @@ DYLD_INTERPOSE(my_memmove_chk, __memmove_chk)
 static void *watch(void *arg) {
     (void)arg;
     mach_vm_address_t store = 0;
-    int said_waiting = 0;
+    int said_waiting = 0, said_pass = 0;
     say("loaded (PID %d, group %d)", getpid(), group);
     for (;;) {
         // Adopt a store the interpose already found and patched, for upkeep (re-patch / freed detection).
@@ -318,10 +386,17 @@ static void *watch(void *arg) {
             continue;
         }
         mach_vm_address_t found[4];
+        double t0 = now_ms();
         int n = find_stores(found, 4);
+        int pass_ms = (int)(now_ms() - t0);
+        if (!said_pass) {
+            say("scan pass: %d ms over %llu MB", pass_ms, scan_bytes >> 20);
+            said_pass = 1;
+        }
         if (n == 1) {
             if (patch(found[0])) {
-                say("server key written (group %d) at 0x%llx", group, (unsigned long long)found[0]);
+                say("server key written (group %d) at 0x%llx (scan pass %d ms over %llu MB, region tag %u)", group,
+                    (unsigned long long)found[0], pass_ms, scan_bytes >> 20, found_tag);
                 store = found[0];
             } else {
                 say("writing the key failed, retrying");
