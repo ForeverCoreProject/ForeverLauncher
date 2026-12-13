@@ -1,0 +1,88 @@
+name: CI
+
+# What gates a merge: the pre-commit hooks over the whole tree, the website's
+# tests (inside its image), the compose files, and the launcher's unit tests on
+# the three systems it ships for. Releasing the launcher is launcher.yml's.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+  push:
+    # A squash merge lands a tree no pull request built, so main gets its own run.
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pre-commit:
+    name: Pre-commit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run every hook over the tree
+        run: pipx run pre-commit run --all-files --show-diff-on-failure
+
+  website:
+    name: Website tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compose files
+        run: |
+          docker compose --env-file .env.example config -q
+          # The Traefik overlay requires a domain; any name checks the file.
+          SITE_DOMAIN=play.example.com docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.traefik.yml config -q
+      - name: pytest, inside the image
+        run: docker build --target test web
+
+  launcher:
+    name: Launcher tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: app/src-tauri
+
+      # The launcher embeds a server's CA certificate at build time. Tests get
+      # a throwaway one, made here and never kept.
+      - name: Throwaway CA certificate
+        shell: bash
+        env:
+          # Git Bash on Windows would rewrite the /CN=... subject as a path.
+          MSYS_NO_PATHCONV: "1"
+        run: |
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=CI test CA" \
+            -keyout "$RUNNER_TEMP/ca.key" -out "$RUNNER_TEMP/ca.crt"
+          {
+            echo 'FOREVER_CA_CERT<<PEM'
+            cat "$RUNNER_TEMP/ca.crt"
+            echo 'PEM'
+          } >> "$GITHUB_ENV"
+
+      - name: cargo test
+        working-directory: app/src-tauri
+        run: cargo test --lib

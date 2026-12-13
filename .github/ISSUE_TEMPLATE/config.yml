@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a vulnerability
+    url: https://github.com/blairham/ForeverCoreLauncher/security/advisories/new
+    about: Privately, please -- especially anything that lets the launcher trust another certificate, write outside the addon folders, or leak a login.
+  - name: A problem with the game server
+    url: https://github.com/Karrz1/ForeverCore/issues
+    about: Quests, drops, classes, crashes and other server behavior belong to ForeverCore.

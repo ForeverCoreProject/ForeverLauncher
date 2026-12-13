@@ -1,0 +1,23 @@
+name: Feature request
+description: Something the launcher or the website should do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What would you like it to do?
+      description: The problem first, then the change you have in mind.
+    validations:
+      required: true
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part?
+      options:
+        - launcher
+        - website
+        - publishing a launcher
+        - Docker, compose or Kubernetes setup
+        - something else
+    validations:
+      required: true

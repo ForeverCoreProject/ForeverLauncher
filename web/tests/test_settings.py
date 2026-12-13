@@ -320,4 +320,3 @@ def test_put_only_touches_the_two_configmaps(client, cms):
     allowed = {NS + 'forever-env', NS + 'overrides'}
     assert {c[1] for c in cms.calls} == allowed
     assert {c[0] for c in cms.calls} == {'GET', 'PATCH'}
-

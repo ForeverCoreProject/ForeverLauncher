@@ -1,6 +1,6 @@
 # Instructions for AI coding assistants
 
-This repository is the players' side of a [ForeverCore](https://github.com/blairham/ForeverCore) server for
+This repository, **ForeverCoreLauncher**, is the players' side of a [ForeverCore](https://github.com/blairham/ForeverCore) server for
 **World of Warcraft Forever** (client 1.60.1): the account sign-up website and the launcher. The server itself
 (MySQL, worldserver, bnetserver in Docker) is ForeverCore's `docker` branch, in its `docker/` folder. Read
 `README.md` first; this file adds what an assistant needs to help someone set it up.
@@ -14,6 +14,8 @@ This repository is the players' side of a [ForeverCore](https://github.com/blair
 | `k8s/` | The website in the server's EKS cluster: a kustomization (`rbac.yaml`, `web.yaml`, `ingress.yaml`) that a deployment's own, out-of-repo kustomization builds on (`k8s/README.md`). |
 | `app/` | Launcher (Tauri 2: Rust in `app/src-tauri/src`, UI in `app/ui`), 4 languages (`i18n.rs`, `ui/i18n.js`). `bots.rs` is the Bots tab's This Mac / This PC mode: a local Ollama on 127.0.0.1:11434 serving the `forevercore-bots` model alias to the server's bot bridge. `admin.rs` is the Server tab (the website's `/api/admin/*`, server settings included) and the Bots tab's Server mode (`/api/admin/bots/*`: the cluster's Ollama and its models). Both tabs are shown only to server admins (a game account at security 3 in the bnetserver's launcher login). `addons.rs` + `ui/addons.js` are the Addons tab, for every player: every safety check (checksum, paths inside the listed folders, never touching a symlinked addon folder) is in Rust. `ui/patchnotes.js` is the Patch Notes tab and the home page's featured patch: release notes from the website's `/api/patchnotes` (`web/app/patchnotes.py`: the GitHub releases of `PATCH_NOTES_REPO` and `LAUNCHER_REPO`), Markdown drawn with DOM nodes only, never `innerHTML`. Artwork: `ui/art/*.svg`, written by `app/art/make_art.py`; original shapes only (see Rules). |
 | `.github/workflows/launcher.yml` | Builds and releases the launcher for Windows, Linux and macOS. |
+| `.github/workflows/` (others) | `ci.yml` (pre-commit, website tests, compose check, launcher `cargo test --lib` on all three systems with a throwaway CA), `codeql.yml`, `scorecard.yml`, `pr-title.yml`. |
+| `CONTRIBUTING.md`, `SECURITY.md`, `NOTICE`, `CLA.md` | Open-source policy: contribution rules, the launcher's trust model, credits (jibay442's Forever 1.0.0), the CLA. |
 | `docs/` | `MACOS.md` (how the macOS launcher works), screenshots. |
 
 ## Helping someone run the website
@@ -57,3 +59,11 @@ cd app/src-tauri && FOREVER_CA_CERT="$(cat ../../certs/ca/forever_root_ca.crt)" 
 # end to end against a running website: the real catalog, downloads, checksums and installs
 cd app/src-tauri && ADDONS_WEBSITE=http://localhost:8088 cargo test --lib live_website -- --ignored --nocapture
 ```
+
+## Contributing
+
+- Call it the **launcher** (and the website), never the "client": the client is Blizzard's game.
+- Pull request titles are Conventional Commits (`pr-title.yml`); PRs are squash-merged. See `CONTRIBUTING.md`.
+- `pre-commit install`; the hooks scan for secrets and lint YAML and prose. CI runs every check: push and read it
+  rather than running the whole suite locally, but build the launcher locally before asking for a review, since
+  CI does not build the app bundles.

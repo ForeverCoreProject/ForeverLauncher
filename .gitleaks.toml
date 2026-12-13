@@ -1,0 +1,9 @@
+# gitleaks configuration for ForeverCoreLauncher: the default rules, nothing
+# allowlisted.
+#
+# Copied from blairham/.github baseline/gitleaks.toml.tmpl. Allowlist exact
+# values with the reason they are not a secret, never a broad pattern: a
+# wildcard silences the rule that exists to catch a genuine key.
+
+[extend]
+useDefault = true
