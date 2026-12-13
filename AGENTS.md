@@ -2,8 +2,8 @@
 
 This repository, **ForeverCoreLauncher**, is the players' side of a [ForeverCore](https://github.com/blairham/ForeverCore) server for
 **World of Warcraft Forever** (client 1.60.1): the account sign-up website and the launcher. The server itself
-(MySQL, worldserver, bnetserver in Docker) is ForeverCore's `docker` branch, in its `docker/` folder. Read
-`README.md` first; this file adds what an assistant needs to help someone set it up.
+(MySQL, worldserver, bnetserver) is ForeverCore's `docker` branch (Docker, in its `docker/` folder) or its `eks` branch
+(Kubernetes on AWS EKS). Read `README.md` first; this file adds what an assistant needs to help someone set it up.
 
 ## Layout
 
