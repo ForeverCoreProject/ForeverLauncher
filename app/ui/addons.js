@@ -318,7 +318,81 @@
     render();
   }
 
-  // The addon's page: header (icon, name, author, installed version, action), facts, then Overview | Changelog | Versions.
+  // A date the website sends as YYYY-MM-DD, written the player's way.
+  function dateText(iso) {
+    const d = iso && new Date(iso + 'T00:00:00');
+    return d && !isNaN(d) ? d.toLocaleDateString(lang, { dateStyle: 'medium' }) : iso || '';
+  }
+
+  const countText = (n) => new Intl.NumberFormat(lang, { notation: 'compact', maximumFractionDigits: 1 }).format(n);
+
+  // owner/name of the addon's GitHub repository, from the catalog or its homepage.
+  function repoOf(entry) {
+    if (entry.repo) return entry.repo;
+    const m = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(entry.homepage || '');
+    return m ? m[1] : '';
+  }
+
+  function sourceName(entry) {
+    if (entry.source === 'curseforge') return 'CurseForge';
+    if (entry.source === 'github' || entry.source === 'wowup') return 'GitHub';
+    return t('addonSourceServer');
+  }
+
+  // A titled box in the page's side column.
+  function sideBox(title, ...children) {
+    const box = el('section', 'side-box');
+    box.append(el('h4', '', title), ...children);
+    return box;
+  }
+
+  function linkButton(label, url) {
+    const b = el('button', 'side-link', label);
+    b.type = 'button';
+    b.title = url;
+    b.onclick = () => openLink(url);
+    return b;
+  }
+
+  // The side column, as on a CurseForge project page: About, Categories, Author, Links.
+  function sidebar(entry, st) {
+    const side = el('aside', 'detail-side');
+    const facts = el('dl', 'side-facts');
+    const fact = (label, value) => { if (value) facts.append(el('dt', '', label), el('dd', '', value)); };
+    fact(t('colLatest'), ver(entry.version));
+    if (st.version) fact(t('addonInstalled'), ver(st.version));
+    fact(t('addonUpdated'), dateText(entry.updated));
+    fact(t('addonSize'), sizeText(entry.size));
+    if (entry.downloads) fact(t('addonDownloads'), countText(entry.downloads));
+    fact(t('addonSource'), sourceName(entry));
+    fact(t('addonFolders'), (entry.folders || []).join(', '));
+    side.append(sideBox(t('addonAbout'), facts));
+
+    if ((entry.tags || []).length) {
+      const tags = el('div', 'detail-tags');
+      for (const tag of entry.tags) tags.append(el('span', 'tag', tag));
+      side.append(sideBox(t('addonCategories'), tags));
+    }
+
+    if (entry.author) {
+      const who = el('div', 'side-author');
+      who.append(el('div', 'addon-icon letter', entry.author[0].toUpperCase()), el('span', '', entry.author));
+      side.append(sideBox(t('addonAuthor'), who));
+    }
+
+    const links = [];
+    const repo = repoOf(entry);
+    if (entry.homepage) links.push(linkButton(repo ? t('addonOnGitHub') : t('addonPage'), entry.homepage));
+    if (repo) {
+      links.push(linkButton(t('addonReleases'), `https://github.com/${repo}/releases`));
+      links.push(linkButton(t('addonIssues'), `https://github.com/${repo}/issues`));
+    }
+    if (links.length) side.append(sideBox(t('addonLinks'), ...links));
+    return side;
+  }
+
+  // The addon's page, laid out like a CurseForge project: header (icon, name, author, stats, action), tabs, then
+  // the tab's content beside a side column of facts, categories, author and links.
   function renderDetail(folders) {
     const entry = catalog.find((e) => e.id === detail);
     const box = $('addon-detail');
@@ -336,9 +410,12 @@
     const detailBadge = sourceBadge(entry.source);
     if (detailBadge) detailName.append(detailBadge);
     title.append(detailName);
-    const by = el('span', 'sub');
-    by.textContent = [entry.author ? t('addonBy', { name: entry.author }) : '', st.version ? t('addonInstalledVersion', { version: ver(st.version) }) : ''].filter(Boolean).join('  ·  ');
-    title.append(by);
+    if (entry.author) title.append(el('span', 'sub', t('addonBy', { name: entry.author })));
+    const stats = el('div', 'detail-stats');
+    if (entry.downloads) stats.append(el('span', '', t('addonDownloadsCount', { n: countText(entry.downloads) })));
+    if (entry.updated) stats.append(el('span', '', t('addonUpdatedOn', { date: dateText(entry.updated) })));
+    if (entry.version) stats.append(el('span', '', ver(entry.version)));
+    if (stats.childNodes.length) title.append(stats);
     top.append(title);
     const actions = el('div', 'detail-actions');
     const remove = moreCell(entry, st);
@@ -346,16 +423,7 @@
     actions.append(remove, actionCell(entry, st));
     top.append(actions);
     head.append(top);
-    const facts = el('div', 'detail-facts');
-    const tags = el('div', 'detail-tags');
-    for (const tag of entry.tags || []) tags.append(el('span', 'tag', tag));
-    facts.append(tags);
-    const meta = el('div', 'detail-meta');
-    for (const [label, value] of [[t('colLatest'), ver(entry.version)], [t('addonUpdated'), entry.updated], [t('addonSize'), sizeText(entry.size)]]) {
-      if (value) meta.append(el('span', '', label + ': ' + value));
-    }
-    facts.append(meta);
-    head.append(facts);
+    if (entry.summary && entry.summary !== entry.description) head.append(el('p', 'detail-summary', entry.summary));
 
     const tabs = el('nav', 'subtabs detail-tabs');
     const shots = entry.screenshots || [];
@@ -371,17 +439,19 @@
     }
     const body = el('div', 'detail-body');
     if (detailTab === 'overview') {
-      if (entry.homepage) {
-        const link = el('button', 'btn small', entry.source === 'github' || entry.source === 'wowup' ? t('addonOnGitHub') : t('addonPage'));
-        link.type = 'button';
-        link.onclick = () => openLink(entry.homepage);
-        const links = el('div', 'detail-links');
-        links.append(link);
-        body.append(links);
-      }
-      if (shots.length) body.append(galleryGrid(shots, 3));
       const blocks = textBlocks(entry.description || entry.summary);
       body.append(...(blocks.length ? blocks : [el('p', 'muted', t('addonNoDescription'))]));
+      if (shots.length) {
+        const heading = el('div', 'detail-section-head');
+        heading.append(el('h3', '', t('addonScreenshots')));
+        if (shots.length > 3) {
+          const all = el('button', 'side-link inline', t('addonSeeAll', { n: shots.length }));
+          all.type = 'button';
+          all.onclick = () => { detailTab = 'gallery'; render(); };
+          heading.append(all);
+        }
+        body.append(heading, galleryGrid(shots, 3));
+      }
     } else if (detailTab === 'gallery') {
       body.append(galleryGrid(shots));
     } else if (detailTab === 'changelog') {
@@ -392,11 +462,13 @@
       const row = (a, b, c) => { const r = el('div', 'version-row'); r.append(el('span', '', a), el('span', '', b), el('span', '', c)); return r; };
       table.append(row(t('addonVersion'), t('addonUpdated'), t('addonSize')));
       table.lastChild.classList.add('head');
-      table.append(row(ver(entry.version), entry.updated || '—', sizeText(entry.size) || '—'));
+      table.append(row(ver(entry.version), dateText(entry.updated) || '—', sizeText(entry.size) || '—'));
       if (st.version && st.version !== entry.version) table.append(row(ver(st.version) + '  (' + t('addonYours') + ')', '—', '—'));
       body.append(table);
     }
-    box.replaceChildren(back, head, tabs, body);
+    const layout = el('div', 'detail-layout');
+    layout.append(body, sidebar(entry, st));
+    box.replaceChildren(back, head, tabs, layout);
     return true;
   }
 
