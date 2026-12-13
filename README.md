@@ -1,4 +1,8 @@
-# ForeverCoreClient
+# ForeverCoreLauncher
+
+[![CI](https://github.com/blairham/ForeverCoreLauncher/actions/workflows/ci.yml/badge.svg)](https://github.com/blairham/ForeverCoreLauncher/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/blairham/ForeverCoreLauncher/actions/workflows/codeql.yml/badge.svg)](https://github.com/blairham/ForeverCoreLauncher/actions/workflows/codeql.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/blairham/ForeverCoreLauncher/badge)](https://scorecard.dev/viewer/?uri=github.com/blairham/ForeverCoreLauncher)
 
 The players' side of a [ForeverCore](https://github.com/blairham/ForeverCore) server for **World of Warcraft
 Forever** (client 1.60.1): an **account sign-up website** and a **launcher** for Windows, Linux and macOS.
@@ -57,7 +61,7 @@ It listens on `127.0.0.1:8088`. To publish it on a domain with HTTPS (open ports
   ```
 - **Dokploy**: a second *Compose* application next to the server's, path `docker-compose.yml`, same variables as
   `.env`, then *Domains*: service **web**, port **8000**, your domain, HTTPS with Let's Encrypt.
-- **kind**: [k8s/README.md](k8s/README.md).
+- **Kubernetes (AWS EKS)**: [k8s/README.md](k8s/README.md).
 
 ## The Addons tab
 
@@ -167,9 +171,17 @@ restart and offers **Restart now** for exactly those. Without an orchestrator th
 - **Tests**: the website's run inside its image build (`cd web && docker build --target test .`); the launcher's
   with `cd app/src-tauri && cargo test --lib`.
 
+## Contributing
+
+Issues and pull requests are welcome: read [CONTRIBUTING.md](CONTRIBUTING.md) first (no Blizzard files, no secrets,
+four languages in sync, a signed [CLA](CLA.md)). Security problems go through [SECURITY.md](SECURITY.md), which also
+explains exactly what the launcher changes on a player's computer. Problems with the game itself belong to
+[ForeverCore](https://github.com/Karrz1/ForeverCore).
+
 ## License
 
-GNU GPL v2.0 or later, like TrinityCore. See [LICENSE](LICENSE).
+GNU GPL v2.0 or later, like TrinityCore. See [LICENSE](LICENSE) and [NOTICE](NOTICE): the project began as
+jibay442's "Forever 1.0.0".
 
 Not affiliated with or endorsed by Blizzard Entertainment. World of Warcraft is a trademark of Blizzard
 Entertainment, Inc. You need your own access to the game.

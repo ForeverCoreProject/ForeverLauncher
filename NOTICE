@@ -1,0 +1,22 @@
+ForeverCoreLauncher — the launcher and account website for a ForeverCore
+World of Warcraft Forever server
+Copyright 2026 Blair Hamilton and ForeverCoreLauncher contributors
+
+This program is free software; you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation; either version 2 of the License, or (at your option) any later
+version. See the LICENSE file.
+
+This project began as "Forever 1.0.0" by jibay442 (https://github.com/jibay442),
+released 2026-10-18 under the same license: the server's Docker setup, the
+account website and the launcher. The launcher and the website grew from that
+work, and its copyright stays with its author.
+
+It is built for ForeverCore (https://github.com/Karrz1/ForeverCore), a
+TrinityCore-based server, and talks to it only over the network (bnetserver's
+REST API, worldserver SOAP, the auth database); no ForeverCore or TrinityCore
+code is included.
+
+Not affiliated with or endorsed by Blizzard Entertainment. World of Warcraft
+is a trademark of Blizzard Entertainment, Inc. This repository contains no
+game client, game data, artwork or logo.

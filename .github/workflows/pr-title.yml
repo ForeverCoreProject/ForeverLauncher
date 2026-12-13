@@ -1,0 +1,38 @@
+name: PR title
+
+# A squash merge makes the pull request title the commit subject on main, so
+# the title must be a Conventional Commit — `feat(launcher): …`, `fix(web): …`,
+# `docs: …` (CONTRIBUTING.md). Taken from the blairham repositories' check,
+# without the release-please half: launcher releases are launcher.yml's.
+on:
+  pull_request:
+    # `edited` re-runs the check when only the title changes.
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-title-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  title:
+    name: PR title
+    runs-on: ubuntu-latest
+    steps:
+      - name: The title is a Conventional Commit
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          set -euo pipefail
+          if [ "$AUTHOR" = "dependabot[bot]" ]; then
+            echo "::notice::dependabot pull request; title not checked"
+            exit 0
+          fi
+          re='^(feat|fix|perf|revert|docs|ci|build|refactor|test|chore|style)(\([[:alnum:]_./-]+\))?!?: [^[:space:]]'
+          if ! printf '%s' "$TITLE" | grep -Eq "$re"; then
+            echo "::error::the title must be a Conventional Commit: 'feat(launcher): …', 'fix(web): …', 'docs: …'. See CONTRIBUTING.md."
+            exit 1
+          fi

@@ -1,0 +1,52 @@
+name: Bug report
+description: Something the launcher or the website did that it should not have
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Security problems go through Security →
+        Report a vulnerability, not here. Never paste a password, a launcher
+        token, an `.env` or a private key; redact your server's address if
+        you would rather not share it.
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part?
+      options:
+        - launcher - login and Play
+        - launcher - first-run setup (hosts file, certificate)
+        - launcher - Addons tab
+        - launcher - Bots tab
+        - launcher - Server tab (admin)
+        - website - sign-up and status
+        - website - admin API
+        - publishing a launcher (GitHub Actions)
+        - Docker, compose or Kubernetes setup
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Launcher version or commit
+      description: Settings shows the launcher's version; for the website, the commit you deployed.
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      description: e.g. Windows 11, macOS 15 on Apple Silicon, Ubuntu 24.04 (Steam Deck, Proton...)
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect instead?
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Output or error message
+      render: shell

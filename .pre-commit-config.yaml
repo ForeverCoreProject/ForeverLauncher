@@ -1,0 +1,48 @@
+# Pre-commit configuration for ForeverCoreLauncher.
+# Install: pre-commit install
+# Run:     pre-commit run --all-files
+#
+# The non-Go part of blairham/.github baseline/pre-commit-config.yaml.tmpl:
+# this repository is Rust, Python and JavaScript. No `repo: local` hooks.
+
+repos:
+  # General hygiene
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+        args: ['--allow-multiple-documents']
+      - id: check-added-large-files
+        args: ['--maxkb=500']
+      - id: detect-private-key
+
+  # check-conflict-markers replaces upstream's check-merge-conflict, which
+  # misses diff3 base markers.
+  - repo: https://github.com/blairham/pre-commit-hooks
+    rev: v0.4.0
+    hooks:
+      - id: check-conflict-markers
+
+  # US English over prose. Reports, never rewrites. The docs are English;
+  # the translations live in code, which this hook does not read.
+  - repo: https://github.com/golangci/misspell
+    rev: v0.8.0
+    hooks:
+      - id: misspell
+        args: [-locale, US, -error]
+        files: \.(md|ya?ml)$
+
+  # Secret scanning; the rules and any allowlist are in .gitleaks.toml.
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+
+  # YAML style (sequence indentation etc.; config in .yamllint.yml)
+  - repo: https://github.com/adrienverge/yamllint
+    rev: v1.38.0
+    hooks:
+      - id: yamllint
+        args: ['-c', '.yamllint.yml']
