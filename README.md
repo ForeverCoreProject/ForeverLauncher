@@ -108,8 +108,9 @@ and certificate, so each server publishes its own build. GitHub does it for you,
    | `FOREVER_SERVER_NAME` | optional, realm name shown in the launcher (default `Forever`) |
 
 3. **Actions > Launcher > Run workflow**, type a version (e.g. `1.0.0`) and run. About 15 minutes later the
-   release **v1.0.0** holds the Windows installer, the Linux AppImage and the macOS dmg. (Pushing a `v*` tag works
-   too; without a version, the builds are only kept on the run page.)
+   release **v1.0.0** holds the Windows installer, the Linux AppImage and the macOS dmg. (Without a version, the
+   builds are only kept on the run page. This repository itself releases through release-please; see
+   `CONTRIBUTING.md`.)
 4. Point your website at it: `LAUNCHER_REPO=<owner>/<repo>` in `.env` (plus `GITHUB_TOKEN` if that repository is private).
    The website then offers each visitor the right file. Other options in `.env.example`.
 

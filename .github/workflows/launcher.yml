@@ -15,8 +15,11 @@ name: Launcher
 # then signed and carry latest.json, which your website reads (LAUNCHER_REPO) to offer the update in the launcher.
 # Keep the private key safe: losing it means players must reinstall by hand; leaking it lets anyone push "updates".
 #
-# Actions > Launcher > Run workflow, with a version (e.g. 1.0.0) to publish the release v1.0.0; without a version
-# the builds are only kept as run artifacts. Pushing a v* tag publishes a release too.
+# Two ways to a release:
+#   - this repository: release-please (release-please.yml). Merging its release pull request tags vX.Y.Z, writes the
+#     release notes, and calls this workflow with the tag, which builds, signs and attaches the files.
+#   - a fork for another server: Actions > Launcher > Run workflow, with a version (e.g. 1.0.0) to publish the
+#     release v1.0.0; without a version the builds are only kept as run artifacts.
 on:
   workflow_dispatch:
     inputs:
@@ -24,8 +27,12 @@ on:
         description: "Version to publish (e.g. 1.0.0); empty = build only"
         required: false
         default: ""
-  push:
-    tags: ["v*"]
+  workflow_call:
+    inputs:
+      tag:
+        description: "The release tag release-please created (vX.Y.Z)"
+        required: true
+        type: string
 
 # Read-only by default; the release job asks for what it writes.
 permissions:
@@ -39,8 +46,8 @@ env:
   FOREVER_UPDATER_PUBKEY: ${{ vars.FOREVER_UPDATER_PUBKEY }}
   TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
   TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-  # release version: the typed one, else the tag without its v
-  VERSION: ${{ inputs.version || (startsWith(github.ref, 'refs/tags/v') && github.ref_name) || '' }}
+  # release version: release-please's tag, else the typed one
+  VERSION: ${{ inputs.tag || inputs.version || '' }}
 
 jobs:
   build:
@@ -74,6 +81,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          ref: ${{ inputs.tag || github.ref }}
           persist-credentials: false
 
       - name: Check the repository variables
@@ -137,7 +145,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    if: inputs.version != '' || startsWith(github.ref, 'refs/tags/v')
+    if: inputs.version != '' || inputs.tag != ''
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -173,9 +181,12 @@ jobs:
         shell: bash
         env:
           REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           url="https://github.com/$REPO/releases/download/$TAG"
+          # release-please's notes for this version, so the launcher's update offer can show them
+          notes=$(gh release view "$TAG" -R "$REPO" --json body -q .body 2>/dev/null || true)
           platforms='{}'
           add() {   # key, file
             [ -f "$2" ] && [ -f "$2.sig" ] || return 0
@@ -190,8 +201,8 @@ jobs:
             echo "no signed files: this release does not update launchers"
             exit 0
           fi
-          jq -n --arg v "${TAG#v}" --arg d "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --argjson p "$platforms" \
-            '{version: $v, notes: "", pub_date: $d, platforms: $p}' > latest.json
+          jq -n --arg v "${TAG#v}" --arg n "$notes" --arg d "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --argjson p "$platforms" \
+            '{version: $v, notes: $n, pub_date: $d, platforms: $p}' > latest.json
           jq '.platforms | keys' latest.json
 
       - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
@@ -199,6 +210,7 @@ jobs:
           tag_name: ${{ env.TAG }}
           target_commitish: ${{ github.sha }}
           name: Forever Launcher ${{ env.TAG }}
-          generate_release_notes: true
+          # release-please wrote this release's notes; a manual release gets GitHub's
+          generate_release_notes: ${{ inputs.tag == '' }}
           files: dist/*
           fail_on_unmatched_files: true
