@@ -18,9 +18,11 @@ key store is not stored in clear in the binary. What the launcher does instead:
    AES-128-CBC with a PBKDF2 key derived from the client's entropy and `$USER`), then the copy is started with
    `-launcherlogin -config ForeverLauncher.wtf`.
 
-Known issue: the very first realm login of a session can fail ("server identity check failed") because the game
-creates and uses its key store before the module replaces the key. Click **Reconnect** in the game, the second
-attempt works.
+Known issue: the very first realm login of a session can fail ("server identity check failed") when the game
+creates and uses its key store before the module's memory scan finds it: the store appears when the realm
+connection opens and is checked about 1.6 s later. Click **Reconnect** in the game, the second attempt works. To
+see which happened, compare `keypatch.log` in the launcher's settings folder (millisecond timestamps, and the
+duration and size of a scan pass) with the game's `Logs/Connection.log`.
 
 The app is not signed by Apple. Players run once:
 
