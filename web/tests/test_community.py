@@ -127,6 +127,28 @@ class CommunityTest(unittest.TestCase):
         self.entry("funkydude/BugSack")
         self.assertEqual(sum(1 for u in self.gh.seen if u.endswith("/B.zip")), 1)
 
+    def test_asset_prefix_picks_one_addon_of_a_pack(self):
+        pack = {"ForeverDots-1.2.1.zip": make_zip("ForeverDots", "16001"), "ForeverBots-1.0.1.zip": make_zip("ForeverBots", "16001")}
+        self.gh.add("me/Pack", pack)
+        e, why = self.entry("me/Pack", asset="ForeverBots-")
+        self.assertEqual(why, "ok")
+        self.assertEqual((e["id"], e["folders"]), ("ForeverBots", ["ForeverBots"]))
+        self.assertTrue(e["download"].endswith("/ForeverBots-1.0.1.zip"))
+        self.assertEqual(self.entry("me/Pack", asset="ForeverDots-")[0]["id"], "ForeverDots")
+
+    def test_asset_prefix_matching_nothing_is_skipped(self):
+        self.gh.add("me/Pack", {"ForeverDots-1.2.1.zip": make_zip("ForeverDots", "16001")})
+        e, why = self.entry("me/Pack", asset="Missing-")
+        self.assertIsNone(e)
+        self.assertIn("no zip for WoW Forever", why)
+
+    def test_one_repo_many_entries_in_sync(self):
+        folder, cache = Path(tempfile.mkdtemp()), Path(tempfile.mkdtemp()) / "c.json"
+        (folder / "sources.json").write_text(json.dumps([{"repo": "me/Pack", "asset": "A-"}, {"repo": "me/Pack", "asset": "B-"}]))
+        self.gh.add("me/Pack", {"A-1.zip": make_zip("A", "16001"), "B-1.zip": make_zip("B", "16001")})
+        out = asyncio.run(community.Community(folder, cache, self.github).sync())
+        self.assertEqual([e["id"] for e in out], ["A", "B"])
+
     def test_sync_cache_and_merge(self):
         folder, cache = Path(tempfile.mkdtemp()), Path(tempfile.mkdtemp()) / "c.json"
         (folder / "sources.json").write_text(json.dumps([{"repo": "funkydude/BugSack"}, {"repo": "a/missing"}, {"repo": "bad repo name"}]))
