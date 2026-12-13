@@ -122,6 +122,10 @@ a:hover { text-decoration: underline; }
 .banner div { flex: 1; min-width: 0; }
 .banner strong { font-size: 15px; }
 .banner p { margin: 2px 0 0; font-size: 12.5px; color: rgba(255, 255, 255, 0.78); }
+/* a newer launcher: bottom right, over the page, so showing it moves nothing */
+.banner.update-banner { top: auto; bottom: 22px; left: auto; right: 24px; transform: none; width: auto; max-width: 440px; }
+.banner.update-banner strong { font-size: 13.5px; }
+#update-now[hidden] { display: none; }
 
 /* ------------------------------------------------------------------ stage */
 .stage { position: fixed; inset: 64px 0 0 0; }

@@ -159,6 +159,9 @@ const MESSAGES: &[(&str, Texts)] = &[
     ("bots_srv_model_missing", ["modèle introuvable sur le serveur", "model not found on the server", "modelo no encontrado en el servidor", "modelo não encontrado no servidor"]),
     ("bots_srv_not_supported", ["le site ne peut pas gérer l'Ollama du serveur (il ne tourne pas dans son cluster)", "the website cannot manage the server's Ollama (it does not run in its cluster)", "el sitio no puede gestionar el Ollama del servidor (no se ejecuta en su clúster)", "o site não pode gerenciar o Ollama do servidor (ele não roda no cluster)"]),
     ("admin_invalid", ["demande invalide", "invalid request", "solicitud no válida", "pedido inválido"]),
+    ("update_none", ["aucune mise à jour en attente : vérifiez de nouveau", "no update waiting: check again", "no hay ninguna actualización pendiente: vuelve a comprobar", "nenhuma atualização pendente: verifique novamente"]),
+    ("update_playing", ["quittez le jeu pour mettre à jour le launcher", "quit the game to update the launcher", "cierra el juego para actualizar el launcher", "feche o jogo para atualizar o launcher"]),
+    ("update_failed", ["mise à jour impossible : {}", "could not update: {}", "no se pudo actualizar: {}", "não foi possível atualizar: {}"]),
 ];
 
 #[cfg(test)]

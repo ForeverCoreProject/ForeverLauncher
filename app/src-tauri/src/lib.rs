@@ -14,6 +14,7 @@ mod macos;
 #[cfg_attr(target_os = "macos", allow(dead_code))]
 mod patcher;
 mod system;
+mod update;
 
 use config::{Session, Settings};
 use i18n::{t, tf};
@@ -66,7 +67,9 @@ struct Snapshot {
     settings: Settings,
     email: Option<String>,
     platform: &'static str,
-    version: &'static str,
+    version: String,
+    /// This build can update itself (it carries the server's update signing key).
+    can_update: bool,
     locales: &'static [&'static str],
     runners: Vec<(String, String)>,
     game_found: bool,
@@ -120,7 +123,7 @@ fn runners() -> Vec<(String, String)> {
 }
 
 #[tauri::command]
-fn get_state(state: State<AppState>) -> Snapshot {
+fn get_state(app: AppHandle, state: State<AppState>) -> Snapshot {
     let settings = state.settings.lock().unwrap().clone();
     Snapshot {
         game_found: settings.game_found(),
@@ -129,7 +132,9 @@ fn get_state(state: State<AppState>) -> Snapshot {
         game_accounts: Session::load().map(|s| s.game_accounts).unwrap_or_default(),
         admin: state.admin.load(Ordering::SeqCst),
         platform: if cfg!(windows) { "windows" } else if cfg!(target_os = "macos") { "macos" } else { "linux" },
-        version: env!("CARGO_PKG_VERSION"),
+        // the version launcher.yml stamps on a release (tauri --config), which Cargo.toml does not carry
+        version: app.package_info().version.to_string(),
+        can_update: update::pubkey().is_some(),
         locales: config::LOCALES,
         runners: runners(),
         playing: state.playing.load(Ordering::SeqCst),
@@ -494,11 +499,32 @@ fn wait_for_client(child_pid: u32) -> Option<patcher::ProcessMemory> {
     None
 }
 
+/// A newer launcher on the server's website, if there is one (None also when this build cannot update itself).
+#[tauri::command]
+async fn update_check(app: AppHandle, state: State<'_, AppState>) -> Result<Option<update::Available>, String> {
+    let website = state.settings.lock().unwrap().server.website.clone();
+    update::check(&app, &website).await
+}
+
+/// Installs the update found by update_check and restarts the launcher. Refused while the game runs: the launcher
+/// watches the game and puts it back on screen when it closes.
+#[tauri::command]
+async fn update_install(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    if state.playing.load(Ordering::SeqCst) {
+        return Err(t("update_playing").to_string());
+    }
+    update::install(app).await.map_err(|e| tf("update_failed", &[&e]))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_opener::init())
+    let mut builder = tauri::Builder::default().plugin(tauri_plugin_dialog::init()).plugin(tauri_plugin_opener::init());
+    // Only a build that carries the server's update signing key can update itself (update.rs).
+    if let Some(key) = update::pubkey() {
+        builder = builder.plugin(tauri_plugin_updater::Builder::new().pubkey(key).build());
+    }
+    builder
+        .manage(update::Pending::default())
         .manage(AppState {
             settings: Mutex::new(Settings::load()),
             playing: AtomicBool::new(false),
@@ -513,7 +539,7 @@ pub fn run() {
             admin::admin_server, admin::admin_create_account, admin::admin_console, admin::admin_settings_get,
             admin::admin_settings_put, admin::admin_bots_model_get, admin::admin_bots_model_pull,
             admin::admin_bots_model_delete, admin::admin_bots_model_power, admin::admin_bots_model_select,
-            bots::bots_set_mode
+            bots::bots_set_mode, update_check, update_install
         ])
         .build(tauri::generate_context!())
         .expect("error while building Forever Launcher")

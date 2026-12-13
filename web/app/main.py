@@ -24,7 +24,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import addons, community, curseforge, i18n, patchnotes, wowup
+from . import addons, community, curseforge, i18n, patchnotes, updates, wowup
 
 log = logging.getLogger('forever-web')
 logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(message)s')
@@ -63,6 +63,8 @@ LAUNCHER_REPO = os.environ.get('LAUNCHER_REPO', '')
 GITHUB_TOKEN = os.environ.get('GITHUB_TOKEN', '')
 # the launcher's Patch Notes tab: release notes of the server core (PATCH_NOTES_REPO) and of the launcher (LAUNCHER_REPO)
 PATCH_NOTES = patchnotes.PatchNotes({'server': os.environ.get('PATCH_NOTES_REPO', ''), 'launcher': LAUNCHER_REPO}, GITHUB_TOKEN)
+# the launcher's self-update manifest (app/updates.py): LAUNCHER_UPDATE_URL, DOWNLOADS_DIR or LAUNCHER_REPO
+UPDATES = updates.from_env(DOWNLOADS_DIR)
 # signups per client IP per hour (open registration)
 RATE_PER_HOUR = int(os.environ.get('SIGNUPS_PER_IP_PER_HOUR', '3'))
 
@@ -322,6 +324,34 @@ async def download(platform: str):
         except httpx.HTTPError as ex:
             log.warning('download %s: %s', asset['name'], ex)
     return JSONResponse({'error': 'launcher not available yet'}, status_code=404)
+
+
+def public_base(request: Request) -> str:
+    """This website's address as the launcher reached it. The proxy in front (Traefik, a load balancer) says in
+    X-Forwarded-Proto whether that was https; the host is the one the launcher asked for."""
+    proto = request.headers.get('x-forwarded-proto', request.url.scheme).split(',')[0].strip()
+    host = request.headers.get('x-forwarded-host') or request.headers.get('host') or request.url.netloc
+    return f"{'https' if proto == 'https' else 'http'}://{host.split(',')[0].strip()}"
+
+
+@app.get('/api/launcher/update/{target}/{arch}/{current_version}')
+async def launcher_update(request: Request, target: str, arch: str, current_version: str):
+    """Tauri's updater asks here (src-tauri/src/update.rs): the newest launcher for this system, or 204 when there
+    is none. The launcher compares the versions and checks the signature itself."""
+    entry = await UPDATES.entry(target, arch, public_base(request))
+    if not entry:
+        return Response(status_code=204)
+    return JSONResponse(entry, headers={'Cache-Control': 'no-store'})
+
+
+@app.get('/api/launcher/files/{name}')
+async def launcher_update_file(name: str):
+    found = await UPDATES.file(name)
+    if isinstance(found, Path):
+        return FileResponse(found, media_type='application/octet-stream', filename=found.name)
+    if found:
+        return RedirectResponse(found)
+    return JSONResponse({'error': 'not found'}, status_code=404)
 
 
 @app.get('/forever_root_ca.crt')
