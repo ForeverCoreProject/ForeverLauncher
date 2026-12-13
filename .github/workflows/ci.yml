@@ -38,7 +38,8 @@ jobs:
       - name: Compose files
         run: |
           docker compose --env-file .env.example config -q
-          docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.traefik.yml config -q
+          # The Traefik overlay requires a domain; any name checks the file.
+          SITE_DOMAIN=play.example.com docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.traefik.yml config -q
       - name: pytest, inside the image
         run: docker build --target test web
 
@@ -70,6 +71,9 @@ jobs:
       # a throwaway one, made here and never kept.
       - name: Throwaway CA certificate
         shell: bash
+        env:
+          # Git Bash on Windows would rewrite the /CN=... subject as a path.
+          MSYS_NO_PATHCONV: "1"
         run: |
           openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=CI test CA" \
             -keyout "$RUNNER_TEMP/ca.key" -out "$RUNNER_TEMP/ca.crt"
