@@ -78,6 +78,13 @@ pub struct CatalogEntry {
     /// Preview images for the detail page's Gallery (README images, CurseForge screenshots, meta.json).
     #[serde(default)]
     pub screenshots: Vec<Screenshot>,
+    /// The GitHub repository ("owner/name") the addon is released from, for a GitHub-sourced entry: the launcher
+    /// asks it for the latest release itself (`addon_releases`), so a new release shows without waiting for the website.
+    #[serde(default)]
+    pub repo: String,
+    /// With `repo`: the name prefix of this addon's zip, when the repository releases several addons at once.
+    #[serde(default)]
+    pub asset: String,
 }
 
 /// One preview image: the full-size `url`, an optional smaller `thumb`, and a caption.
@@ -545,6 +552,8 @@ mod tests {
             installable: true,
             downloads: 0,
             screenshots: Vec::new(),
+            repo: String::new(),
+            asset: String::new(),
         }
     }
 

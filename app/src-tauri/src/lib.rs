@@ -1,3 +1,4 @@
+mod addon_releases;
 mod addons;
 mod admin;
 mod api;
@@ -275,8 +276,17 @@ async fn addons_installed(state: State<'_, AppState>) -> Result<AddonsState, Str
 
 #[tauri::command]
 async fn addons_catalog(state: State<'_, AppState>) -> Result<Vec<addons::CatalogEntry>, String> {
-    let website = state.settings.lock().unwrap().server.website.clone();
-    addons::fetch_catalog(&website).await
+    let settings = state.settings.lock().unwrap().clone();
+    let catalog = addons::fetch_catalog(&settings.server.website).await?;
+    if !settings.game_found() {
+        return Ok(catalog);
+    }
+    // Installed addons ask their own GitHub repository for its latest release: a new one shows at once.
+    let dir = addons::addons_dir(std::path::Path::new(&settings.game_dir));
+    let folders: Vec<String> = tokio::task::spawn_blocking(move || addons::scan_installed(&dir).into_iter().map(|a| a.folder).collect())
+        .await
+        .unwrap_or_default();
+    Ok(addon_releases::refresh_installed(catalog, &folders).await)
 }
 
 /// The catalog entry `id`, read fresh so the checksum is the server's current one.
@@ -294,6 +304,8 @@ async fn catalog_entry(state: &State<'_, AppState>, id: &str) -> Result<(addons:
             .find(|e| e.id == id)
             .ok_or_else(|| tf("addons_unknown", &[&id]))?
     };
+    // The release the Addons tab showed (from the repository itself) is the one installed.
+    let entry = addon_releases::refresh(entry).await;
     Ok((entry, addons::addons_dir(std::path::Path::new(&settings.game_dir))))
 }
 
