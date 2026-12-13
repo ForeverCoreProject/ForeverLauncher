@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.6.0](https://github.com/blairham/ForeverCoreLauncher/compare/v1.5.0...v1.6.0) (2026-12-13)
+
+
+### Added
+
+* **web:** serve the game's Breaking News box from a ConfigMap ([#21](https://github.com/blairham/ForeverCoreLauncher/issues/21)) ([d618666](https://github.com/blairham/ForeverCoreLauncher/commit/d618666b36a9a7406ca2490ed003e2c16131d6c5))
+
+
+### Fixed
+
+* **launcher:** the macOS key patch wins the first-login race, so auto-login reaches character selection ([#23](https://github.com/blairham/ForeverCoreLauncher/issues/23)) ([29caff6](https://github.com/blairham/ForeverCoreLauncher/commit/29caff6f23ebe626a03e14a585324efd63c16910))
+
 ## [1.5.0](https://github.com/blairham/ForeverCoreLauncher/compare/v1.4.0...v1.5.0) (2026-12-13)
 
 
