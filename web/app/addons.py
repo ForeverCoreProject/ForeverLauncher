@@ -21,8 +21,8 @@ import sys
 import zipfile
 from pathlib import Path
 
-SAFE_FILE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.(zip|png|jpg|jpeg|webp)$")
-SAFE_FOLDER = re.compile(r"^[A-Za-z0-9!_][A-Za-z0-9!_. -]{0,63}$")
+SAFE_FILE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.(zip|png|jpg|jpeg|webp)\Z")
+SAFE_FOLDER = re.compile(r"^[A-Za-z0-9!_][A-Za-z0-9!_. -]{0,63}\Z")
 _COLOR = re.compile(r"\|c[0-9a-fA-F]{8}|\|r")
 
 
