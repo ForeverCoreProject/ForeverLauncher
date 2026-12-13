@@ -11,8 +11,9 @@ from urllib.parse import urljoin, urlparse
 MAX = 8
 
 _MD_IMAGE = re.compile(r"!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)")
-_HTML_IMAGE = re.compile(r"<img\b[^>]*?\bsrc\s*=\s*[\"']([^\"']+)[\"'][^>]*>", re.I)
-_HTML_ALT = re.compile(r"\balt\s*=\s*[\"']([^\"']*)[\"']", re.I)
+# an attribute's value ends at its own closing quote, so "the server's reply" keeps its apostrophe
+_HTML_IMAGE = re.compile(r"<img\b[^>]*?\bsrc\s*=\s*(?:\"([^\"]+)\"|'([^']+)')[^>]*>", re.I)
+_HTML_ALT = re.compile(r"\balt\s*=\s*(?:\"([^\"]*)\"|'([^']*)')", re.I)
 _BLOB = re.compile(r"^https://github\.com/([^/]+)/([^/]+)/(?:blob|raw)/(.+)$")
 _REPO = re.compile(r"^https://github\.com/([^/]+)/([^/#?]+)")
 # badge services, shields and donation buttons: not what the addon looks like
@@ -58,7 +59,7 @@ def from_readme(text: str, base: str = "") -> list[dict]:
         found.append((m.start(), m.group(2), m.group(1)))
     for m in _HTML_IMAGE.finditer(text or ""):
         alt = _HTML_ALT.search(m.group(0))
-        found.append((m.start(), m.group(1), alt.group(1) if alt else ""))
+        found.append((m.start(), m.group(1) or m.group(2), (alt.group(1) or alt.group(2) or "") if alt else ""))
     shots, seen = [], set()
     for _, url, title in sorted(found):
         url = _absolute(url, base)

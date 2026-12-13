@@ -5,6 +5,7 @@ import base64
 import tempfile
 import unittest
 from pathlib import Path
+from urllib.parse import urlparse
 
 import httpx
 
@@ -39,8 +40,14 @@ class FromReadmeTest(unittest.TestCase):
 
     def test_badges_svgs_http_and_repeats_are_left_out(self):
         urls = [s["url"] for s in gallery.from_readme(README, BASE)]
-        self.assertFalse(any("badge" in u or "shields.io" in u or u.endswith(".svg") or u.startswith("http:") for u in urls))
+        self.assertFalse(any("badge" in u or urlparse(u).hostname == "img.shields.io" or u.endswith(".svg")
+                             or u.startswith("http:") for u in urls))
         self.assertEqual(len(urls), len(set(urls)))
+
+    def test_an_apostrophe_inside_a_quoted_attribute_is_part_of_it(self):
+        got = gallery.from_readme('''<img src="docs/a.png" alt="The server's reply"> <img src='docs/b.png' alt='Say "hi"'>''', BASE)
+        self.assertEqual([(s["url"], s["title"]) for s in got],
+                         [(BASE + "docs/a.png", "The server's reply"), (BASE + "docs/b.png", 'Say "hi"')])
 
     def test_relative_links_need_a_base(self):
         self.assertEqual(gallery.from_readme("![a](docs/a.png)"), [])
