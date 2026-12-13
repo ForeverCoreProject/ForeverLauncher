@@ -12,7 +12,7 @@
   let armTimer = 0;
   let loaded = false;
   let detail = null;             // id of the addon whose page is open
-  let detailTab = 'overview';    // overview, changelog or versions
+  let detailTab = 'overview';    // overview, gallery (when the addon has screenshots), changelog or versions
 
   // Versions are written "v1.2.3" whether or not the author's tag already starts with v.
   const bare = (v) => String(v || '').replace(/^v(?=\d)/i, '');
@@ -245,6 +245,69 @@
     return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
   }
 
+  // ---------------------------------------------------------------------------------------------- gallery
+  // An addon's screenshots: thumbnails that open a full-size viewer (previous/next, arrow keys, Esc). Images are
+  // only ever <img> elements; one that fails to load just disappears.
+  function thumb(shot, onOpen) {
+    const b = el('button', 'shot');
+    b.type = 'button';
+    b.title = shot.title || '';
+    const img = el('img');
+    img.loading = 'lazy';
+    img.alt = shot.title || '';
+    img.src = shot.thumb || shot.url;
+    img.onerror = () => b.remove();
+    b.append(img);
+    b.onclick = onOpen;
+    return b;
+  }
+
+  function viewer(shots, start) {
+    let i = start;
+    const box = el('div', 'shot-viewer');
+    box.tabIndex = -1;
+    const img = el('img', 'shot-full');
+    const caption = el('div', 'shot-caption');
+    const close = el('button', 'shot-close', '✕');
+    close.type = 'button';
+    close.title = t('close');
+    const prev = el('button', 'shot-nav prev', '‹');
+    prev.type = 'button';
+    prev.title = t('galleryPrev');
+    const next = el('button', 'shot-nav next', '›');
+    next.type = 'button';
+    next.title = t('galleryNext');
+    const show = () => {
+      img.src = shots[i].url;
+      img.alt = shots[i].title || '';
+      caption.textContent = [shots[i].title, `${i + 1} / ${shots.length}`].filter(Boolean).join('  ·  ');
+      prev.hidden = next.hidden = shots.length < 2;
+    };
+    const go = (d) => { i = (i + d + shots.length) % shots.length; show(); };
+    const done = () => { box.remove(); document.removeEventListener('keydown', keys, true); };
+    const keys = (ev) => {
+      if (ev.key === 'Escape') { ev.stopPropagation(); done(); }
+      else if (ev.key === 'ArrowLeft') go(-1);
+      else if (ev.key === 'ArrowRight') go(1);
+    };
+    prev.onclick = (ev) => { ev.stopPropagation(); go(-1); };
+    next.onclick = (ev) => { ev.stopPropagation(); go(1); };
+    close.onclick = done;
+    box.onclick = (ev) => { if (ev.target === box) done(); };
+    img.onerror = () => { caption.textContent = t('galleryLoadFailed'); };
+    box.append(img, caption, prev, next, close);
+    document.body.append(box);
+    document.addEventListener('keydown', keys, true);
+    show();
+    box.focus();
+  }
+
+  function galleryGrid(shots, limit) {
+    const grid = el('div', limit ? 'shot-strip' : 'shot-grid');
+    shots.slice(0, limit || shots.length).forEach((shot, n) => grid.append(thumb(shot, () => viewer(shots, n))));
+    return grid;
+  }
+
   function openDetail(id) {
     detail = id;
     detailTab = 'overview';
@@ -291,7 +354,12 @@
     head.append(facts);
 
     const tabs = el('nav', 'subtabs detail-tabs');
-    for (const [key, label] of [['overview', t('addonOverview')], ['changelog', t('addonChangelog')], ['versions', t('addonVersions')]]) {
+    const shots = entry.screenshots || [];
+    if (detailTab === 'gallery' && !shots.length) detailTab = 'overview';
+    const tabList = [['overview', t('addonOverview')]];
+    if (shots.length) tabList.push(['gallery', t('addonGallery') + ` (${shots.length})`]);
+    tabList.push(['changelog', t('addonChangelog')], ['versions', t('addonVersions')]);
+    for (const [key, label] of tabList) {
       const b = el('button', 'subtab' + (detailTab === key ? ' on' : ''), label);
       b.type = 'button';
       b.onclick = () => { detailTab = key; render(); };
@@ -307,8 +375,11 @@
         links.append(link);
         body.append(links);
       }
+      if (shots.length) body.append(galleryGrid(shots, 3));
       const blocks = textBlocks(entry.description || entry.summary);
       body.append(...(blocks.length ? blocks : [el('p', 'muted', t('addonNoDescription'))]));
+    } else if (detailTab === 'gallery') {
+      body.append(galleryGrid(shots));
     } else if (detailTab === 'changelog') {
       const blocks = textBlocks(entry.changelog);
       body.append(...(blocks.length ? blocks : [el('p', 'muted', t('addonNoChangelog'))]));

@@ -26,6 +26,7 @@ from pathlib import Path
 import httpx
 
 from . import addons
+from . import gallery
 from .curseforge import html_to_text
 
 log = logging.getLogger("forever-web")
@@ -146,6 +147,8 @@ class Hub:
             "changelog": "",
             "updated": (release.get("published_at") or "")[:10],
             "downloads": addon.get("total_download_count") or 0,
+            # the hub keeps the README as HTML: its images are the addon's screenshots
+            "screenshots": gallery.from_readme(addon.get("description") or "", gallery.raw_base(addon.get("repository") or "")),
         }
 
     async def sync(self) -> list[dict]:

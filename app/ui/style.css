@@ -538,6 +538,23 @@ legend { padding: 0; margin-bottom: 6px; font-size: 11px; font-weight: 700; colo
 .detail-body h3 { margin: 18px 0 8px; font-size: 16px; }
 .detail-body ul { margin: 0 0 12px; padding-left: 20px; }
 .detail-links { margin-bottom: 12px; }
+/* an addon's screenshots: a strip on Overview, a grid in Gallery, and the full-size viewer */
+.shot-strip, .shot-grid { display: grid; gap: 10px; margin: 0 0 16px; }
+.shot-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.shot-grid { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.shot { padding: 0; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: rgba(0, 0, 0, 0.35); cursor: zoom-in; aspect-ratio: 16 / 10; }
+.shot img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 0.2s; }
+.shot:hover img { transform: scale(1.03); }
+.shot-viewer { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgba(5, 6, 10, 0.92); outline: none; animation: fade 0.2s ease; }
+.shot-full { width: min(1100px, calc(100vw - 140px)); height: calc(100vh - 110px); object-fit: contain; border-radius: 6px; }
+.shot-caption { position: absolute; bottom: 22px; left: 0; right: 0; text-align: center; font-size: 13px; color: rgba(255, 255, 255, 0.8); }
+.shot-nav, .shot-close { position: absolute; border: 0; color: #fff; background: rgba(255, 255, 255, 0.1); cursor: pointer; border-radius: 50%; display: grid; place-items: center; }
+.shot-nav { top: 50%; width: 44px; height: 44px; margin-top: -22px; font-size: 28px; line-height: 1; }
+.shot-nav.prev { left: 22px; }
+.shot-nav.next { right: 22px; }
+.shot-nav[hidden] { display: none; }
+.shot-close { top: 18px; right: 22px; width: 36px; height: 36px; font-size: 16px; }
+.shot-nav:hover, .shot-close:hover { background: rgba(255, 255, 255, 0.2); }
 .versions { display: grid; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
 .version-row { display: grid; grid-template-columns: 1fr 160px 120px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
 .version-row:last-child { border-bottom: 0; }

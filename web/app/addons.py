@@ -7,7 +7,8 @@ served from `/addons/<file>`. Build the catalog from the zips with:
 
 Each zip must hold one or more top-level addon folders, each with its `.toc`. The catalog entry's name, version,
 author and summary come from the first folder's TOC; `meta.json` in the same folder can add or override fields
-per addon id (description, homepage, tags, icon, summary). The launcher checks every download against the
+per addon id (description, homepage, tags, icon, summary, and screenshots: image files beside the zips or https
+URLs, shown in the launcher's Gallery). The launcher checks every download against the
 catalog's SHA-256 and refuses any path outside the listed folders, so the catalog is the source of truth.
 """
 
@@ -20,6 +21,8 @@ import re
 import sys
 import zipfile
 from pathlib import Path
+
+from . import gallery
 
 SAFE_FILE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.(zip|png|jpg|jpeg|webp)$")
 SAFE_FOLDER = re.compile(r"^[A-Za-z0-9!_][A-Za-z0-9!_. -]{0,63}$")
@@ -76,6 +79,19 @@ def describe_zip(path: Path) -> dict:
     }
 
 
+def screenshots(folder: Path, items) -> list[dict]:
+    """meta.json's screenshots: image files beside the zips (served at /addons/<name>) or https URLs."""
+    local = []
+    for item in items if isinstance(items, list) else []:
+        url = item.get("url", "") if isinstance(item, dict) else str(item)
+        if not url.startswith("https://"):
+            if not safe_file(url) or not (folder / url).is_file():
+                raise ValueError(f"screenshot {url!r}: not an image file in {folder}")
+            url = f"/addons/{url}"
+        local.append({**item, "url": url} if isinstance(item, dict) else url)
+    return gallery.listed(local)
+
+
 def build_catalog(folder: Path) -> list[dict]:
     meta_path = folder / "meta.json"
     meta = json.loads(meta_path.read_text()) if meta_path.is_file() else {}
@@ -87,6 +103,8 @@ def build_catalog(folder: Path) -> list[dict]:
         for key, value in meta.get(entry["id"], {}).items():
             if key in ("description", "homepage", "tags", "icon", "summary", "name", "featured", "changelog"):
                 entry[key] = value
+            elif key == "screenshots":
+                entry[key] = screenshots(folder, value)
         out.append(entry)
     ids = [e["id"] for e in out]
     if len(ids) != len(set(ids)):

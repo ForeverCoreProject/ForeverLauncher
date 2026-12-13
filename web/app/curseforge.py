@@ -22,6 +22,8 @@ from urllib.parse import urlparse
 
 import httpx
 
+from . import gallery
+
 API = "https://api.curseforge.com"
 GAME_WOW = 1
 VERSION_TYPE = int(os.environ.get("CURSEFORGE_VERSION_TYPE", "88568"))   # WoW Forever
@@ -238,6 +240,7 @@ def to_entry(mod: dict, f: dict) -> dict:
         "folders": folders,
         "featured": bool(mod.get("isFeatured")),
         "updated": (f.get("fileDate") or "")[:10],
+        "screenshots": gallery.listed(mod.get("screenshots")),
         "downloads": mod.get("downloadCount") or 0,
         "installable": installable,
     }
