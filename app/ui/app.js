@@ -46,6 +46,7 @@ async function refresh() {
   $('version').textContent = state.gameVersion
     ? `${t('gameVersionLine', { version: state.gameVersion })} · ${t('launcherVersionLine', { version: state.version })}`
     : t('launcherVersionLine', { version: state.version });
+  renderUpdate();
   $('signup').hidden = !state.settings.server.website;
   const logged = !!state.email;
   showViews();
@@ -1488,6 +1489,56 @@ function scatterMotes() {
   }));
 }
 
+// ------------------------------------------------------------------------------------------------ self-update
+// A newer launcher on the server's website: checked at start and every 6 hours; installed only when the player asks.
+// Builds without the server's update signing key (state.canUpdate false) never check.
+const updater = { version: '', busy: false };
+
+function renderUpdate() {
+  if (updater.busy) return;
+  $('update').hidden = !updater.version;
+  if (!updater.version) return;
+  $('update-text').textContent = t('updateAvailable', { version: updater.version });
+  $('update-now').hidden = false;
+}
+
+async function checkUpdate() {
+  if (!state?.canUpdate || updater.busy) return;
+  try {
+    const found = await invoke('update_check');
+    if (found && found.version !== updater.version) log(t('updateAvailable', { version: found.version }));
+    updater.version = found ? found.version : '';
+  } catch (e) {
+    console.debug('update check:', e);
+  }
+  renderUpdate();
+}
+
+$('update-now').addEventListener('click', async () => {
+  if (updater.busy) return;
+  updater.busy = true;
+  $('update-now').hidden = true;
+  $('update-text').textContent = t('updateDownloading', { percent: 0 });
+  try {
+    await invoke('update_install');   // restarts the launcher once installed
+    $('update-text').textContent = t('updateRestarting');
+  } catch (e) {
+    updater.busy = false;
+    toast(String(e));
+    log(String(e));
+    checkUpdate();   // the failed attempt used up the update found earlier
+  }
+});
+
+listen('update', ({ payload }) => {
+  const { downloaded, total } = payload;
+  $('update-text').textContent = !total
+    ? t('updateDownloadingBytes', { mb: (downloaded / 1048576).toFixed(1) })
+    : downloaded >= total
+      ? t('updateInstalling')
+      : t('updateDownloading', { percent: Math.floor((downloaded * 100) / total) });
+});
+
 // ------------------------------------------------------------------------------------------------ start
 rotateBackground();
 scatterMotes();
@@ -1507,4 +1558,6 @@ scatterMotes();
   initBots();   // at every start, admin or not: bot chat left on gets its local Ollama back
   setInterval(refreshStatus, 20000);
   setInterval(refreshBots, 20000);
+  checkUpdate();
+  setInterval(checkUpdate, 6 * 3600 * 1000);
 })();

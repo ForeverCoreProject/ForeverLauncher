@@ -126,6 +126,25 @@ the rights to them; never with game artwork.
 The macOS launcher works differently because of Apple's protections: [docs/MACOS.md](docs/MACOS.md). It is not
 signed by Apple, so players run `xattr -cr "/Applications/Forever Launcher.app"` once.
 
+## Launcher updates
+
+The launcher checks your website for a newer version at start and every six hours. When there is one it shows
+**Launcher x.y.z is available — Update now**; one click downloads it, checks its signature, installs it and restarts
+the launcher (not while the game runs). Nothing is installed without the player's click.
+
+Updates are signed with **your** key, so a launcher only ever installs what you published:
+
+1. Make a key pair once: `npx @tauri-apps/cli@2 signer generate -w forever-updater.key`. Keep the private key safe
+   and out of the repository: if it leaks, anyone can sign "updates"; if you lose it, players reinstall by hand.
+2. In the launcher's repository: the variable `FOREVER_UPDATER_PUBKEY` (the text of `forever-updater.key.pub`) and the
+   secret `TAURI_SIGNING_PRIVATE_KEY` (the text of `forever-updater.key`, plus `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` if
+   you gave it one).
+3. Publish releases as before. Each release then also carries the signature files and `latest.json`.
+
+The website answers the launchers from that `latest.json` (`LAUNCHER_REPO`, or `DOWNLOADS_DIR`, or
+`LAUNCHER_UPDATE_URL` when the files are on a CDN; see `.env.example`). Players who installed a launcher built before
+the key was set update once by hand; every build after that updates itself.
+
 ## Bot chat (Bots tab)
 
 With a server running the PlayerbotV2 bots and their bot bridge, the launcher's **Bots** tab runs the language
