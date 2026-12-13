@@ -84,6 +84,8 @@ pub struct Settings {
     pub linux: LinuxSettings,
     /// Hide the launcher window while the game runs; it comes back when the game closes.
     pub hide_while_playing: bool,
+    /// The game account Play logs in with (a name from the login's game accounts, e.g. 1#2); empty: the first.
+    pub game_account: String,
 }
 
 /// Login kept between launches: the 30-day launcher token of the bnetserver, never the password.
@@ -95,6 +97,8 @@ pub struct Session {
     pub expires: u64,
     /// A game account of this login is a server administrator (security 3), as the bnetserver last said.
     pub admin: bool,
+    /// The login's game accounts (e.g. 1#1, 1#2), as the bnetserver last listed them, for the account picker.
+    pub game_accounts: Vec<String>,
 }
 
 pub const LOCALES: &[&str] = &["frFR", "enUS", "enGB", "deDE", "esES", "esMX", "itIT", "ptBR", "ruRU", "koKR", "zhCN", "zhTW"];

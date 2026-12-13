@@ -24,7 +24,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import addons, community, curseforge, i18n, wowup
+from . import addons, community, curseforge, i18n, patchnotes, wowup
 
 log = logging.getLogger('forever-web')
 logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(message)s')
@@ -61,6 +61,8 @@ WOWUP = wowup.Hub(Path(os.environ.get('WOWUP_CACHE', '/tmp/forever-wowup.json'))
 WOWUP_ON = os.environ.get('WOWUP_HUB', '1') != '0'
 LAUNCHER_REPO = os.environ.get('LAUNCHER_REPO', '')
 GITHUB_TOKEN = os.environ.get('GITHUB_TOKEN', '')
+# the launcher's Patch Notes tab: release notes of the server core (PATCH_NOTES_REPO) and of the launcher (LAUNCHER_REPO)
+PATCH_NOTES = patchnotes.PatchNotes({'server': os.environ.get('PATCH_NOTES_REPO', ''), 'launcher': LAUNCHER_REPO}, GITHUB_TOKEN)
 # signups per client IP per hour (open registration)
 RATE_PER_HOUR = int(os.environ.get('SIGNUPS_PER_IP_PER_HOUR', '3'))
 
@@ -334,6 +336,11 @@ async def api_addons() -> JSONResponse:
     # the server's own first, then the curated GitHub list, then WowUp Hub; a folder already listed isn't repeated
     listed = community.merged(addons.load_catalog(ADDONS_DIR), COMMUNITY.entries)
     return JSONResponse(community.merged(listed, WOWUP.entries if WOWUP_ON else []))
+
+
+@app.get('/api/patchnotes')
+async def api_patchnotes() -> JSONResponse:
+    return JSONResponse(await PATCH_NOTES.get())
 
 
 @app.get('/addons/{name}')

@@ -42,22 +42,25 @@ a:hover { text-decoration: underline; }
 }
 .bg.on { opacity: 1; animation: drift 24s ease-out both; }
 @keyframes drift { from { transform: scale(1.08); } to { transform: scale(1); } }
-/* neutral art drawn in CSS (no game artwork in this repo); put your own images here if you have the rights */
-.bg.scene-1 { background:
-  radial-gradient(60% 50% at 75% 30%, rgba(64, 140, 220, 0.55), transparent 70%),
-  radial-gradient(45% 40% at 20% 70%, rgba(31, 111, 134, 0.55), transparent 70%),
-  radial-gradient(30% 25% at 55% 85%, rgba(241, 196, 91, 0.25), transparent 70%),
-  linear-gradient(160deg, #0d1a3a, #070a14 70%); }
-.bg.scene-2 { background:
-  radial-gradient(55% 45% at 30% 30%, rgba(140, 70, 200, 0.45), transparent 70%),
-  radial-gradient(50% 45% at 80% 70%, rgba(20, 142, 255, 0.35), transparent 70%),
-  radial-gradient(25% 25% at 60% 20%, rgba(241, 196, 91, 0.2), transparent 70%),
-  linear-gradient(200deg, #1a1036, #070a14 70%); }
-.bg.scene-3 { background:
-  radial-gradient(55% 50% at 70% 60%, rgba(40, 170, 140, 0.4), transparent 70%),
-  radial-gradient(45% 40% at 25% 25%, rgba(20, 110, 200, 0.45), transparent 70%),
-  radial-gradient(30% 30% at 40% 90%, rgba(241, 160, 70, 0.22), transparent 70%),
-  linear-gradient(130deg, #0a2230, #070a14 70%); }
+/* original art drawn for this launcher (app/art/make_art.py writes ui/art/); no game artwork in this repo */
+.bg.scene-1 { background: url(art/scene-winter.svg) center 60% / cover no-repeat, #0d1430; }
+.bg.scene-2 { background: url(art/scene-kingdom.svg) center 60% / cover no-repeat, #22427e; }
+.bg.scene-3 { background: url(art/scene-runegate.svg) center 60% / cover no-repeat, #0e0820; }
+/* slow pan across the art while a scene is shown */
+.bg.on { animation: drift 24s ease-out both, pan 60s ease-in-out infinite alternate; }
+@keyframes pan { from { background-position: 45% 60%; } to { background-position: 55% 60%; } }
+.motes { position: absolute; inset: 0; pointer-events: none; }
+.motes span {
+  position: absolute; bottom: -10px; border-radius: 50%;
+  background: radial-gradient(circle, #ffe7a8 0%, rgba(255, 196, 91, 0.6) 45%, transparent 70%);
+  animation: rise linear infinite; opacity: 0;
+}
+@keyframes rise {
+  0% { transform: translate(0, 0); opacity: 0; }
+  10% { opacity: 0.85; }
+  80% { opacity: 0.6; }
+  100% { transform: translate(var(--sway, 0), -105vh); opacity: 0; }
+}
 .shade {
   position: absolute; inset: 0;
   background:
@@ -74,7 +77,7 @@ a:hover { text-decoration: underline; }
 }
 .topbar > .top-left { grid-column: 1; justify-self: start; display: flex; align-items: center; gap: 26px; }
 .tabs { display: flex; gap: 4px; padding: 3px; border-radius: 999px; background: rgba(0, 0, 0, 0.45); border: 1px solid var(--line); backdrop-filter: blur(8px); }
-.tab { font: 600 12.5px var(--font); color: var(--muted); background: transparent; border: 0; border-radius: 999px; padding: 5px 14px; cursor: pointer; transition: background 0.15s, color 0.15s; }
+.tab { white-space: nowrap; font: 600 12.5px var(--font); color: var(--muted); background: transparent; border: 0; border-radius: 999px; padding: 5px 14px; cursor: pointer; transition: background 0.15s, color 0.15s; }
 .tab:hover { color: var(--text); }
 .tab.on { color: #fff; background: var(--blue); }
 .top-logo { display: grid; line-height: 1; text-decoration: none; filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.6)); }
@@ -82,9 +85,9 @@ a:hover { text-decoration: underline; }
   font: 700 30px/1 Georgia, "Times New Roman", serif; letter-spacing: 0.12em;
   background: linear-gradient(180deg, #fff3cf, #f1c45b 55%, #b8822a); -webkit-background-clip: text; background-clip: text; color: transparent;
 }
-.top-logo small { margin-top: 5px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.22em; text-transform: uppercase; color: rgba(255, 255, 255, 0.7); }
+.top-logo small { white-space: nowrap; margin-top: 5px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.22em; text-transform: uppercase; color: rgba(255, 255, 255, 0.7); }
 .status {
-  grid-column: 2;
+  grid-column: 2; white-space: nowrap;
   display: inline-flex; align-items: center; gap: 8px;
   padding: 6px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
   background: rgba(0, 0, 0, 0.45); border: 1px solid var(--line);
@@ -156,7 +159,9 @@ input:focus, select:focus { outline: none; border-color: var(--blue); box-shadow
   background: rgba(0, 0, 0, 0.45); border: 1px solid var(--line-2); border-radius: 3px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.launch { display: grid; justify-items: start; gap: 6px; flex: none; }
+.launch { display: grid; justify-items: start; gap: 6px; flex: none; align-self: stretch; align-content: end; }
+/* the server's crest above the Play button, like a game logo */
+.crest { display: flex; align-items: center; gap: 14px; margin-bottom: auto; padding-top: 18px; filter: drop-shadow(0 10px 30px rgba(0, 0, 0, 0.7)); }
 .play-group { display: flex; margin-top: 12px; box-shadow: 0 12px 34px rgba(20, 142, 255, 0.28); border-radius: 4px; }
 
 /* ------------------------------------------------------------------ buttons */
@@ -191,6 +196,27 @@ input:focus, select:focus { outline: none; border-color: var(--blue); box-shadow
 
 /* news cards (website blog) */
 .news { flex: 0 1 720px; min-width: 0; display: grid; gap: 8px; }
+/* featured article: the newest patch note */
+.feature {
+  position: relative; display: grid; grid-template-columns: 42% 1fr; min-height: 168px; overflow: hidden; cursor: pointer;
+  padding: 0; text-align: left; font: inherit; color: inherit;
+  background: var(--glass-2); border: 1px solid var(--line); border-radius: 8px; backdrop-filter: blur(12px);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.45);
+  transition: transform 0.18s ease, border-color 0.18s;
+}
+.feature:hover { transform: translateY(-2px); border-color: rgba(241, 196, 91, 0.5); }
+.feature-art { background: center / cover no-repeat; position: relative; }
+.feature-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent 55%, rgba(18, 24, 46, 0.95)); }
+.feature-art::before {
+  content: ""; position: absolute; left: 18px; bottom: 16px; width: 56px; height: 56px; z-index: 1;
+  background: url(art/card-patchnotes.svg) center / cover; border-radius: 8px; border: 2px solid rgba(241, 196, 91, 0.7);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+}
+.feature-body { display: grid; align-content: center; gap: 6px; padding: 16px 20px 16px 6px; min-width: 0; }
+.feature .tag { font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gold); }
+.feature strong { font-size: 19px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.feature-text { font-size: 12.5px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.feature-more { font-size: 12.5px; font-weight: 700; color: #8cc8ff; }
 .news-head { display: flex; align-items: baseline; justify-content: space-between; }
 .news-head a { font-size: 12px; font-weight: 600; }
 .news-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
@@ -203,10 +229,11 @@ input:focus, select:focus { outline: none; border-color: var(--blue); box-shadow
 }
 .news-card:hover { transform: translateY(-3px); border-color: rgba(140, 200, 255, 0.45); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.45); }
 .news-card img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; background: #141a30; }
-.news-card .thumb { aspect-ratio: 16 / 9; display: grid; place-items: center; font: 700 34px Georgia, serif; color: rgba(255, 255, 255, 0.35); }
-.news-card:nth-child(3n + 1) .thumb { background: radial-gradient(70% 80% at 30% 30%, rgba(64, 140, 220, 0.6), transparent), #10203f; }
-.news-card:nth-child(3n + 2) .thumb { background: radial-gradient(70% 80% at 70% 30%, rgba(140, 70, 200, 0.55), transparent), #1a1036; }
-.news-card:nth-child(3n + 3) .thumb { background: radial-gradient(70% 80% at 50% 70%, rgba(40, 170, 140, 0.5), transparent), #0a2230; }
+.news-card .thumb { aspect-ratio: 16 / 9; display: grid; place-items: center; font: 700 34px Georgia, serif; color: rgba(255, 255, 255, 0.55); text-shadow: 0 2px 10px rgba(0, 0, 0, 0.6); }
+/* posts without an image get one of the scenes */
+.news-card:nth-child(3n + 1) .thumb { background: url(art/scene-kingdom.svg) 70% 40% / cover, #10203f; }
+.news-card:nth-child(3n + 2) .thumb { background: url(art/scene-runegate.svg) 30% 55% / cover, #1a1036; }
+.news-card:nth-child(3n + 3) .thumb { background: url(art/scene-winter.svg) 50% 40% / cover, #0a2230; }
 .news-card .body { display: grid; gap: 3px; padding: 10px 12px 12px; }
 .news-card .tag { font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #8cc8ff; }
 .news-card strong { font-size: 13.5px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -222,18 +249,8 @@ input:focus, select:focus { outline: none; border-color: var(--blue); box-shadow
 .log-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 8px 14px; border-bottom: 1px solid var(--line); font-size: 13px; }
 .log pre { margin: 0; height: 220px; overflow: auto; padding: 10px 14px; font: 12px/1.45 ui-monospace, "JetBrains Mono", "Cascadia Mono", monospace; white-space: pre-wrap; color: #c9cede; }
 
-/* bot chat at a glance, above the play button */
-.bots-card {
-  display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: 8px; margin-bottom: 10px;
-  width: 260px; padding: 8px 12px; text-align: left; cursor: pointer;
-  font: inherit; color: inherit;
-  background: var(--glass); border: 1px solid var(--line); border-radius: 6px; backdrop-filter: blur(10px);
-  transition: border-color 0.15s;
-}
-.bots-card:hover { border-color: rgba(140, 200, 255, 0.45); }
-.bots-card strong { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.bots-card .dot, .bots-state .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
-.bots-card[data-state="on"] .dot, .bots-state[data-state="on"] .dot { background: var(--ok); box-shadow: 0 0 10px var(--ok); }
+.bots-state .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.bots-state[data-state="on"] .dot { background: var(--ok); box-shadow: 0 0 10px var(--ok); }
 
 /* ------------------------------------------------------------------ bots tab */
 .view-bots { display: flex; align-items: center; padding-bottom: 32px; }
@@ -376,6 +393,18 @@ legend { padding: 0; margin-bottom: 6px; font-size: 11px; font-weight: 700; colo
 
 .toast { position: fixed; z-index: 20; left: 50%; top: 76px; transform: translateX(-50%); max-width: 80%; padding: 10px 16px; border-radius: 6px; background: rgba(18, 24, 46, 0.95); border: 1px solid var(--line-2); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); animation: fade 0.2s; font-weight: 500; }
 
+#logout { white-space: nowrap; }
+@media (max-width: 1240px) { .account-text { display: none; } }
+
+/* short windows: the news thumbnails and the crest make room */
+@media (max-height: 720px) {
+  .news-card img, .news-card .thumb { aspect-ratio: 21 / 9; }
+  .feature { min-height: 140px; }
+}
+@media (max-height: 640px) {
+  .crest { padding-top: 8px; margin-bottom: 10px; }
+}
+
 @media (max-width: 900px) {
   .view { padding: 0 24px 28px; }
   .news-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -509,3 +538,230 @@ legend { padding: 0; margin-bottom: 6px; font-size: 11px; font-weight: 700; colo
 .version-row { display: grid; grid-template-columns: 1fr 160px 120px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
 .version-row:last-child { border-bottom: 0; }
 .version-row.head { background: var(--glass-2); font-weight: 600; font-size: 12.5px; }
+
+/* ------------------------------------------------------------------ patch notes */
+.view-patchnotes { display: flex; justify-content: center; padding-top: 8px; }
+.patch {
+  width: min(1040px, 100%); height: 100%; display: flex; flex-direction: column; min-height: 0;
+  background: var(--glass); border: 1px solid var(--line); border-radius: 10px; backdrop-filter: blur(14px);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45); overflow: hidden;
+}
+.patch-head {
+  display: flex; align-items: center; gap: 22px; padding: 14px 18px 0;
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(90deg, rgba(241, 196, 91, 0.12), transparent 60%);
+}
+.patch-head h2 { margin: 0 0 10px; font: 700 21px Georgia, "Times New Roman", serif; letter-spacing: 0.04em; color: var(--gold); }
+.patch-kinds { border-bottom: 0; margin: 0; align-self: flex-end; }
+.patch-head .tool-search { margin: 0 0 10px auto; }
+.patch-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 200px minmax(0, 1fr); }
+.patch-index { overflow-y: auto; padding: 10px 8px; border-right: 1px solid var(--line); display: grid; align-content: start; gap: 2px; }
+.patch-index button {
+  display: grid; gap: 1px; text-align: left; padding: 7px 10px; cursor: pointer; font: inherit; color: var(--text);
+  background: none; border: 0; border-left: 2px solid transparent; border-radius: 0 4px 4px 0;
+}
+.patch-index button:hover { background: rgba(255, 255, 255, 0.06); }
+.patch-index button.on { border-left-color: var(--gold); background: rgba(241, 196, 91, 0.1); }
+.patch-index button strong { font-size: 13.5px; }
+.patch-index button span { font-size: 11.5px; color: var(--muted); }
+.patch-index .kind-launcher strong { color: #8cc8ff; }
+.patch-notes { overflow-y: auto; padding: 14px 22px 30px; user-select: text; scroll-behavior: smooth; }
+.patch-note { margin-bottom: 26px; scroll-margin-top: 10px; }
+.patch-note-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px;
+  background: linear-gradient(90deg, rgba(241, 196, 91, 0.18), rgba(241, 196, 91, 0.04));
+  border-left: 3px solid var(--gold); border-radius: 0 6px 6px 0;
+}
+.patch-note.kind-launcher .patch-note-head { background: linear-gradient(90deg, rgba(20, 142, 255, 0.2), rgba(20, 142, 255, 0.04)); border-left-color: var(--blue); }
+.patch-note-title { display: flex; align-items: baseline; gap: 14px; min-width: 0; }
+.patch-note-title strong { font-size: 16px; color: var(--gold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.patch-note.kind-launcher .patch-note-title strong { color: #8cc8ff; }
+.patch-note-title .date { font-size: 12.5px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.patch-note-side { display: flex; align-items: center; gap: 10px; font-size: 12.5px; white-space: nowrap; }
+.src-pill { padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+.src-pill.server { color: var(--gold); background: rgba(241, 196, 91, 0.14); }
+.src-pill.launcher { color: #8cc8ff; background: rgba(20, 142, 255, 0.16); }
+.badge.new { color: #fff; background: var(--blue); }
+.md { padding: 6px 4px 0 6px; font-size: 14px; line-height: 1.6; color: #e4e2da; }
+.md p { margin: 8px 0; }
+.md h3, .md h4, .md h5, .md h6 { margin: 16px 0 6px; padding-bottom: 4px; color: #f3d48a; border-bottom: 1px solid rgba(241, 196, 91, 0.25); }
+.md h3 { font-size: 16px; } .md h4 { font-size: 15px; } .md h5, .md h6 { font-size: 14px; border-bottom: 0; }
+.md ul, .md ol { margin: 6px 0; padding-left: 24px; }
+.md li { margin: 3px 0; }
+.md ul > li::marker { color: var(--gold); }
+.md code { font: 12.5px ui-monospace, "JetBrains Mono", "Cascadia Mono", monospace; padding: 1px 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.08); }
+.md pre { margin: 8px 0; padding: 10px 12px; overflow: auto; border-radius: 6px; background: rgba(0, 0, 0, 0.45); font: 12.5px/1.45 ui-monospace, "JetBrains Mono", "Cascadia Mono", monospace; }
+.md blockquote { margin: 8px 0; padding: 4px 12px; border-left: 3px solid var(--line-2); color: var(--muted); }
+.md hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
+.md .ver { color: var(--gold); font-weight: 600; }
+.md a { color: #8cc8ff; }
+.patch-empty { display: grid; justify-items: center; gap: 12px; padding: 60px 20px; text-align: center; }
+.patch-empty img { width: 220px; border-radius: 10px; border: 1px solid var(--line-2); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.45); }
+.patch-empty p { max-width: 420px; margin: 0; }
+@media (max-width: 900px) { .patch-body { grid-template-columns: 1fr; } .patch-index { display: none; } .patch-head { flex-wrap: wrap; } }
+
+/* ------------------------------------------------------------------ Battle.net-style chrome
+   Solid slate UI over the art: the scene shows behind the game panel on the left and fades into the page on the
+   right, where the featured article and the news scroll. */
+:root { --slate: #16171d; --slate-2: #1e2028; --slate-3: #2a2d37; }
+body { background: var(--slate); }
+.shade {
+  background:
+    linear-gradient(180deg, rgba(22, 23, 29, 0.85) 0%, rgba(22, 23, 29, 0) 16%),
+    linear-gradient(0deg, rgba(22, 23, 29, 0.9) 0%, rgba(22, 23, 29, 0) 40%),
+    linear-gradient(90deg, rgba(22, 23, 29, 0.15) 0%, rgba(22, 23, 29, 0.35) 28%, var(--slate) 46%);
+}
+.topbar { background: var(--slate); border-bottom: 1px solid rgba(255, 255, 255, 0.05); }
+.tabs { background: none; border: 0; padding: 0; gap: 22px; backdrop-filter: none; }
+.tab { padding: 6px 0; border-radius: 0; font: 700 14.5px var(--font); letter-spacing: 0.06em; text-transform: uppercase; color: #9aa0b3; }
+.tab:hover { color: #fff; }
+.tab.on { color: #fff; background: none; box-shadow: inset 0 -2px 0 var(--blue); }
+.status { background: var(--slate-2); backdrop-filter: none; }
+.view-play { padding-right: 24px; align-items: stretch; gap: 48px; }
+.launch { width: 300px; padding-bottom: 8px; }
+.crest { padding-top: 36px; filter: drop-shadow(0 8px 24px rgba(0, 0, 0, 0.8)); }
+.field { background: rgba(30, 32, 40, 0.92); border: 1px solid transparent; border-radius: 3px; padding: 10px 12px; font-size: 14px; width: 100%; }
+.play-group { width: 100%; box-shadow: none; }
+.btn.play { flex: 1; width: auto; border-radius: 4px 0 0 4px; font-size: 22px; }
+.btn.play-gear { width: 52px; }
+/* the right side scrolls like Battle.net's article feed */
+.news { flex: 1 1 auto; max-width: 760px; margin-left: auto; overflow-y: auto; align-content: start; padding: 18px 6px 24px 0; }
+.feature {
+  grid-template-columns: 1fr; min-height: 0; border: 0; border-radius: 4px;
+  background: var(--slate-2); backdrop-filter: none; box-shadow: none;
+}
+.feature:hover { transform: none; border: 0; filter: brightness(1.08); }
+.feature-art { aspect-ratio: 16 / 7; }
+.feature-art::after, .feature-art::before { display: none; }
+.feature-body { padding: 14px 20px 18px; gap: 4px; }
+.feature .tag { color: #c9cde0; font-size: 12px; letter-spacing: 0.08em; }
+.feature strong { font-size: 22px; line-height: 1.2; -webkit-line-clamp: 2; }
+.feature-text { font-size: 14px; -webkit-line-clamp: 3; color: #a7acbf; }
+.feature-more { display: none; }
+.news-card { background-color: var(--slate-2); backdrop-filter: none; border: 0; border-radius: 4px; }
+.news-card:hover { transform: none; filter: brightness(1.12); box-shadow: none; border: 0; }
+.news-card .tag { color: #c9cde0; }
+.label { color: #9aa0b3; letter-spacing: 0.08em; }
+.patch, .panel, .card, .addon-table, .log { background: var(--slate-2); backdrop-filter: none; }
+@media (max-height: 720px) { .crest { padding-top: 16px; } }
+/* the feed is a column of fixed-size blocks; the status pill sits beside the account, clear of the tabs */
+.news { display: flex; flex-direction: column; gap: 10px; }
+.news > * { flex: none; }
+.topbar { grid-template-columns: 1fr auto auto; gap: 18px; }
+.crest { margin-bottom: 18px; }
+@media (max-height: 640px) { .crest img { width: 180px; } .crest { padding-top: 8px; margin-bottom: 10px; } }
+
+/* Battle.net-style pickers (game version, account) */
+.dropdown { position: relative; width: 100%; }
+.dropdown-button {
+  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer;
+  padding: 10px 12px; font: 14px var(--font); color: var(--text); text-align: left;
+  background: rgba(30, 32, 40, 0.92); border: 1px solid transparent; border-radius: 3px;
+}
+.dropdown-button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dropdown-button::after {
+  content: ""; flex: none; width: 8px; height: 8px; margin: -4px 2px 0 0;
+  border-right: 2px solid #c9cde0; border-bottom: 2px solid #c9cde0; transform: rotate(45deg); transition: transform 0.15s;
+}
+.dropdown-button:hover { background: rgba(40, 43, 53, 0.95); }
+.dropdown.open .dropdown-button { border-color: var(--blue); }
+.dropdown.open .dropdown-button::after { transform: rotate(-135deg); margin-top: 4px; }
+.dropdown-menu {
+  position: absolute; z-index: 6; left: 0; right: 0; top: calc(100% + 4px); padding: 4px 0;
+  background: #22252e; border: 1px solid var(--line-2); border-radius: 4px; box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55);
+  max-height: 240px; overflow-y: auto;
+}
+.dropdown-menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
+.dropdown-item {
+  display: block; width: 100%; padding: 9px 14px; cursor: pointer; text-align: left;
+  font: 14px var(--font); color: var(--text); background: none; border: 0;
+}
+.dropdown-item:hover { background: rgba(20, 142, 255, 0.18); }
+.dropdown-item.on { color: #fff; font-weight: 600; box-shadow: inset 3px 0 0 var(--blue); }
+.dropdown-item.action { color: #8cc8ff; }
+.launch > .dropdown + .dropdown { margin-top: 2px; }
+
+/* Battle.net's version & account block: taller lighter fields with a thin chevron, a bolder label */
+.launch > .label { font-size: 12.5px; letter-spacing: 0.05em; color: #b4b8c6; margin-top: 4px; }
+.dropdown-button { min-height: 46px; padding: 11px 14px; font-size: 15px; background: #2a2c34; border-radius: 3px; }
+.dropdown-button:hover { background: #32353e; }
+.dropdown-button::after { width: 7px; height: 7px; border-width: 0 1.5px 1.5px 0; margin-right: 4px; }
+.launch > .dropdown + .dropdown { margin-top: 4px; }
+.launch .play-group { margin-top: 10px; }
+.version { font-size: 13px; color: #9aa0b3; margin-top: 8px; }
+
+/* Placement measured against the Battle.net launcher at its 1028 x 676 window: a 272 pt column 40 pt from the left,
+   31 pt fields 8 pt apart, a 56 pt Play (231 + 40 gear) 8 pt below them, the version line 17 pt under Play. */
+.view-play { padding-left: 40px; padding-bottom: 52px; }
+.launch { width: 272px; gap: 0; padding-bottom: 0; }
+.launch > .label { font-size: 12px; letter-spacing: 0.04em; color: #9fa3ae; margin: 0 0 10px; }
+.dropdown-button { min-height: 0; height: 31px; padding: 0 10px 0 9px; font-size: 14.5px; background: #2b2d35; }
+.dropdown-button:hover { background: #33363f; }
+.launch > .dropdown + .dropdown { margin-top: 8px; }
+.launch .play-group { margin-top: 8px; }
+.btn.play { height: 56px; font-size: 22px; background: #2f72db; }
+.btn.play-gear { width: 40px; height: 56px; background: #2f72db; border-left: 1px solid rgba(255, 255, 255, 0.25); }
+.btn.play:hover:not(:disabled), .btn.play-gear:hover:not(:disabled) { background: #3a80ea; }
+/* the status line under Play only takes room when it says something */
+.step { min-height: 0; margin: 8px 0 0; }
+.step:empty { display: none; }
+.version { margin: 8px 0 0; font-size: 13px; }
+.crest { margin-bottom: 22px; }
+
+/* Battle.net's finish on that block, side by side at 2x: a heavier label 10 pt above the fields, see-through
+   fields with an 8 pt text inset and a small thin chevron, heavier Play text and a larger gear. */
+.launch > .label { font-size: 13px; font-weight: 800; letter-spacing: 0.02em; line-height: 1; color: #8f929b; margin: 0 0 10px; }
+.dropdown-button {
+  padding: 0 11px 0 8px; font-size: 15px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.075));
+  backdrop-filter: blur(6px); border-radius: 4px;
+}
+.dropdown-button:hover { background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.11)); }
+.dropdown-button::after { width: 6px; height: 6px; border-width: 0 1.5px 1.5px 0; margin: -3px 1px 0 0; }
+.btn.play { font-weight: 800; letter-spacing: 0; background: #2d72da; }
+.btn.play-gear { background: linear-gradient(90deg, #2d72da, #2a6bd0); border-left: 1px solid rgba(255, 255, 255, 0.3); }
+.btn.play-gear svg { width: 21px; height: 21px; }
+.btn.play, .btn.play-gear { border-radius: 4px 0 0 4px; }
+.btn.play-gear { border-radius: 0 4px 4px 0; }
+.version { color: #8f929b; }
+/* Battle.net's art is dim behind that block: darken the lower left so the label and fields read on any scene */
+.shade {
+  background:
+    linear-gradient(180deg, rgba(22, 23, 29, 0.85) 0%, rgba(22, 23, 29, 0) 16%),
+    linear-gradient(0deg, rgba(22, 23, 29, 0.95) 0%, rgba(22, 23, 29, 0.7) 30%, rgba(22, 23, 29, 0.25) 60%, rgba(22, 23, 29, 0) 78%),
+    linear-gradient(90deg, rgba(22, 23, 29, 0.25) 0%, rgba(22, 23, 29, 0.4) 28%, var(--slate) 46%);
+}
+.dropdown-button { background: linear-gradient(180deg, rgba(52, 54, 62, 0.92), rgba(43, 45, 52, 0.92)); }
+.dropdown-button:hover { background: linear-gradient(180deg, rgba(62, 65, 74, 0.95), rgba(52, 54, 62, 0.95)); }
+/* the Bots and Server panels sit in the middle of the window, clear of the top bar */
+.view-bots, .view-server { justify-content: center; padding-top: 16px; padding-bottom: 24px; }
+
+/* the game-logo emblem above Play, where Battle.net puts the game's logo */
+.crest { justify-content: center; width: 100%; }
+.crest img { width: 236px; height: auto; filter: drop-shadow(0 10px 24px rgba(0, 0, 0, 0.7)); }
+@media (max-height: 640px) { .crest img { width: 170px; } }
+
+/* Bots and Server are pages on the slate, like Battle.net's, not cards floating over the art */
+.view-bots, .view-server { background: var(--slate); align-items: flex-start; overflow-y: auto; padding-top: 24px; }
+.view-bots .panel, .view-server .panel {
+  width: min(820px, 100%); max-height: none; overflow: visible; padding: 8px 0 24px;
+  background: none; border: 0; border-radius: 0; box-shadow: none; backdrop-filter: none; border-image: none;
+}
+/* the page's status sits on its own line under the description, never squeezed into two lines beside the title */
+.view-bots .panel-head, .view-server .panel-head { flex-direction: column; align-items: flex-start; gap: 12px; }
+.view-bots .panel-head p, .view-server .panel-head p { max-width: 620px; }
+.bots-state { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 6px 14px; }
+
+/* Patch Notes is a page on the slate like Bots and Server: no card, no gold header strip, the same plain title */
+.view-patchnotes { background: var(--slate); padding-top: 24px; }
+.view-patchnotes .patch {
+  width: min(1000px, 100%); background: none; border: 0; border-radius: 0; box-shadow: none; backdrop-filter: none;
+  border-image: none; overflow: visible;
+}
+.patch-head { background: none; padding: 0 0 0 0; gap: 24px; }
+.patch-head h2 { font: 700 22px var(--font); letter-spacing: 0; color: var(--text); margin: 0 0 12px; }
+.patch-index { padding-left: 0; }
+.patch-notes { padding-right: 4px; }
+/* nothing to list: the empty message takes the whole width */
+.patch-body:has(.patch-index:empty) { grid-template-columns: 1fr; }
+.patch-body:has(.patch-index:empty) .patch-index { display: none; }

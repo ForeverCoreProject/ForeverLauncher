@@ -6,7 +6,7 @@ const $ = (id) => document.getElementById(id);
 let state = null;      // snapshot from get_state
 let draft = null;      // settings being edited in the drawer
 let toastTimer = 0;
-let tab = 'play';      // play (login or play view), bots or server (the last two for server admins only)
+let tab = 'play';      // play (login or play view), patchnotes, addons, bots or server (the last two for server admins only)
 
 function toast(text) {
   const t = $('toast');
@@ -41,13 +41,15 @@ function setLanguage(setting) {
 async function refresh() {
   state = await invoke('get_state');
   setLanguage(state.settings.language);
-  $('realm-field').textContent = t('realm', { name: state.settings.server.name || 'Forever' });
-  $('version').textContent = `v${state.version} · ${{ windows: 'Windows', macos: 'macOS', linux: 'Linux' }[state.platform]}`;
+  // Battle.net shows the game's version under Play; the launcher's own version follows it
+  $('version').textContent = state.gameVersion
+    ? `${t('gameVersionLine', { version: state.gameVersion })} · ${t('launcherVersionLine', { version: state.version })}`
+    : t('launcherVersionLine', { version: state.version });
   $('signup').hidden = !state.settings.server.website;
   const logged = !!state.email;
   showViews();
   $('account').hidden = !logged;
-  $('game-field').textContent = `WoW Forever ${state.gameVersion || '1.60.1.70450'}`;
+  renderPickers();
   if (logged) {
     $('account-email').textContent = state.email;
     $('avatar').textContent = state.email[0].toUpperCase();
@@ -72,6 +74,7 @@ function showViews() {
   $('view-bots').hidden = tab !== 'bots';
   $('view-server').hidden = tab !== 'server';
   $('view-addons').hidden = tab !== 'addons' || !logged;
+  $('view-patchnotes').hidden = tab !== 'patchnotes';
   $('tab-addons').hidden = !logged;
   if (tab !== 'server') stopServerPolling();
   if (tab !== 'bots') stopBotsPolling();
@@ -84,6 +87,7 @@ function showTab(name) {
   if (tab === 'bots') openBots();
   if (tab === 'server') openServer();
   if (tab === 'addons' && window.loadAddons) window.loadAddons();
+  if (tab === 'patchnotes' && window.loadPatchNotes) window.loadPatchNotes();
 }
 
 document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
@@ -276,6 +280,89 @@ function openSettings() {
   refreshChecks();
 }
 
+// ------------------------------------------------------------------------------------------------ pickers
+// A Battle.net-style dropdown: a field with a chevron that opens a list. items: [{value, label, on, action}];
+// an item with `action` runs it instead of being selected.
+function dropdown(box, items, onPick) {
+  const current = items.find((i) => i.on) || items[0];
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'dropdown-button';
+  button.setAttribute('aria-haspopup', 'listbox');
+  button.append(Object.assign(document.createElement('span'), { textContent: current ? current.label : '' }));
+  const menu = document.createElement('div');
+  menu.className = 'dropdown-menu';
+  menu.setAttribute('role', 'listbox');
+  menu.hidden = true;
+  for (const item of items) {
+    if (item.divider) { menu.append(Object.assign(document.createElement('hr'), {})); continue; }
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = 'dropdown-item' + (item.on ? ' on' : '') + (item.action ? ' action' : '');
+    row.setAttribute('role', 'option');
+    row.textContent = item.label;
+    row.addEventListener('click', () => {
+      close();
+      if (item.action) item.action();
+      else if (!item.on) onPick(item.value);
+    });
+    menu.append(row);
+  }
+  const close = () => { menu.hidden = true; box.classList.remove('open'); };
+  button.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    const opening = menu.hidden;
+    document.querySelectorAll('.dropdown.open').forEach((d) => { d.classList.remove('open'); d.querySelector('.dropdown-menu').hidden = true; });
+    if (opening) { menu.hidden = false; box.classList.add('open'); }
+  });
+  box.replaceChildren(button, menu);
+}
+document.addEventListener('click', () => document.querySelectorAll('.dropdown.open').forEach((d) => {
+  d.classList.remove('open');
+  d.querySelector('.dropdown-menu').hidden = true;
+}));
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') document.querySelectorAll('.dropdown.open .dropdown-button').forEach((b) => b.click());
+});
+
+// Battle.net shows the account name and its region, e.g. BLAIRHAM (US): here the login's name and the server. With
+// several game accounts (TrinityCore names them <login id>#<n>, the game WoW<n>), which one is added.
+const accountLabel = (name, several) => {
+  const login = (state.email || '').split('@')[0].toUpperCase() || 'WOW';
+  const server = (state.settings.server.name || 'Forever').toUpperCase();
+  const n = String(name).match(/#(\d+)$/);
+  const which = n ? `WoW${n[1]}` : name;
+  return several ? `${login} · ${which} (${server})` : `${login} (${server})`;
+};
+
+function changeGameFolder() {
+  openSettings();
+  $('pick-game').click();
+}
+
+function renderPickers() {
+  const version = state.gameFound ? 'WoW: Forever' : t('noGameFolder');
+  dropdown($('game-pick'), [
+    { value: 'game', label: version, on: true },
+    { divider: true },
+    { label: t('changeGameDir'), action: changeGameFolder },
+  ], () => {});
+  const accounts = state.gameAccounts || [];
+  const chosen = accounts.includes(state.settings.gameAccount) ? state.settings.gameAccount : accounts[0];
+  const items = accounts.length
+    ? accounts.map((a) => ({ value: a, label: accountLabel(a, accounts.length > 1), on: a === chosen }))
+    : [{ value: '', label: t('noGameAccount'), on: true }];
+  dropdown($('account-pick'), items, async (account) => {
+    try {
+      await invoke('set_game_account', { account });
+      state.settings.gameAccount = account;
+      renderPickers();
+    } catch (e) {
+      toast(String(e));
+    }
+  });
+}
+
 function closeSettings() {
   $('settings').hidden = true;
   $('scrim').hidden = true;
@@ -324,6 +411,7 @@ $('save-settings').addEventListener('click', async () => {
     refreshStatus();
     refreshChecks();
     refreshNews();
+    if (window.loadPatchNotes) window.loadPatchNotes(true);
     toast(t('saved'));
   } catch (e) {
     toast(t('saveFailed', { e }));
@@ -355,7 +443,7 @@ async function refreshNews() {
     card.className = 'news-card';
     card.type = 'button';
     // a drawn placeholder when the post has no image (or it does not load)
-    const thumb = () => Object.assign(document.createElement('div'), { className: 'thumb', textContent: 'F' });
+    const thumb = () => Object.assign(document.createElement('div'), { className: 'thumb' });
     let img = thumb();
     if (n.image) {
       img = document.createElement('img');
@@ -465,18 +553,15 @@ function renderModels() {
 function renderBotsStatus() {
   const s = bots.status;
   const pill = $('bots-state');
-  const card = $('bots-card');
   if (!s) return;
   const state = s.on ? 'on' : 'off';
   const model = s.model || '';
-  // Server mode: the pill and the card show the server's state (renderServerBots)
+  // Server mode: the pill shows the server's state (renderServerBots)
   if (botsMode() === 'local') {
     pill.dataset.state = state;
-    card.dataset.state = state;
     $('bots-state-text').textContent = s.on
       ? (s.tier ? t('botsOn', { tier: tierName(s.tier), model }) : t('botsOnModel', { model }))
       : t(s.settings.on && !s.running ? 'botsOffOllama' : 'botsOff');
-    $('bots-card-text').textContent = s.on ? t('botsCardOn', { tier: tierName(s.tier) || model }) : t('botsCardOff');
   }
   $('bots-ollama').textContent = s.running
     ? t(s.managed ? 'ollamaManaged' : 'ollamaExternal', { version: s.version || '' })
@@ -509,8 +594,6 @@ function botsProgress(text, percent, kind = '') {
 }
 
 async function refreshBots() {
-  // the bots card follows the server too (the open tab polls on its own)
-  if (botsMode() === 'server' && tab !== 'bots' && isAdmin()) refreshServerBots();
   if (bots.busy) return;
   try {
     bots.status = await invoke('bots_status');
@@ -547,7 +630,6 @@ $('bots-remove').addEventListener('click', async () => {
   const yes = await window.__TAURI__.dialog.ask(text, { title: t('botsRemove'), kind: 'warning', okLabel: t('botsRemove'), cancelLabel: t('cancel') });
   if (yes) botsAction('bots_remove', {}, t('botsRemoved'));
 });
-$('bots-card').addEventListener('click', () => showTab('bots'));
 
 listen('bots', ({ payload }) => {
   const { kind, message, percent } = payload;
@@ -650,10 +732,8 @@ function ollamaState(o) {
 
 function renderServerPill(d) {
   const pill = $('bots-state');
-  const card = $('bots-card');
   const on = serverModelOn(d);
   pill.dataset.state = d ? (on ? 'on' : 'off') : 'unknown';
-  card.dataset.state = pill.dataset.state;
   let text = t(bsv.loading ? 'srvChecking' : 'bsvStateUnknown');
   if (d) {
     const o = ollamaState(d.ollama);
@@ -664,7 +744,6 @@ function renderServerPill(d) {
       : t('bsvStateNoModel');
   }
   $('bots-state-text').textContent = text;
-  $('bots-card-text').textContent = !d ? '…' : on ? t('botsCardServerOn', { model: d.activeModel }) : t('botsCardServerOff');
 }
 
 function renderServerOllama(d) {
@@ -1387,7 +1466,7 @@ $('srv-set-restart-btn').addEventListener('click', () => {
 // ------------------------------------------------------------------------------------------------ background
 function rotateBackground() {
   const slides = [...document.querySelectorAll('.backdrop .bg')];
-  let current = Math.floor(Math.random() * slides.length);
+  let current = 0;   // the winter scene first, like a game's own key art
   slides[current].classList.add('on');
   setInterval(() => {
     slides[current].classList.remove('on');
@@ -1396,12 +1475,29 @@ function rotateBackground() {
   }, 20000);
 }
 
+// motes of light drifting up over the art; positions are random, the motion is CSS (off with reduced motion)
+function scatterMotes() {
+  const box = $('motes');
+  box.replaceChildren(...Array.from({ length: 28 }, () => {
+    const m = document.createElement('span');
+    const size = 2 + Math.random() * 3;
+    m.style.cssText = `left:${Math.random() * 100}%;width:${size}px;height:${size}px;` +
+      `animation-duration:${14 + Math.random() * 16}s;animation-delay:${-Math.random() * 30}s;--sway:${(Math.random() - 0.5) * 80}px`;
+    return m;
+  }));
+}
+
 // ------------------------------------------------------------------------------------------------ start
 rotateBackground();
+scatterMotes();
 (async () => {
   await refresh();
   refreshStatus();
   refreshNews();
+  // the home page's featured patch; patchnotes.js loads after this file, so wait until every script has run
+  const featured = () => window.loadPatchNotes && window.loadPatchNotes();
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', featured, { once: true });
+  else featured();
   if (state.email) {
     refreshChecks();
     // a remembered session: is this account (still) a server admin? Unreachable server: the last answer stays.

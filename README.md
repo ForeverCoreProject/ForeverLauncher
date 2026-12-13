@@ -105,6 +105,16 @@ and certificate, so each server publishes its own build. GitHub does it for you,
 
 Players can still change the server in Settings > Server (advanced).
 
+**Patch notes**: the launcher's Patch Notes tab (and the featured patch on its home page) shows the GitHub release
+notes of your server core and of the launcher, newest first. Set `PATCH_NOTES_REPO=<owner>/<repo>` (the core's
+repository) in `.env`; the launcher's own notes come from `LAUNCHER_REPO`. Write each release's notes in Markdown on
+GitHub: headings, lists, bold, code and links are drawn; version numbers are highlighted. The website asks GitHub at
+most every 10 minutes (`/api/patchnotes`).
+
+**Artwork**: the launcher's backdrops, crest and home-page tiles are original SVGs in `app/ui/art/`, drawn by
+`app/art/make_art.py` (`python3 app/art/make_art.py` rewrites them). Replace them with your own images if you have
+the rights to them; never with game artwork.
+
 **Building by hand**: set the same variables in your shell (or copy the certificate to
 `app/src-tauri/resources/forever_root_ca.crt`), then `cd app && npx @tauri-apps/cli@2 build`
 (Linux needs `libwebkit2gtk-4.1-dev`).

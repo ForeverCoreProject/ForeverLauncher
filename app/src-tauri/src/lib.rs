@@ -34,12 +34,27 @@ struct AppState {
     admin: AtomicBool,
 }
 
-/// Remembers whether the session is an administrator's (kept in session.json for the next start).
+/// Records that the session is (no longer) an administrator's, in session.json too.
 fn set_admin(state: &AppState, admin: bool) {
     state.admin.store(admin, Ordering::SeqCst);
     if let Some(mut s) = Session::load() {
         if s.admin != admin {
             s.admin = admin;
+            let _ = s.save();
+        }
+    }
+}
+
+/// Remembers what the bnetserver said about this login: whether it is an administrator's, and its game accounts
+/// (kept in session.json for the next start).
+fn remember_login(state: &AppState, login: &api::LauncherLogin) {
+    let admin = login.is_admin();
+    state.admin.store(admin, Ordering::SeqCst);
+    if let Some(mut s) = Session::load() {
+        let accounts = login.account_names();
+        if s.admin != admin || s.game_accounts != accounts {
+            s.admin = admin;
+            s.game_accounts = accounts;
             let _ = s.save();
         }
     }
@@ -56,6 +71,8 @@ struct Snapshot {
     runners: Vec<(String, String)>,
     game_found: bool,
     game_version: Option<String>,
+    /// The login's game accounts, for the account picker beside Play.
+    game_accounts: Vec<String>,
     playing: bool,
     admin: bool,
 }
@@ -109,6 +126,7 @@ fn get_state(state: State<AppState>) -> Snapshot {
         game_found: settings.game_found(),
         game_version: config::installed_version(std::path::Path::new(&settings.game_dir)),
         email: Session::load().map(|s| s.email),
+        game_accounts: Session::load().map(|s| s.game_accounts).unwrap_or_default(),
         admin: state.admin.load(Ordering::SeqCst),
         platform: if cfg!(windows) { "windows" } else if cfg!(target_os = "macos") { "macos" } else { "linux" },
         version: env!("CARGO_PKG_VERSION"),
@@ -128,6 +146,14 @@ fn save_settings(state: State<AppState>, settings: Settings) -> Result<(), Strin
     settings.save().map_err(|e| e.to_string())?;
     *state.settings.lock().unwrap() = settings;
     Ok(())
+}
+
+/// The account picker beside Play: the game account the next Play logs in with.
+#[tauri::command]
+fn set_game_account(state: State<AppState>, account: String) -> Result<(), String> {
+    let mut settings = state.settings.lock().unwrap();
+    settings.game_account = account;
+    settings.save().map_err(|e| e.to_string())
 }
 
 /// Language of the messages sent by the Rust side (the UI resolves "system language" itself).
@@ -150,7 +176,7 @@ async fn login(state: State<'_, AppState>, email: String, password: String) -> R
     let token = api.remember(&ticket).await?;
     let check = api.launcher_login(&token.token).await?;
     let admin = check.is_admin();
-    Session { email: check.email.clone(), token: token.token, expires: token.expires, admin }
+    Session { email: check.email.clone(), token: token.token, expires: token.expires, admin, game_accounts: check.account_names() }
         .save()
         .map_err(|e| tf("session_save", &[&e]))?;
     state.admin.store(admin, Ordering::SeqCst);
@@ -182,7 +208,7 @@ async fn admin_refresh(state: State<'_, AppState>) -> Result<bool, String> {
     let api = api::Api::new(&server).await?;
     match api.launcher_login(&session.token).await {
         Ok(login) => {
-            set_admin(&state, login.is_admin());
+            remember_login(&state, &login);
             Ok(login.is_admin())
         }
         Err(e) if e == "expired" => {
@@ -214,6 +240,15 @@ async fn news(state: State<'_, AppState>) -> Result<Vec<api::NewsItem>, String> 
         return Ok(Vec::new());
     }
     api::news(&website).await
+}
+
+#[tauri::command]
+async fn patch_notes(state: State<'_, AppState>) -> Result<Vec<api::PatchNote>, String> {
+    let website = state.settings.lock().unwrap().server.website.clone();
+    if website.is_empty() {
+        return Ok(Vec::new());
+    }
+    api::patch_notes(&website).await
 }
 
 /// What the Addons tab draws: the AddOns folder's addons, and whether the game folder is set.
@@ -349,7 +384,7 @@ async fn start(app: &AppHandle, settings: Settings) -> Result<(), String> {
         }
         other => other?,
     };
-    set_admin(&app.state::<AppState>(), login.is_admin());
+    remember_login(&app.state::<AppState>(), &login);
 
     emit(app, "step", t("step_preparing"));
     let s = settings.clone();
@@ -357,7 +392,7 @@ async fn start(app: &AppHandle, settings: Settings) -> Result<(), String> {
         game::write_wtf(&s)?;
         #[cfg(target_os = "linux")]
         system::install_ca_in_prefix(&s)?;
-        let account = login.game_accounts.first().map(|a| a.name.clone()).unwrap_or_else(|| "WoW1".into());
+        let account = api::choose_account(&login.account_names(), &s.game_account);
         let portal = format!("{}:{}", s.server.portal, s.server.bnet_port);
         #[cfg(not(target_os = "macos"))]
         game::write_launch_options(&s, &portal, &login.login_ticket, &account)?;
@@ -470,7 +505,7 @@ pub fn run() {
             admin: AtomicBool::new(Session::load().is_some_and(|s| s.admin)),
         })
         .invoke_handler(tauri::generate_handler![
-            get_state, save_settings, set_language, detect_locale, login, logout, server_status, news, checks, repair, play,
+            get_state, save_settings, set_language, detect_locale, login, logout, server_status, news, patch_notes, set_game_account, checks, repair, play,
             addons_installed, addons_catalog, addon_install, addon_remove,
             addons_cf_status, addons_cf_search, addons_cf_featured, addons_cf_mod,
             bots::bots_hardware, bots::bots_catalog, bots::bots_status, bots::bots_enable, bots::bots_disable,

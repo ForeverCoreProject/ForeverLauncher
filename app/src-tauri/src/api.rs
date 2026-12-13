@@ -48,6 +48,21 @@ impl LauncherLogin {
     pub fn is_admin(&self) -> bool {
         self.game_accounts.iter().any(|a| a.security >= ADMIN_SECURITY)
     }
+
+    pub fn account_names(&self) -> Vec<String> {
+        self.game_accounts.iter().map(|a| a.name.clone()).collect()
+    }
+}
+
+/// The game account Play uses: the chosen one while the login still has it, else the first, else WoW1 (an older
+/// server that lists none).
+pub fn choose_account(accounts: &[String], chosen: &str) -> String {
+    accounts
+        .iter()
+        .find(|a| !chosen.is_empty() && a.as_str() == chosen)
+        .or_else(|| accounts.first())
+        .cloned()
+        .unwrap_or_else(|| "WoW1".into())
 }
 
 pub async fn resolve(address: &str, port: u16) -> Result<SocketAddr> {
@@ -176,6 +191,38 @@ pub async fn news(website: &str) -> Result<Vec<NewsItem>> {
     Ok(items)
 }
 
+/// One release's notes, as served by `<website>/api/patchnotes`: `kind` is `server` (the core) or `launcher`, `body`
+/// is Markdown, drawn by the UI with DOM nodes.
+#[derive(serde::Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PatchNote {
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default)]
+    pub version: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub date: String,
+    #[serde(default)]
+    pub url: String,
+    #[serde(default)]
+    pub prerelease: bool,
+    #[serde(default)]
+    pub body: String,
+}
+
+/// Release notes of the server and of the launcher, newest first.
+pub async fn patch_notes(website: &str) -> Result<Vec<PatchNote>> {
+    let base = website.trim_end_matches('/');
+    let client = reqwest::Client::builder().timeout(Duration::from_secs(8)).build().map_err(|e| e.to_string())?;
+    let res = client.get(format!("{base}/api/patchnotes")).send().await.map_err(describe)?;
+    if !res.status().is_success() {
+        return Err(tf("no_patch_notes", &[&res.status().as_u16()]));
+    }
+    res.json().await.map_err(|_| t("unexpected_site").to_string())
+}
+
 /// True when something accepts TCP connections on address:port.
 pub async fn port_open(address: &str, port: u16) -> bool {
     let Ok(addr) = resolve(address, port).await else { return false };
@@ -188,6 +235,16 @@ mod tests {
 
     fn parse(text: &str) -> LauncherLogin {
         serde_json::from_str(text).unwrap()
+    }
+
+    #[test]
+    fn play_uses_the_chosen_account_while_it_exists() {
+        let names = vec!["1#1".to_string(), "1#2".to_string()];
+        assert_eq!(choose_account(&names, "1#2"), "1#2");
+        assert_eq!(choose_account(&names, ""), "1#1");
+        // an account removed on the server since it was chosen
+        assert_eq!(choose_account(&names, "1#9"), "1#1");
+        assert_eq!(choose_account(&[], "1#2"), "WoW1");
     }
 
     #[test]

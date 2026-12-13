@@ -11,8 +11,8 @@
     "windows": [
       {
         "title": "Forever Launcher",
-        "width": 1120,
-        "height": 680,
+        "width": 1028,
+        "height": 676,
         "minWidth": 900,
         "minHeight": 580,
         "resizable": true,
