@@ -25,6 +25,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from . import addons, community, curseforge, i18n, patchnotes, updates, wowup
+from .logsafe import clean
 
 log = logging.getLogger('forever-web')
 logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(message)s')
@@ -68,9 +69,9 @@ UPDATES = updates.from_env(DOWNLOADS_DIR)
 # signups per client IP per hour (open registration)
 RATE_PER_HOUR = int(os.environ.get('SIGNUPS_PER_IP_PER_HOUR', '3'))
 
-EMAIL_RE = re.compile(r'^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}$')
+EMAIL_RE = re.compile(r'^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}\Z')
 # TrinityCore splits console arguments on spaces; keep passwords to printable ASCII without spaces
-PASSWORD_RE = re.compile(r'^[\x21-\x7E]{8,64}$')
+PASSWORD_RE = re.compile(r'^[\x21-\x7E]{8,64}\Z')
 
 # GruntSRP6 (AccountMgr game accounts): v = g ^ SHA1(salt || SHA1(UPPER(user) ":" UPPER(pass))) mod N, little-endian
 SRP_N = int('894B645E89E1535BBDAD5B8B290650530801B18EBFBF5E8FAB3C82872A3E9BB7', 16)
@@ -456,16 +457,16 @@ async def register(request: Request, email: str = Form(''), password: str = Form
         result = await soap_command(f'bnetaccount create {email} {password}')
     except SoapError as ex:
         message = str(ex)
-        log.warning('signup %s from %s failed: %s', email, ip, message)
+        log.warning('signup %s from %s failed: %s', clean(email), clean(ip), clean(message))
         if 'already exist' in message.lower():
             return await fail('err_exists', 409)
         return await fail('err_server', 503)
     if 'created' not in result.lower():
-        log.warning('signup %s from %s: unexpected answer %r', email, ip, result)
+        log.warning('signup %s from %s: unexpected answer %s', clean(email), clean(ip), clean(repr(result)))
         return await fail('err_server', 503)
 
     _signups[ip].append(time.time())
-    log.info('account created: %s from %s', email, ip)
+    log.info('account created: %s from %s', clean(email), clean(ip))
     return await page(request, created=email, status=None)
 
 

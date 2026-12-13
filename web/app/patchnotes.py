@@ -17,7 +17,7 @@ API = "https://api.github.com"
 CACHE_SECONDS = 600
 PER_REPO = 30          # releases kept per repository
 MAX_BODY = 40_000      # characters of one release's notes
-REPO = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+REPO = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+\Z")
 
 
 def version_of(tag: str) -> str:

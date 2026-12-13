@@ -33,7 +33,7 @@ MAX_DOWNLOAD = 160 * 1024 * 1024
 CACHE_SECONDS = 300
 # Where CurseForge serves files from; a download URL anywhere else is refused (no proxying arbitrary hosts).
 CDN_HOSTS = ("forgecdn.net", "curseforge.com")
-SAFE_FOLDER = re.compile(r"^[A-Za-z0-9!_][A-Za-z0-9!_. -]{0,63}$")
+SAFE_FOLDER = re.compile(r"^[A-Za-z0-9!_][A-Za-z0-9!_. -]{0,63}\Z")
 
 
 def api_key() -> str:
