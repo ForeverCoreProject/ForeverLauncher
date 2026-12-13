@@ -12,6 +12,9 @@ repository's GitHub release, with a `release.json` that lists the game flavors e
    repository are shown with it.
 
 sources.json: [{"repo": "funkydude/BugSack", "tags": ["Debug"], "featured": false}, ...]
+
+`"asset": "<prefix>"` picks the one zip whose name starts with the prefix, for a repository that releases several
+addons at once (each its own entry): [{"repo": "me/Pack", "asset": "AddonA-"}, {"repo": "me/Pack", "asset": "AddonB-"}].
 """
 
 from __future__ import annotations
@@ -83,7 +86,11 @@ class GitHub:
             rel = r.json()
             assets = {a["name"]: a for a in rel.get("assets") or []}
             chosen = None
-            if "release.json" in assets:
+            prefix = str(source.get("asset") or "")
+            if prefix:
+                # One addon of a multi-addon release: its zip is named for it, release.json does not apply.
+                assets = {n: a for n, a in assets.items() if n.startswith(prefix)}
+            elif "release.json" in assets:
                 meta = (await c.get(assets["release.json"]["browser_download_url"])).json()
                 for item in meta.get("releases") or []:
                     flavors = item.get("metadata") or []
@@ -187,7 +194,7 @@ class Community:
             if entry:
                 out.append(entry)
             else:
-                skipped[source["repo"]] = why
+                skipped[source["repo"] + (f" ({source['asset']})" if source.get("asset") else "")] = why
         ids = [e["id"] for e in out]
         out = [e for i, e in enumerate(out) if e["id"] not in ids[:i]]   # two repos, one folder: the first wins
         self.entries, self.skipped = out, skipped
