@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.0](https://github.com/blairham/ForeverCoreLauncher/compare/v1.3.0...v1.4.0) (2026-12-13)
+
+
+### Added
+
+* **addons:** installed addons check their own GitHub repository for a new release ([#14](https://github.com/blairham/ForeverCoreLauncher/issues/14)) ([e4d6af8](https://github.com/blairham/ForeverCoreLauncher/commit/e4d6af8299c18c8476d1e4878e343edebe5f7db8))
+
 ## [1.3.0](https://github.com/blairham/ForeverCoreLauncher/compare/v1.2.0...v1.3.0) (2026-12-13)
 
 
