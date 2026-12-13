@@ -27,6 +27,7 @@ spec:
             - { name: GAME_VERSION, value: "1.60.1" }
             - { name: SIGNUPS_PER_IP_PER_HOUR, value: "3" }
             - { name: CA_CERT, value: "/certs/ca/forever_root_ca.crt" }
+            - { name: NEWS_DIR, value: "/news" }
             - name: DB_PASSWORD
               valueFrom: { secretKeyRef: { name: forever-secrets, key: DB_PASSWORD } }
             - name: SOAP_PASSWORD
@@ -40,6 +41,7 @@ spec:
             limits: { memory: 2Gi }
           volumeMounts:
             - { name: certs, mountPath: /certs, readOnly: true }
+            - { name: news, mountPath: /news, readOnly: true }
       volumes:
         # Only the CA certificate (players download it): forever-certs also holds the server key, which this pod
         # has no use for, so it is not mounted here.
@@ -47,3 +49,9 @@ spec:
           secret:
             secretName: forever-certs
             items: [{ key: forever_root_ca.crt, path: ca/forever_root_ca.crt }]
+        # The game's Breaking News box (k8s/README.md, "Breaking News"). Optional and not in git: created and edited
+        # with kubectl, so an apply never puts old news back. No ConfigMap, or an empty one, means no box.
+        - name: news
+          configMap:
+            name: forever-breaking-news
+            optional: true
