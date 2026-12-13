@@ -1,7 +1,7 @@
 # The launcher's admin API (docs/ADMIN_API.md) starts, stops and restarts the server through the Kubernetes API
 # with this ServiceAccount: only the worldserver and bnetserver Deployments, and reading their pods. Its settings
 # (GET/PUT /api/admin/settings) read and merge-patch the server's forever-env and overrides ConfigMaps, nothing else.
-# The bots' chat model (/api/admin/bots/...) reads the ollama Deployment, scales it (and llama-gpu, the GPU server) to
+# The bots' chat model (/api/admin/bots/...) reads the bot-chat Deployment (Ollama), scales it (and llama-gpu, the GPU server) to
 # 1 or 0, and restarts llama-gpu when the model changes.
 apiVersion: v1
 kind: ServiceAccount
@@ -21,7 +21,7 @@ rules:
     verbs: ["get", "patch"]
   - apiGroups: ["apps"]
     resources: ["deployments", "deployments/scale"]
-    resourceNames: ["ollama", "llama-gpu"]
+    resourceNames: ["bot-chat", "llama-gpu"]
     verbs: ["get", "patch"]
   - apiGroups: [""]
     resources: ["pods"]

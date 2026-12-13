@@ -1,12 +1,12 @@
 """The bots' chat model for the launcher's admin API: /api/admin/bots/...
 
 The bot-bridge sidecar (in the worldserver pod) asks an OpenAI-compatible server at BOT_BRIDGE_URL for model
-BOT_BRIDGE_MODEL, both from the ConfigMap forever-env. In the cluster that server is the `ollama` Deployment and
-Service of the ForeverCore server (branch eks, docker/k8s/overlays/eks/ollama.yaml). From here the launcher
+BOT_BRIDGE_MODEL, both from the ConfigMap forever-env. In the cluster that server is the `bot-chat` Deployment
+and Service (Ollama) of the ForeverCore server (branch eks, docker/k8s/overlays/eks/bot-chat.yaml). From here the launcher
 lists, pulls and deletes Ollama's models, starts and stops Ollama, and picks the model the bots use.
 
 Ollama is reached at OLLAMA_URL, by default BOT_BRIDGE_URL without its /v1 (the pod's environment), else
-http://ollama:11434. Kubernetes calls go through admin.k8s with the Role of k8s/rbac.yaml: get/patch of the ollama
+http://bot-chat:11434. Kubernetes calls go through admin.k8s with the Role of k8s/rbac.yaml: get/patch of the bot-chat
 Deployment and its scale, and forever-env through settings.py. See docs/ADMIN_API.md.
 """
 import asyncio
@@ -26,10 +26,11 @@ log = logging.getLogger('forever-web.bots')
 
 router = APIRouter(prefix='/api/admin/bots')
 
-OLLAMA_DEPLOYMENT = 'ollama'
+OLLAMA_DEPLOYMENT = 'bot-chat'
+OLLAMA_CONTAINER = 'ollama'   # the Deployment's Ollama container
 # llama.cpp serving the active model from Ollama's store on the GPU (colima krunkit); Ollama stays for downloads.
 GPU_DEPLOYMENT = 'llama-gpu'
-DEFAULT_OLLAMA_URL = 'http://ollama:11434'
+DEFAULT_OLLAMA_URL = 'http://bot-chat:11434'
 MODEL_KEY = 'BOT_BRIDGE_MODEL'
 # tests swap this for an httpx.MockTransport
 ollama_transport: httpx.AsyncBaseTransport | None = None
@@ -219,12 +220,12 @@ async def ollama_deployment() -> dict:
     try:
         dep = await admin.k8s('GET', admin.deployment_path(OLLAMA_DEPLOYMENT))
     except admin.K8sError as ex:
-        log.warning('bots: reading the ollama Deployment failed: %s', ex)
+        log.warning('bots: reading the bot-chat Deployment failed: %s', ex)
         return result
     spec, status = dep.get('spec', {}), dep.get('status', {})
     replicas = int(spec.get('replicas', 1) or 0)
     containers = spec.get('template', {}).get('spec', {}).get('containers', [])
-    main = next((c for c in containers if c.get('name') == OLLAMA_DEPLOYMENT), containers[0] if containers else {})
+    main = next((c for c in containers if c.get('name') == OLLAMA_CONTAINER), containers[0] if containers else {})
     ready = replicas > 0 and int(status.get('readyReplicas', 0) or 0) >= replicas
     result.update(replicas=replicas, ready=ready, image=main.get('image', ''))
     return result
