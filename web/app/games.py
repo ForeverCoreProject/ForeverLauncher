@@ -23,7 +23,7 @@ FOREVER = {
     'client': {
         'products': ['wowf', 'wow_classic_beta'],
         'gameDirs': ['_forever_', '_classic_beta_'],
-        'exes': ['Wow.exe', 'WowB.exe'],
+        'exes': ['Wow.exe', 'Wow-ARM64.exe', 'WowB.exe'],
         'portal': 'trinity.actual.battle.net',
     },
 }
