@@ -22,7 +22,7 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: forever
 resources:
-  - ../../../../path/to/ForeverCoreLauncher/k8s
+  - ../../../../path/to/ForeverLauncher/k8s
 images:
   - name: forever-web
     newName: <account>.dkr.ecr.<region>.amazonaws.com/forever-web   # terraform output -raw ecr_registry

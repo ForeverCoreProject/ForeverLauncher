@@ -1,8 +1,8 @@
-# ForeverCoreLauncher
+# ForeverLauncher
 
-[![CI](https://github.com/blairham/ForeverCoreLauncher/actions/workflows/ci.yml/badge.svg)](https://github.com/blairham/ForeverCoreLauncher/actions/workflows/ci.yml)
-[![CodeQL](https://github.com/blairham/ForeverCoreLauncher/actions/workflows/codeql.yml/badge.svg)](https://github.com/blairham/ForeverCoreLauncher/actions/workflows/codeql.yml)
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/blairham/ForeverCoreLauncher/badge)](https://scorecard.dev/viewer/?uri=github.com/blairham/ForeverCoreLauncher)
+[![CI](https://github.com/blairham/ForeverLauncher/actions/workflows/ci.yml/badge.svg)](https://github.com/blairham/ForeverLauncher/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/blairham/ForeverLauncher/actions/workflows/codeql.yml/badge.svg)](https://github.com/blairham/ForeverLauncher/actions/workflows/codeql.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/blairham/ForeverLauncher/badge)](https://scorecard.dev/viewer/?uri=github.com/blairham/ForeverLauncher)
 
 The players' side of a [ForeverCore](https://github.com/blairham/ForeverCore) server for **World of Warcraft
 Forever** (client 1.60.1): an **account sign-up website** and a **launcher** for Windows, Linux and macOS.
