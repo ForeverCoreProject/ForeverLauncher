@@ -36,9 +36,9 @@ class Clock:
         return self.now
 
 
-def make(repos, sources, clock=None):
+def make(repos, sources, clock=None, pins=None):
     gh = FakeGitHub(repos)
-    notes = patchnotes.PatchNotes(sources, token="", transport=httpx.MockTransport(gh), clock=clock or Clock())
+    notes = patchnotes.PatchNotes(sources, token="", transport=httpx.MockTransport(gh), clock=clock or Clock(), pins=pins)
     return notes, gh
 
 
@@ -90,6 +90,20 @@ class PatchNotesTest(unittest.TestCase):
         clock.now += 61
         asyncio.run(notes.get())
         self.assertGreater(gh.calls, calls)
+
+    def test_a_pinned_launcher_hides_newer_releases(self):
+        repos = {"o/launcher": [release("v1.6.0", "2026-12-14"), release("v1.5.0", "2026-12-10"), release("v1.4.0", "2026-12-01")],
+                 "o/core": [release("v0.2.0", "2026-12-15")]}
+        notes, _ = make(repos, {"server": "o/core", "launcher": "o/launcher"}, pins={"launcher": "v1.5.0"})
+        got = asyncio.run(notes.get())
+        self.assertEqual([(n["kind"], n["version"]) for n in got],
+                         [("server", "0.2.0"), ("launcher", "1.5.0"), ("launcher", "1.4.0")])
+
+    def test_unpinned_or_unknown_pin_keeps_every_release(self):
+        repos = {"o/launcher": [release("v1.6.0", "2026-12-14"), release("v1.5.0", "2026-12-10")]}
+        for pins in (None, {"launcher": ""}, {"launcher": "v0.9.0"}):
+            notes, _ = make(repos, {"launcher": "o/launcher"}, pins=pins)
+            self.assertEqual([n["version"] for n in asyncio.run(notes.get())], ["1.6.0", "1.5.0"], pins)
 
     def test_long_notes_are_cut(self):
         notes, _ = make({"o/core": [release("v1", "2026-12-01", "x" * (patchnotes.MAX_BODY + 50))]}, {"server": "o/core"})

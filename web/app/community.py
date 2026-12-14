@@ -15,6 +15,12 @@ sources.json: [{"repo": "funkydude/BugSack", "tags": ["Debug"], "featured": fals
 
 `"asset": "<prefix>"` picks the one zip whose name starts with the prefix, for a repository that releases several
 addons at once (each its own entry): [{"repo": "me/Pack", "asset": "AddonA-"}, {"repo": "me/Pack", "asset": "AddonB-"}].
+
+`"tag": "<release tag>"` pins an entry to that release (`releases/tags/<tag>`) instead of the latest, so a deployment
+decides which version it offers: [{"repo": "funkydude/BugSack", "tag": "v12.1.12"}]. The entry then carries
+`"pinned": true`. Note that the launcher asks an installed addon's repository for its latest release itself
+(app/src-tauri/src/addon_releases.rs) and does not read `pinned` yet, so a pin holds for new installs from the
+website's catalog but not against that check.
 """
 
 from __future__ import annotations
@@ -29,6 +35,7 @@ import re
 import zipfile
 from hashlib import sha256
 from pathlib import Path
+from urllib.parse import quote
 
 import httpx
 
@@ -41,6 +48,14 @@ MAX_ZIP = 160 * 1024 * 1024   # Questie, GW2 UI and Musician are 85-100 MB
 SYNC_SECONDS = 6 * 3600
 REPO = re.compile(r"^[A-Za-z0-9_.-]{1,64}/[A-Za-z0-9_.-]{1,100}\Z")
 GITHUB_DOWNLOAD = re.compile(r"^https://github\.com/[^/]+/[^/]+/releases/download/")
+
+
+def release_url(source: dict) -> str:
+    """The GitHub API address of a source's release: the one its "tag" names (a pin), else the latest."""
+    tag = str(source.get("tag") or "").strip()
+    if tag:
+        return f"{API}/repos/{source['repo']}/releases/tags/{quote(tag, safe='')}"
+    return f"{API}/repos/{source['repo']}/releases/latest"
 
 
 def load_sources(folder: Path) -> list[dict]:
@@ -81,9 +96,10 @@ class GitHub:
         """The catalog entry for one repository, or None and why it was skipped."""
         repo = source["repo"]
         async with self._client() as c:
-            r = await c.get(f"{API}/repos/{repo}/releases/latest")
+            r = await c.get(release_url(source))
             if r.status_code != 200:
-                return None, f"no release ({r.status_code})"
+                tag = str(source.get("tag") or "").strip()
+                return None, f"no release {tag} ({r.status_code})" if tag else f"no release ({r.status_code})"
             rel = r.json()
             assets = {a["name"]: a for a in rel.get("assets") or []}
             chosen = None
@@ -189,6 +205,7 @@ class GitHub:
             "tags": source.get("tags") or [],
             "folders": folders,
             "featured": bool(source.get("featured")),
+            "pinned": bool(str(source.get("tag") or "").strip()),
             "changelog": (rel.get("body") or "")[:8000],
             "updated": (rel.get("published_at") or "")[:10],
             "screenshots": screenshots or [],

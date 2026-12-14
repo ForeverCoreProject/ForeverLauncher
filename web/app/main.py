@@ -24,7 +24,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import addons, breakingnews, community, curseforge, i18n, patchnotes, updates, wowup
+from . import addons, breakingnews, community, curseforge, i18n, launchernews, patchnotes, updates, wowup
 from .logsafe import clean
 
 log = logging.getLogger('forever-web')
@@ -51,11 +51,12 @@ LAUNCHER_LINUX_URL = os.environ.get('LAUNCHER_LINUX_URL', '')
 LAUNCHER_WINDOWS_URL = os.environ.get('LAUNCHER_WINDOWS_URL', '')
 LAUNCHER_MAC_URL = os.environ.get('LAUNCHER_MAC_URL', '')
 # launcher downloads: files dropped in DOWNLOADS_DIR, else the latest release of LAUNCHER_REPO (a private repo needs
-# GITHUB_TOKEN, read-only on its contents); LAUNCHER_*_URL win over both
+# GITHUB_TOKEN, read-only on its contents), or its release tagged LAUNCHER_TAG when set; LAUNCHER_*_URL win over both
 DOWNLOADS_DIR = Path(os.environ.get('DOWNLOADS_DIR', '/downloads'))
 # the launcher's Addons tab: catalog.json and the addon zips (app/addons.py builds the catalog)
 ADDONS_DIR = Path(os.environ.get('ADDONS_DIR', '/addons'))
-# the game's Breaking News box: breaking_news.html or .txt (app/breakingnews.py)
+# the game's Breaking News box: breaking_news.html or .txt (app/breakingnews.py); the News cards of the website and the
+# launcher: launcher_news.json (app/launchernews.py)
 NEWS_DIR = Path(os.environ.get('NEWS_DIR', '/news'))
 # community addons from their authors' GitHub releases (app/community.py), listed in ADDONS_DIR/sources.json
 COMMUNITY = community.Community(ADDONS_DIR, Path(os.environ.get('COMMUNITY_CACHE', '/tmp/forever-community.json')))
@@ -63,9 +64,12 @@ COMMUNITY = community.Community(ADDONS_DIR, Path(os.environ.get('COMMUNITY_CACHE
 WOWUP = wowup.Hub(Path(os.environ.get('WOWUP_CACHE', '/tmp/forever-wowup.json')))
 WOWUP_ON = os.environ.get('WOWUP_HUB', '1') != '0'
 LAUNCHER_REPO = os.environ.get('LAUNCHER_REPO', '')
+# pins the launcher release offered (downloads, self-update, patch notes) to one tag, e.g. v1.5.0; unset: the latest
+LAUNCHER_TAG = os.environ.get('LAUNCHER_TAG', '').strip()
 GITHUB_TOKEN = os.environ.get('GITHUB_TOKEN', '')
 # the launcher's Patch Notes tab: release notes of the server core (PATCH_NOTES_REPO) and of the launcher (LAUNCHER_REPO)
-PATCH_NOTES = patchnotes.PatchNotes({'server': os.environ.get('PATCH_NOTES_REPO', ''), 'launcher': LAUNCHER_REPO}, GITHUB_TOKEN)
+PATCH_NOTES = patchnotes.PatchNotes({'server': os.environ.get('PATCH_NOTES_REPO', ''), 'launcher': LAUNCHER_REPO}, GITHUB_TOKEN,
+                                    pins={'launcher': LAUNCHER_TAG})
 # the launcher's self-update manifest (app/updates.py): LAUNCHER_UPDATE_URL, DOWNLOADS_DIR or LAUNCHER_REPO
 UPDATES = updates.from_env(DOWNLOADS_DIR)
 # signups per client IP per hour (open registration)
@@ -238,7 +242,7 @@ def local_file(platform: str) -> Path | None:
 
 
 async def release_assets() -> list:
-    """Assets of the latest GitHub release, cached 5 minutes."""
+    """Assets of the latest GitHub release (or the LAUNCHER_TAG one), cached 5 minutes."""
     if not LAUNCHER_REPO:
         return []
     if time.time() - _release['at'] < 300:
@@ -248,7 +252,7 @@ async def release_assets() -> list:
         headers['Authorization'] = f'Bearer {GITHUB_TOKEN}'
     try:
         async with httpx.AsyncClient(timeout=10) as client:
-            res = await client.get(f'https://api.github.com/repos/{LAUNCHER_REPO}/releases/latest', headers=headers)
+            res = await client.get(updates.release_url(LAUNCHER_REPO, LAUNCHER_TAG), headers=headers)
         assets = res.json().get('assets', []) if res.status_code == 200 else []
         if res.status_code != 200:
             log.warning('launcher release of %s: HTTP %s', LAUNCHER_REPO, res.status_code)
@@ -288,6 +292,7 @@ async def page(request: Request, status_code: int = 200, **ctx):
         'has_ca': CA_CERT.is_file(),
         'asset_version': ASSET_VERSION,
         'downloads': await downloads(),
+        'news': launchernews.load(NEWS_DIR, lang),
         **ctx,
     }, status_code=status_code)
     if query_lang in i18n.TEXTS:
@@ -369,6 +374,14 @@ async def api_addons() -> JSONResponse:
     # the server's own first, then the curated GitHub list, then WowUp Hub; a folder already listed isn't repeated
     listed = community.merged(addons.load_catalog(ADDONS_DIR), COMMUNITY.entries)
     return JSONResponse(community.merged(listed, WOWUP.entries if WOWUP_ON else []))
+
+
+@app.get('/api/news')
+async def api_news(request: Request) -> JSONResponse:
+    """The launcher's home page cards (src-tauri/src/api.rs `news`), from NEWS_DIR/launcher_news.json; [] when there
+    is none, and the launcher shows its own built-in cards."""
+    lang = i18n.pick_language(request.query_params.get('lang'), None, request.headers.get('accept-language'))
+    return JSONResponse(launchernews.load(NEWS_DIR, lang) or [], headers={'Cache-Control': 'no-store'})
 
 
 @app.get('/api/patchnotes')
