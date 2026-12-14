@@ -37,9 +37,11 @@ patches:
 
 ## Deploying
 
-Every commit on `main` is built and pushed for you by the **Website image** workflow (`.github/workflows/web-image.yml`)
-as `forever-web:<short SHA>`, once the repository variables `AWS_ECR_PUSH_ROLE_ARN`, `AWS_ACCOUNT_ID` (and optionally
-`AWS_REGION`) are set from the deployment's `terraform output`. Its run summary names the tag to deploy.
+The **Website image** workflow (`.github/workflows/web-image.yml`) builds and pushes the image for you, once the
+repository variables `AWS_ECR_PUSH_ROLE_ARN`, `AWS_ACCOUNT_ID` (and optionally `AWS_REGION`) are set from the
+deployment's `terraform output`: `forever-web:vX.Y.Z` for each release, which is what to deploy (pin the kustomization
+at the same `vX.Y.Z`), and `forever-web:<short SHA>` for every commit on `main`, for a fix that cannot wait for the next
+release. Its run summary names the tag and ref to deploy.
 
 By hand instead (a fork without those variables, or a commit that is not on `main`): the cluster's nodes are arm64
 (Graviton). From a clean checkout, on an arm64 machine (or with `--platform linux/arm64`):

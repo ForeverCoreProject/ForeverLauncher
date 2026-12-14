@@ -5,7 +5,8 @@ name: Release Please
 # (feat: minor, fix: patch, !: major) and writes the version's CHANGELOG.md section. Merging that pull request is
 # the release: release-please tags vX.Y.Z and creates the GitHub release with those notes, and the release job below
 # builds, signs and attaches the launcher (launcher.yml). The website then offers it for download and as an update
-# in the launcher (LAUNCHER_REPO).
+# in the launcher (LAUNCHER_REPO). The web-image job pushes the website's forever-web:vX.Y.Z image (web-image.yml),
+# the tag a deployment runs.
 #
 # The token is a GitHub App's, not GITHUB_TOKEN: a pull request GITHUB_TOKEN opens never triggers workflows, so the
 # release PR's required checks would never report and the main ruleset would block it forever. The App needs
@@ -55,3 +56,14 @@ jobs:
     with:
       tag: ${{ needs.release-please.outputs.tag_name }}
     secrets: inherit
+
+  web-image:
+    name: Website image
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/web-image.yml
+    with:
+      tag: ${{ needs.release-please.outputs.tag_name }}
