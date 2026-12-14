@@ -7,7 +7,11 @@ use windows::Win32::System::Diagnostics::Debug::{ReadProcessMemory, WriteProcess
 use windows::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
 };
-use windows::Win32::System::Memory::{VirtualQueryEx, MEMORY_BASIC_INFORMATION, MEM_COMMIT, MEM_PRIVATE, PAGE_READWRITE};
+use windows::Win32::System::Memory::{
+    VirtualProtectEx, VirtualQueryEx, MEMORY_BASIC_INFORMATION, MEM_COMMIT, MEM_IMAGE, MEM_PRIVATE, PAGE_EXECUTE_READ,
+    PAGE_EXECUTE_READWRITE, PAGE_EXECUTE_WRITECOPY, PAGE_GUARD, PAGE_PROTECTION_FLAGS, PAGE_READONLY, PAGE_READWRITE,
+    PAGE_WRITECOPY,
+};
 use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
 use windows::Win32::System::Threading::{
     GetExitCodeProcess, OpenProcess, PROCESS_QUERY_INFORMATION, PROCESS_VM_OPERATION, PROCESS_VM_READ, PROCESS_VM_WRITE,
@@ -46,8 +50,9 @@ impl ProcessMemory {
     }
 }
 
-impl Memory for ProcessMemory {
-    fn regions(&self) -> Vec<(u64, u64)> {
+impl ProcessMemory {
+    /// Committed regions accepted by `keep`, as (lo, hi).
+    fn query(&self, keep: impl Fn(&MEMORY_BASIC_INFORMATION) -> bool) -> Vec<(u64, u64)> {
         let mut out = Vec::new();
         let mut addr: usize = 0;
         loop {
@@ -59,7 +64,7 @@ impl Memory for ProcessMemory {
                 break;
             }
             let base = info.BaseAddress as usize;
-            if info.State == MEM_COMMIT && info.Type == MEM_PRIVATE && info.Protect == PAGE_READWRITE {
+            if info.State == MEM_COMMIT && keep(&info) {
                 out.push((base as u64, (base + info.RegionSize) as u64));
             }
             let next = base.saturating_add(info.RegionSize);
@@ -69,6 +74,32 @@ impl Memory for ProcessMemory {
             addr = next;
         }
         out
+    }
+}
+
+impl Memory for ProcessMemory {
+    fn regions(&self) -> Vec<(u64, u64)> {
+        self.query(|i| i.Type == MEM_PRIVATE && i.Protect == PAGE_READWRITE)
+    }
+
+    /// Readable pages of mapped images (Wow.exe's constant strings are in its read-only data).
+    fn image_regions(&self) -> Vec<(u64, u64)> {
+        let readable = [PAGE_READONLY, PAGE_READWRITE, PAGE_WRITECOPY, PAGE_EXECUTE_READ, PAGE_EXECUTE_READWRITE, PAGE_EXECUTE_WRITECOPY];
+        self.query(|i| i.Type == MEM_IMAGE && (i.Protect & PAGE_GUARD).0 == 0 && readable.contains(&i.Protect))
+    }
+
+    /// Makes the page writable (a private copy of the image page), writes, and puts the protection back.
+    fn write_readonly(&self, addr: u64, data: &[u8]) -> bool {
+        let mut old = PAGE_PROTECTION_FLAGS(0);
+        unsafe {
+            if VirtualProtectEx(self.handle, addr as *const c_void, data.len(), PAGE_READWRITE, &mut old).is_err() {
+                return false;
+            }
+            let ok = self.write(addr, data);
+            let mut ignored = PAGE_PROTECTION_FLAGS(0);
+            let _ = VirtualProtectEx(self.handle, addr as *const c_void, data.len(), old, &mut ignored);
+            ok
+        }
     }
 
     fn read(&self, addr: u64, len: usize) -> Option<Vec<u8>> {

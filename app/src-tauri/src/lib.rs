@@ -448,7 +448,8 @@ async fn launch(app: &AppHandle, settings: Settings) -> Result<(), String> {
 #[cfg(not(target_os = "macos"))]
 async fn launch(app: &AppHandle, settings: Settings) -> Result<(), String> {
     emit(app, "step", t("step_launching"));
-    let patcher = patcher::Patcher::new(&settings.server.public_key, settings.server.region_group)?;
+    let news = patcher::news_url(&settings.server.address);
+    let patcher = patcher::Patcher::new(&settings.server.public_key, settings.server.region_group, news.as_deref())?;
     let mut child = game::spawn(&settings)?;
     let app = app.clone();
     std::thread::spawn(move || {
