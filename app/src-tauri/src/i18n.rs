@@ -82,6 +82,7 @@ const MESSAGES: &[(&str, Texts)] = &[
     ("no_patch_notes", ["pas de notes de mise à jour (HTTP {})", "no patch notes (HTTP {})", "sin notas del parche (HTTP {})", "sem notas de atualização (HTTP {})"]),
     ("addons_no_game", ["choisissez d'abord le dossier du jeu", "choose the game folder first", "elige primero la carpeta del juego", "escolha primeiro a pasta do jogo"]),
     ("addons_unknown", ["l'addon {} n'est plus dans la liste du serveur", "the addon {} is no longer in the server's list", "el addon {} ya no está en la lista del servidor", "o addon {} não está mais na lista do servidor"]),
+    ("unknown_game", ["jeu inconnu : {}", "unknown game: {}", "juego desconocido: {}", "jogo desconhecido: {}"]),
     ("unexpected_site", ["réponse inattendue du site", "unexpected answer from the website", "respuesta inesperada del sitio", "resposta inesperada do site"]),
     // PC checks and setup
     ("wine_system", ["Wine (système)", "Wine (system)", "Wine (sistema)", "Wine (sistema)"]),

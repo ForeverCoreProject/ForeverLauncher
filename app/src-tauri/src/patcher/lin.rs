@@ -52,7 +52,7 @@ impl Memory for ProcessMemory {
     /// /proc/<pid>/mem writes through the protection, so `write_readonly` is the plain `write`.
     fn image_regions(&self) -> Vec<(u64, u64)> {
         let Ok(maps) = std::fs::read_to_string(format!("/proc/{}/maps", self.pid)) else { return Vec::new() };
-        let exes: Vec<String> = crate::config::CLIENT_EXES.iter().map(|e| format!("/{}", e.to_lowercase())).collect();
+        let exes: Vec<String> = crate::games::known_exes().iter().map(|e| format!("/{}", e.to_lowercase())).collect();
         maps.lines()
             .filter_map(|line| {
                 let mut f = line.split_whitespace();
@@ -107,11 +107,12 @@ fn is_client(pid: u32) -> bool {
     if (argv0.ends_with("/wowb.exe") || argv0 == "wowb.exe") && exe.starts_with("wine") {
         return true;
     }
+    let exes: Vec<String> = crate::games::known_exes().iter().map(|e| format!("/{}", e.to_lowercase())).collect();
     std::fs::read_to_string(format!("/proc/{pid}/maps"))
         .map(|m| {
             m.lines().any(|l| {
                 let l = l.trim_end().to_lowercase();
-                crate::config::CLIENT_EXES.iter().any(|e| l.ends_with(&format!("/{}", e.to_lowercase())))
+                exes.iter().any(|e| l.ends_with(e.as_str()))
             })
         })
         .unwrap_or(false)

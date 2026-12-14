@@ -133,9 +133,10 @@ impl Memory for ProcessMemory {
     }
 }
 
-/// The running Wow.exe / WowB.exe using the most memory.
+/// The running game (any known game's executable: Wow.exe / WowB.exe for WoW Forever) using the most memory.
 pub fn find_client() -> Option<ProcessMemory> {
     let mut best: Option<(u64, ProcessMemory)> = None;
+    let exes = crate::games::known_exes();
     unsafe {
         let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).ok()?;
         let mut entry = PROCESSENTRY32W { dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
@@ -143,7 +144,7 @@ pub fn find_client() -> Option<ProcessMemory> {
         while ok {
             let len = entry.szExeFile.iter().position(|c| *c == 0).unwrap_or(entry.szExeFile.len());
             let name = String::from_utf16_lossy(&entry.szExeFile[..len]);
-            if crate::config::CLIENT_EXES.iter().any(|e| name.eq_ignore_ascii_case(e)) {
+            if exes.iter().any(|e| name.eq_ignore_ascii_case(e)) {
                 if let Some(p) = ProcessMemory::open(entry.th32ProcessID) {
                     let rss = p.rss();
                     if best.as_ref().map_or(true, |(r, _)| rss > *r) {

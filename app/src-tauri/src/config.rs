@@ -1,5 +1,6 @@
 //! Settings (game folder, language, Linux runner...), server definition and the saved login session.
 
+use crate::games::{self, Client, Game};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -12,7 +13,7 @@ pub const CA_PEM: &str = include_str!(concat!(env!("OUT_DIR"), "/forever_root_ca
 #[serde(default, rename_all = "camelCase")]
 pub struct Server {
     pub name: String,
-    /// Host name the client and the certificate use.
+    /// Host name the client and the certificate use: the chosen game's portal unless the player changed it.
     pub portal: String,
     /// Where that host name really is (IP or DNS name of the server).
     pub address: String,
@@ -35,7 +36,7 @@ impl Default for Server {
     fn default() -> Self {
         Self {
             name: built_in(option_env!("FOREVER_SERVER_NAME"), "Forever"),
-            portal: "trinity.actual.battle.net".into(),
+            portal: games::forever().client.portal,
             address: built_in(option_env!("FOREVER_SERVER_ADDRESS"), "127.0.0.1"),
             bnet_port: 1119,
             rest_port: 8081,
@@ -70,12 +71,15 @@ impl Default for LinuxSettings {
     }
 }
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Settings {
     pub server: Server,
-    /// The game folder: `_forever_` (Wow.exe) since client 70790, `_classic_beta_` (WowB.exe) before; on macOS the
-    /// folder holding the game .app.
+    /// The game Play starts, an id of the website's `/api/games` (games.rs); "forever" by default.
+    pub game: String,
+    /// The game folder: for WoW Forever `_forever_` (Wow.exe) since client 70790, `_classic_beta_` (WowB.exe)
+    /// before; on macOS the folder holding the game .app. One folder for every game: switching games looks for the new
+    /// one's folder again (TODO: remember a folder per game).
     pub game_dir: String,
     /// textLocale / audioLocale, e.g. frFR.
     pub locale: String,
@@ -86,6 +90,21 @@ pub struct Settings {
     pub hide_while_playing: bool,
     /// The game account Play logs in with (a name from the login's game accounts, e.g. 1#2); empty: the first.
     pub game_account: String,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            server: Server::default(),
+            game: games::DEFAULT_ID.into(),
+            game_dir: String::new(),
+            locale: String::new(),
+            language: String::new(),
+            linux: LinuxSettings::default(),
+            hide_while_playing: false,
+            game_account: String::new(),
+        }
+    }
 }
 
 /// Login kept between launches: the 30-day launcher token of the bnetserver, never the password.
@@ -133,16 +152,12 @@ fn write_private(path: &Path, data: &[u8]) -> std::io::Result<()> {
 impl Settings {
     pub fn load() -> Self {
         let mut s: Settings = read_json(&config_dir().join("settings.json")).unwrap_or_default();
-        s.game_dir = resolve_game_dir(&s.game_dir);
-        // An empty folder, or a saved one where the game is not (moved, or a wrong pick before this fix): look again,
-        // and keep what was saved when nothing is found, so the settings still show it.
-        if s.game_dir.is_empty() || !game_binary(Path::new(&s.game_dir)).exists() {
-            if let Some(found) = detect_game_dir() {
-                s.game_dir = found;
-            }
+        if s.game.is_empty() {
+            s.game = games::DEFAULT_ID.into();
         }
+        s.find_game();
         if s.locale.is_empty() {
-            s.locale = installed_locale(Path::new(&s.game_dir)).unwrap_or_else(|| "enUS".into());
+            s.locale = installed_locale(Path::new(&s.game_dir), &s.client()).unwrap_or_else(|| "enUS".into());
         }
         #[cfg(target_os = "linux")]
         {
@@ -160,9 +175,43 @@ impl Settings {
         write_private(&config_dir().join("settings.json"), &serde_json::to_vec_pretty(self).unwrap())
     }
 
-    /// Wow.exe / WowB.exe (Windows, Linux/Wine) or the game .app (macOS).
+    /// The chosen game, or the default one when the website no longer offers it.
+    pub fn game_def(&self) -> Game {
+        games::get(&self.game)
+    }
+
+    /// How the chosen game's client is found.
+    pub fn client(&self) -> Client {
+        self.game_def().client
+    }
+
+    /// The game folder for the chosen game: the saved one resolved, or, when it is empty or the game is not there
+    /// (moved, a wrong pick, another game's folder), looked for again; what was saved is kept when nothing is found,
+    /// so the settings still show it.
+    pub fn find_game(&mut self) {
+        let client = self.client();
+        self.game_dir = resolve_game_dir(&self.game_dir, &client);
+        if self.game_dir.is_empty() || !game_binary(Path::new(&self.game_dir), &client).exists() {
+            if let Some(found) = detect_game_dir(&client) {
+                self.game_dir = found;
+            }
+        }
+    }
+
+    /// Switches to game `id`: its portal unless the player had set their own, and its game folder.
+    pub fn select_game(&mut self, id: &str) {
+        let before = self.game_def();
+        self.game = id.to_string();
+        let after = self.game_def();
+        if self.server.portal.is_empty() || self.server.portal == before.client.portal {
+            self.server.portal = after.client.portal.clone();
+        }
+        self.find_game();
+    }
+
+    /// Wow.exe / WowB.exe for WoW Forever (Windows, Linux/Wine) or the game .app (macOS).
     pub fn exe(&self) -> PathBuf {
-        game_binary(Path::new(&self.game_dir))
+        game_binary(Path::new(&self.game_dir), &self.client())
     }
 
     pub fn game_found(&self) -> bool {
@@ -184,28 +233,20 @@ impl Session {
     }
 }
 
-/// Battle.net products of the Forever client: `wowf` since 1.60.1.70790 (`_forever_`), `wow_classic_beta` before.
-const PRODUCTS: [&str; 2] = ["wowf", "wow_classic_beta"];
-
-/// Game executables (Windows, Linux/Wine), newest layout first.
-pub const CLIENT_EXES: [&str; 2] = ["Wow.exe", "WowB.exe"];
-
-/// Game folders under "World of Warcraft", newest layout first.
-const GAME_DIRS: [&str; 2] = ["_forever_", "_classic_beta_"];
-
-fn is_forever_row(line: &str) -> bool {
-    line.split('|').any(|f| PRODUCTS.contains(&f))
+/// A .build.info row of the game (its Product column is one of the game's Battle.net products).
+fn is_game_row(line: &str, client: &Client) -> bool {
+    line.split('|').any(|f| client.products.iter().any(|p| p == f))
 }
 
 /// Language the client was installed with, from the Tags column of .build.info next to the game folder.
-pub fn installed_locale(game_dir: &Path) -> Option<String> {
+pub fn installed_locale(game_dir: &Path, client: &Client) -> Option<String> {
     let info = std::fs::read_to_string(game_dir.parent()?.join(".build.info")).ok()?;
-    let line = info.lines().find(|l| is_forever_row(l))?;
+    let line = info.lines().find(|l| is_game_row(l, client))?;
     LOCALES.iter().find(|l| line.contains(&format!("{l} text"))).map(|l| l.to_string())
 }
 
 /// Full client version (e.g. 1.60.1.70450), from the Version column of .build.info next to the game folder.
-pub fn installed_version(game_dir: &Path) -> Option<String> {
+pub fn installed_version(game_dir: &Path, client: &Client) -> Option<String> {
     let info = std::fs::read_to_string(game_dir.parent()?.join(".build.info")).ok()?;
     let mut lines = info.lines();
     let header: Vec<&str> = lines.next()?.split('|').map(|c| c.split('!').next().unwrap_or("")).collect();
@@ -213,27 +254,32 @@ pub fn installed_version(game_dir: &Path) -> Option<String> {
     let product = header.iter().position(|c| *c == "Product")?;
     lines
         .map(|l| l.split('|').collect::<Vec<_>>())
-        .find(|row| row.get(product).is_some_and(|p| PRODUCTS.contains(p)))
+        .find(|row| row.get(product).is_some_and(|p| client.products.iter().any(|x| x == p)))
         .and_then(|row| row.get(version).map(|v| v.to_string()))
         .filter(|v| !v.is_empty())
 }
 
 #[cfg(not(target_os = "macos"))]
-fn game_binary(dir: &Path) -> PathBuf {
-    CLIENT_EXES
+fn game_binary(dir: &Path, client: &Client) -> PathBuf {
+    client
+        .exes
         .iter()
         .map(|exe| dir.join(exe))
         .find(|p| p.exists())
-        .unwrap_or_else(|| dir.join(CLIENT_EXES[0]))
+        .unwrap_or_else(|| dir.join(client.exes.first().map(String::as_str).unwrap_or("Wow.exe")))
 }
 
 /// Re-signed copy of the game app that the launcher starts on macOS (see macos.rs), next to the original.
 #[cfg(target_os = "macos")]
 pub const MAC_COPY_NAME: &str = "World of Warcraft Forever.app";
 
-/// The first .app in the folder (the Classic beta app name is not fixed), other than the launcher's copy.
+/// The game's own .app when the game names one and it is there, else the first .app in the folder (the Classic beta
+/// app name is not fixed), other than the launcher's copy.
 #[cfg(target_os = "macos")]
-fn game_binary(dir: &Path) -> PathBuf {
+fn game_binary(dir: &Path, client: &Client) -> PathBuf {
+    if let Some(app) = client.mac_app.as_deref().map(|a| dir.join(a)).filter(|p| p.exists()) {
+        return app;
+    }
     std::fs::read_dir(dir)
         .ok()
         .and_then(|d| {
@@ -252,10 +298,10 @@ fn game_binary(dir: &Path) -> PathBuf {
         .unwrap_or_else(|| dir.join("World of Warcraft.app"))
 }
 
-/// The game folder for what the player typed or picked: the `_forever_` folder itself, the "World of Warcraft"
-/// folder above it (the install location Battle.net shows), or Wow.exe / WowB.exe. Quotes and spaces around a pasted
-/// path are dropped. A path where no game is found comes back as typed, so the settings still show it.
-pub fn resolve_game_dir(input: &str) -> String {
+/// The game folder for what the player typed or picked: the game folder itself (`_forever_`...), the "World of
+/// Warcraft" folder above it (the install location Battle.net shows), or the game's executable. Quotes and spaces
+/// around a pasted path are dropped. A path where no game is found comes back as typed, so the settings still show it.
+pub fn resolve_game_dir(input: &str, client: &Client) -> String {
     let typed = input.trim().trim_matches('"').trim();
     if typed.is_empty() {
         return String::new();
@@ -264,16 +310,16 @@ pub fn resolve_game_dir(input: &str) -> String {
     let is_exe = path
         .file_name()
         .map(|n| n.to_string_lossy().to_ascii_lowercase())
-        .is_some_and(|n| CLIENT_EXES.iter().any(|e| e.to_ascii_lowercase() == n));
+        .is_some_and(|n| client.exes.iter().any(|e| e.to_ascii_lowercase() == n));
     if is_exe && path.is_file() {
         if let Some(parent) = path.parent() {
             return parent.to_string_lossy().into_owned();
         }
     }
     // The game folders below come first: on macOS the "World of Warcraft" folder holds other apps than the game.
-    for d in GAME_DIRS {
+    for d in &client.game_dirs {
         let child = path.join(d);
-        if game_binary(&child).exists() {
+        if game_binary(&child, client).exists() {
             return child.to_string_lossy().into_owned();
         }
     }
@@ -310,7 +356,8 @@ fn product_db_paths(db: &[u8]) -> Vec<String> {
     paths
 }
 
-fn detect_game_dir() -> Option<String> {
+fn detect_game_dir(client: &Client) -> Option<String> {
+    let game_dirs = &client.game_dirs;
     let mut candidates: Vec<PathBuf> = Vec::new();
     #[cfg(windows)]
     {
@@ -319,7 +366,7 @@ fn detect_game_dir() -> Option<String> {
         if let Ok(db) = std::fs::read(program_data.join("Battle.net").join("Agent").join("product.db")) {
             for root in product_db_paths(&db) {
                 let root = PathBuf::from(root);
-                for d in GAME_DIRS {
+                for d in game_dirs {
                     candidates.push(root.join(d));
                 }
                 candidates.push(root);
@@ -329,7 +376,7 @@ fn detect_game_dir() -> Option<String> {
         for letter in 'C'..='Z' {
             let drive = format!("{letter}:\\");
             for base in ["Program Files (x86)", "Program Files", "", "Games", "Battle.net"] {
-                for d in GAME_DIRS {
+                for d in game_dirs {
                     candidates.push(Path::new(&drive).join(base).join("World of Warcraft").join(d));
                 }
             }
@@ -337,7 +384,7 @@ fn detect_game_dir() -> Option<String> {
     }
     #[cfg(target_os = "macos")]
     for root in ["/Applications/World of Warcraft", &home().join("Applications/World of Warcraft").to_string_lossy()] {
-        for d in GAME_DIRS {
+        for d in game_dirs {
             candidates.push(Path::new(root).join(d));
         }
     }
@@ -351,7 +398,7 @@ fn detect_game_dir() -> Option<String> {
                         if let Some(exe) = line.trim().strip_prefix("exe:") {
                             let exe = exe.trim().trim_matches(|c| c == '\'' || c == '"');
                             let lower = exe.to_ascii_lowercase();
-                            if CLIENT_EXES.iter().any(|e| lower.ends_with(&format!("/{}", e.to_ascii_lowercase()))) {
+                            if client.exes.iter().any(|e| lower.ends_with(&format!("/{}", e.to_ascii_lowercase()))) {
                                 if let Some(parent) = Path::new(exe).parent() {
                                     candidates.push(parent.to_path_buf());
                                 }
@@ -362,17 +409,29 @@ fn detect_game_dir() -> Option<String> {
             }
         }
         for base in ["Games/battlenet/drive_c/Program Files (x86)/World of Warcraft", "Games/World of Warcraft"] {
-            for d in GAME_DIRS {
+            for d in game_dirs {
                 candidates.push(home().join(base).join(d));
             }
         }
     }
-    candidates.into_iter().find(|p| game_binary(p).exists()).map(|p| p.to_string_lossy().into_owned())
+    candidates.into_iter().find(|p| game_binary(p, client).exists()).map(|p| p.to_string_lossy().into_owned())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn forever() -> Client {
+        games::forever().client
+    }
+
+    /// The deploy repository's Cataclysm Classic entry.
+    fn cata() -> Client {
+        serde_json::from_value(serde_json::json!({"products":["wow_classic"],"gameDirs":["_classic_"],
+            "exes":["WowClassic.exe"],"macApp":"World of Warcraft Classic.app","build":60895,
+            "portal":"trinity.actual.battle.net"}))
+        .unwrap()
+    }
 
     fn install(root: &Path, game: &str) -> PathBuf {
         let dir = root.join("World of Warcraft").join(game);
@@ -393,24 +452,24 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let game = install(tmp.path(), "_forever_");
         let root = game.parent().unwrap();
-        assert_eq!(resolve_game_dir(&s(root)), s(&game));
+        assert_eq!(resolve_game_dir(&s(root), &forever()), s(&game));
         let sep = std::path::MAIN_SEPARATOR;
-        assert_eq!(resolve_game_dir(&format!("{}{sep}", s(root))), s(&game));
-        assert_eq!(resolve_game_dir(&format!("  \"{}\" ", s(root))), s(&game));
+        assert_eq!(resolve_game_dir(&format!("{}{sep}", s(root)), &forever()), s(&game));
+        assert_eq!(resolve_game_dir(&format!("  \"{}\" ", s(root)), &forever()), s(&game));
     }
 
     #[test]
     fn the_game_folder_itself_is_kept() {
         let tmp = tempfile::tempdir().unwrap();
         let game = install(tmp.path(), "_forever_");
-        assert_eq!(resolve_game_dir(&s(&game)), s(&game));
+        assert_eq!(resolve_game_dir(&s(&game), &forever()), s(&game));
     }
 
     #[test]
     fn the_older_classic_beta_layout_resolves_too() {
         let tmp = tempfile::tempdir().unwrap();
         let game = install(tmp.path(), "_classic_beta_");
-        assert_eq!(resolve_game_dir(&s(game.parent().unwrap())), s(&game));
+        assert_eq!(resolve_game_dir(&s(game.parent().unwrap()), &forever()), s(&game));
     }
 
     #[cfg(not(target_os = "macos"))]
@@ -418,7 +477,7 @@ mod tests {
     fn the_exe_itself_resolves_to_its_folder() {
         let tmp = tempfile::tempdir().unwrap();
         let game = install(tmp.path(), "_forever_");
-        assert_eq!(resolve_game_dir(&s(&game.join("Wow.exe"))), s(&game));
+        assert_eq!(resolve_game_dir(&s(&game.join("Wow.exe")), &forever()), s(&game));
     }
 
     fn field(tag: u8, text: &str) -> Vec<u8> {
@@ -460,7 +519,82 @@ mod tests {
     #[test]
     fn a_folder_without_the_game_comes_back_as_typed() {
         let tmp = tempfile::tempdir().unwrap();
-        assert_eq!(resolve_game_dir(&s(tmp.path())), s(tmp.path()));
-        assert_eq!(resolve_game_dir("   "), "");
+        assert_eq!(resolve_game_dir(&s(tmp.path()), &forever()), s(tmp.path()));
+        assert_eq!(resolve_game_dir("   ", &forever()), "");
+    }
+
+    /// A Cataclysm Classic install beside a WoW Forever one, as Battle.net lays them out.
+    fn install_cata(root: &Path) -> PathBuf {
+        let dir = root.join("World of Warcraft").join("_classic_");
+        std::fs::create_dir_all(&dir).unwrap();
+        #[cfg(not(target_os = "macos"))]
+        std::fs::write(dir.join("WowClassic.exe"), b"").unwrap();
+        #[cfg(target_os = "macos")]
+        {
+            // the named app wins over an .app sorting before it
+            std::fs::create_dir_all(dir.join("A Helper.app")).unwrap();
+            std::fs::create_dir_all(dir.join("World of Warcraft Classic.app")).unwrap();
+        }
+        dir
+    }
+
+    #[test]
+    fn another_game_is_found_in_its_own_folder_and_not_mistaken_for_forever() {
+        let tmp = tempfile::tempdir().unwrap();
+        let classic = install_cata(tmp.path());
+        let root = classic.parent().unwrap();
+        assert_eq!(resolve_game_dir(&s(root), &cata()), s(&classic));
+        // WoW Forever is not installed there: the folder comes back as typed
+        assert_eq!(resolve_game_dir(&s(root), &forever()), s(root));
+        let forever_dir = install(tmp.path(), "_forever_");
+        assert_eq!(resolve_game_dir(&s(root), &forever()), s(&forever_dir));
+        assert_eq!(resolve_game_dir(&s(root), &cata()), s(&classic));
+        #[cfg(not(target_os = "macos"))]
+        {
+            assert_eq!(game_binary(&classic, &cata()), classic.join("WowClassic.exe"));
+            assert_eq!(resolve_game_dir(&s(&classic.join("WowClassic.exe")), &cata()), s(&classic));
+            // Forever's Wow.exe is not Cataclysm Classic's executable
+            assert_eq!(resolve_game_dir(&s(&forever_dir.join("Wow.exe")), &cata()), s(&forever_dir.join("Wow.exe")));
+        }
+        #[cfg(target_os = "macos")]
+        assert_eq!(game_binary(&classic, &cata()), classic.join("World of Warcraft Classic.app"));
+    }
+
+    #[test]
+    fn version_and_language_come_from_the_games_own_build_info_row() {
+        let tmp = tempfile::tempdir().unwrap();
+        let classic = install_cata(tmp.path());
+        let forever_dir = install(tmp.path(), "_forever_");
+        std::fs::write(
+            classic.parent().unwrap().join(".build.info"),
+            "Branch!STRING:0|Active!DEC:1|Version!STRING:0|Product!STRING:0|Tags!STRING:0\n\
+             us|1|1.60.1.70790|wowf|Windows x86_64 US? deDE speech?:Windows x86_64 US? deDE text?\n\
+             us|1|4.4.2.60895|wow_classic|Windows x86_64 US? frFR speech?:Windows x86_64 US? frFR text?\n",
+        )
+        .unwrap();
+        assert_eq!(installed_version(&classic, &cata()).as_deref(), Some("4.4.2.60895"));
+        assert_eq!(installed_version(&forever_dir, &forever()).as_deref(), Some("1.60.1.70790"));
+        assert_eq!(installed_locale(&classic, &cata()).as_deref(), Some("frFR"));
+        assert_eq!(installed_locale(&forever_dir, &forever()).as_deref(), Some("deDE"));
+    }
+
+    #[test]
+    fn a_new_install_plays_forever_and_switching_games_follows_the_portal_unless_set_by_hand() {
+        let defaults = Settings::default();
+        assert_eq!(defaults.game, "forever");
+        assert_eq!(defaults.server.portal, "trinity.actual.battle.net");
+        // settings saved before games existed read as WoW Forever
+        let old: Settings = serde_json::from_str(r#"{"gameDir":"","locale":"enUS"}"#).unwrap();
+        assert_eq!(old.game, "forever");
+        assert_eq!(old.client(), forever());
+        // a game the launcher does not know (not offered, or not fetched yet) is found as WoW Forever
+        let mut s = Settings { game: "not-offered".into(), ..Settings::default() };
+        assert_eq!(s.client(), forever());
+        s.server.portal = "my.portal.example".into();
+        s.select_game("forever");
+        assert_eq!(s.server.portal, "my.portal.example", "a portal set by hand stays");
+        s.server.portal = String::new();
+        s.select_game("forever");
+        assert_eq!(s.server.portal, "trinity.actual.battle.net");
     }
 }
