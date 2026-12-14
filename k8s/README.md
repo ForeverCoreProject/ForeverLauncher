@@ -120,9 +120,13 @@ kubectl --context forever -n forever create secret generic curseforge --from-fil
 ## Breaking News
 
 The game downloads the Breaking News box on the login and character screens from
-`breaking-news.support.blizzard.com/service/…`. When a player's PC sends that name to this website (plain HTTP on
-port 80: the game refuses the server's own certificate), `/service/…` answers with the server's news, read from the
-optional ConfigMap `forever-breaking-news` (`web/app/breakingnews.py`). It is not in git, so an apply never puts old
+`https://breaking-news.support.blizzard.com/service/…`. When the launcher starts the game it overwrites that URL in
+the game's memory with `http://<server address>/service/%s/%s/%s/%s` (`app/src-tauri/src/patcher`, and
+`app/macos/keypatch.c` on macOS): nothing on disk or in the hosts file changes, so retail keeps Blizzard's news. Plain
+HTTP, because the download refuses the server's own certificate; the address must fit the client's string (35
+characters at most, an IP or a short name). Port 80 on that address is the game NLB's port `news`, which ForeverCore's
+`game-lb.yaml` sends to this pod (`web.yaml` labels it `forever.game/public` and names its port `news`). `/service/…`
+answers with the server's news, read from the optional ConfigMap `forever-breaking-news` (`web/app/breakingnews.py`). It is not in git, so an apply never puts old
 news back; with no ConfigMap, or an empty one, the box is not shown.
 
 ```sh
@@ -138,8 +142,8 @@ again. Players see the change the next time the login or character screen downlo
 game's SimpleHTML frame, not a browser: `h1`–`h3`, `p`, `br`, `a` and `align=` work, colors are
 `|cffRRGGBB…|r` and icons `|TInterface\Icons\<name>:<size>|t`; `img`, `b`, `font`, CSS and scripts do not.
 
-Check what the game will get:
+Check what the game will get (the client asks for `/service/wow-forever-client/live/<region>/<locale>`):
 
 ```sh
-curl -s http://<website>/service/wow_forever/public/us/enUS
+curl -s http://<server address>/service/wow-forever-client/live/us/en-US
 ```

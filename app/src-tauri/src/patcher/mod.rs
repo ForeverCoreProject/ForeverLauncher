@@ -4,6 +4,11 @@
 //! u32 id (1..12), 32-byte key, u8 flag, 3 bytes padding. The server signs EnterEncryptedMode with the key of
 //! `Network.EnterEncryptedModeRegionGroup` (8), so that entry gets the server's key. Same logic as the official
 //! forever-launcher-linux.py, except that the first padding byte is ignored (7f on Windows, 00 or 07 under Proton).
+//!
+//! It also points the game's Breaking News download (the box on the login and character screens) at the server:
+//! the client's format string `https://breaking-news.support.blizzard.com/service/%s/%s/%s/%s` is overwritten in the
+//! running game only, so nothing on disk or in the hosts file changes and retail keeps Blizzard's news. macOS does
+//! the same from inside the game (app/macos/keypatch.c, FOREVER_NEWS_URL), with the URL from [`news_url`].
 
 #[cfg(not(windows))]
 mod lin;
@@ -46,6 +51,14 @@ pub trait Memory {
     fn regions(&self) -> Vec<(u64, u64)>;
     fn read(&self, addr: u64, len: usize) -> Option<Vec<u8>>;
     fn write(&self, addr: u64, data: &[u8]) -> bool;
+    /// Readable regions of the game's own image (where its constant strings are), for the news URL.
+    fn image_regions(&self) -> Vec<(u64, u64)> {
+        Vec::new()
+    }
+    /// Writes into a read-only page of the image (the page becomes a private copy of this process).
+    fn write_readonly(&self, addr: u64, data: &[u8]) -> bool {
+        self.write(addr, data)
+    }
     fn alive(&self) -> bool;
     fn pid(&self) -> u32;
 }
@@ -68,6 +81,29 @@ pub struct Patcher {
     keys: Vec<[u8; 32]>,
     new_key: [u8; 32],
     group: usize,
+    /// The replacement news URL, NUL-padded to the stock string's length; None: Blizzard's news.
+    news: Option<Vec<u8>>,
+}
+
+/// The client's Breaking News URL, as a whole C string (the NUL before it is checked separately).
+const NEWS_STOCK: &[u8] = b"https://breaking-news.support.blizzard.com/service/%s/%s/%s/%s\0";
+/// How long after the game starts the stock URL is looked for (the login screen asks for the news after that).
+const NEWS_WINDOW: Duration = Duration::from_secs(60);
+
+/// The Breaking News URL for a server: the website's `/service/…` on the server address, plain HTTP on port 80
+/// (the download refuses the server's own certificate). None when it would not fit in the client's string.
+pub fn news_url(address: &str) -> Option<String> {
+    let address = address.trim();
+    if address.is_empty() || !address.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == ':') {
+        return None;
+    }
+    let url = format!("http://{address}/service/%s/%s/%s/%s");
+    (url.len() < NEWS_STOCK.len()).then_some(url)
+}
+
+/// Every whole-string copy of the stock URL in `buf` (a NUL, or the buffer start when `at_start`, before it).
+fn news_hits(buf: &[u8], at_start: bool) -> Vec<usize> {
+    memmem::find_iter(buf, NEWS_STOCK).filter(|&i| if i == 0 { at_start } else { buf[i - 1] == 0 }).collect()
 }
 
 fn hex32(s: &str) -> Option<[u8; 32]> {
@@ -75,12 +111,41 @@ fn hex32(s: &str) -> Option<[u8; 32]> {
 }
 
 impl Patcher {
-    pub fn new(public_key: &str, region_group: u32) -> Result<Self, String> {
+    pub fn new(public_key: &str, region_group: u32, news_url: Option<&str>) -> Result<Self, String> {
         let new_key = hex32(public_key).ok_or(t("bad_public_key"))?;
         if !(2..=12).contains(&region_group) || region_group == 9 {
             return Err(t("bad_region_group").into());
         }
-        Ok(Self { keys: KNOWN_KEYS.iter().map(|k| hex32(k).unwrap()).collect(), new_key, group: region_group as usize })
+        let news = news_url.filter(|u| u.len() < NEWS_STOCK.len()).map(|u| {
+            let mut b = u.as_bytes().to_vec();
+            b.resize(NEWS_STOCK.len(), 0);
+            b
+        });
+        Ok(Self { keys: KNOWN_KEYS.iter().map(|k| hex32(k).unwrap()).collect(), new_key, group: region_group as usize, news })
+    }
+
+    /// Overwrites the stock news URL in the game's image. Returns how many copies were replaced: 0 when it is not
+    /// there (yet: a packed client may only unpack its strings after starting).
+    fn patch_news(&self, mem: &dyn Memory) -> usize {
+        let Some(repl) = &self.news else { return 0 };
+        let mut done = 0;
+        for (lo, hi) in mem.image_regions() {
+            let mut off = lo;
+            while off < hi {
+                let take = CHUNK.min((hi - off) as usize);
+                let Some(buf) = mem.read(off, take) else { break };
+                for i in news_hits(&buf, off == lo) {
+                    if mem.write_readonly(off + i as u64, repl) {
+                        done += 1;
+                    }
+                }
+                if take < CHUNK || buf.len() < take {
+                    break;
+                }
+                off += (CHUNK - NEWS_STOCK.len()) as u64;
+            }
+        }
+        done
     }
 
     fn state(&self, mem: &dyn Memory, array: u64) -> State {
@@ -157,6 +222,11 @@ impl Patcher {
         let mut store: Option<u64> = None;
         let mut last_switch = Instant::now();
         let mut said_waiting = false;
+        // the news URL: the process being searched, since when, the last try, and whether it is settled
+        let mut news_pid: Option<u32> = None;
+        let mut news_since = Instant::now();
+        let mut news_tried: Option<Instant> = None;
+        let mut news_settled = self.news.is_none();
         loop {
             if !mem.alive() {
                 if let Some(other) = switch(mem.as_ref()) {
@@ -165,6 +235,24 @@ impl Patcher {
                 }
                 emit(Event::Closed);
                 return;
+            }
+            // the news URL, once per game process (Linux switches from the Wine launcher process to the game),
+            // tried every half second for NEWS_WINDOW: the login screen asks for the news after that
+            if self.news.is_some() && news_pid != Some(mem.pid()) {
+                news_pid = Some(mem.pid());
+                news_since = Instant::now();
+                news_tried = None;
+                news_settled = false;
+            }
+            if !news_settled && news_tried.is_none_or(|at| at.elapsed() >= Duration::from_millis(500)) {
+                news_tried = Some(Instant::now());
+                if self.patch_news(mem.as_ref()) > 0 {
+                    emit(Event::Log(t("news_redirected").into()));
+                    news_settled = true;
+                } else if news_since.elapsed() >= NEWS_WINDOW {
+                    emit(Event::Log(t("news_not_found").into()));
+                    news_settled = true;
+                }
             }
             if let Some(array) = store {
                 match self.state(mem.as_ref(), array) {
@@ -219,5 +307,100 @@ impl Patcher {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::RefCell;
+
+    /// One image region at `base`, with every write recorded.
+    struct FakeImage {
+        base: u64,
+        bytes: RefCell<Vec<u8>>,
+        writes: RefCell<usize>,
+    }
+
+    impl Memory for FakeImage {
+        fn regions(&self) -> Vec<(u64, u64)> {
+            Vec::new()
+        }
+        fn image_regions(&self) -> Vec<(u64, u64)> {
+            vec![(self.base, self.base + self.bytes.borrow().len() as u64)]
+        }
+        fn read(&self, addr: u64, len: usize) -> Option<Vec<u8>> {
+            let b = self.bytes.borrow();
+            let lo = (addr - self.base) as usize;
+            (lo < b.len()).then(|| b[lo..(lo + len).min(b.len())].to_vec())
+        }
+        fn write(&self, addr: u64, data: &[u8]) -> bool {
+            let lo = (addr - self.base) as usize;
+            self.bytes.borrow_mut()[lo..lo + data.len()].copy_from_slice(data);
+            *self.writes.borrow_mut() += 1;
+            true
+        }
+        fn alive(&self) -> bool {
+            true
+        }
+        fn pid(&self) -> u32 {
+            1
+        }
+    }
+
+    const STOCK: &str = "https://breaking-news.support.blizzard.com/service/%s/%s/%s/%s";
+    const KEY: &str = "02596F0D0C061A8B30745988FD72C59E29EC367FB0F341F28E0F08D037BAFC69";
+
+    fn image(parts: &[&[u8]]) -> FakeImage {
+        FakeImage { base: 0x1000, bytes: RefCell::new(parts.concat()), writes: RefCell::new(0) }
+    }
+
+    fn c_string(mem: &FakeImage, at: usize) -> String {
+        let b = mem.bytes.borrow();
+        let end = b[at..].iter().position(|&c| c == 0).unwrap();
+        String::from_utf8(b[at..at + end].to_vec()).unwrap()
+    }
+
+    #[test]
+    fn news_url_is_plain_http_on_the_server_address_and_fits() {
+        assert_eq!(news_url("44.218.36.204").as_deref(), Some("http://44.218.36.204/service/%s/%s/%s/%s"));
+        assert_eq!(news_url(" play.example.com ").as_deref(), Some("http://play.example.com/service/%s/%s/%s/%s"));
+        // the stock string is 62 characters and "http://" + "/service/%s/%s/%s/%s" take 27: 35 for the address
+        assert!(news_url(&"a".repeat(35)).is_some());
+        assert!(news_url(&"a".repeat(36)).is_none());
+        for bad in ["", "evil.com/%n", "a b", "x/y"] {
+            assert!(news_url(bad).is_none(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn replaces_the_whole_stock_string_and_keeps_its_neighbours() {
+        let cn = b"https://breaking-news.support.battlenet.com.cn/service/%s/%s/%s/%s\0";
+        let mem = image(&[b"\0", cn, STOCK.as_bytes(), b"\0next string\0"]);
+        let url = news_url("44.218.36.204").unwrap();
+        let p = Patcher::new(KEY, 8, Some(&url)).unwrap();
+        assert_eq!(p.patch_news(&mem), 1);
+        let at = 1 + cn.len();
+        assert_eq!(c_string(&mem, at), url);
+        assert_eq!(c_string(&mem, 1), std::str::from_utf8(&cn[..cn.len() - 1]).unwrap());
+        assert_eq!(c_string(&mem, at + STOCK.len() + 1), "next string");
+        // nothing left to patch
+        assert_eq!(p.patch_news(&mem), 0);
+    }
+
+    #[test]
+    fn ignores_the_stock_url_as_the_tail_of_a_longer_string() {
+        let mem = image(&[b"\0xx", STOCK.as_bytes(), b"\0"]);
+        let p = Patcher::new(KEY, 8, news_url("1.2.3.4").as_deref()).unwrap();
+        assert_eq!(p.patch_news(&mem), 0);
+        assert_eq!(*mem.writes.borrow(), 0);
+    }
+
+    #[test]
+    fn without_a_news_url_nothing_is_written() {
+        let mem = image(&[b"\0", STOCK.as_bytes(), b"\0"]);
+        let p = Patcher::new(KEY, 8, None).unwrap();
+        assert_eq!(p.patch_news(&mem), 0);
+        assert_eq!(*mem.writes.borrow(), 0);
     }
 }

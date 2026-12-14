@@ -122,6 +122,8 @@ const MESSAGES: &[(&str, Texts)] = &[
     ("game_process", ["processus du jeu : PID {}", "game process: PID {}", "proceso del juego: PID {}", "processo do jogo: PID {}"]),
     ("key_written", ["clé du serveur écrite (groupe {})", "server key written (group {})", "clave del servidor escrita (grupo {})", "chave do servidor gravada (grupo {})"]),
     ("key_write_retry", ["écriture de la clé : {}, nouvel essai", "writing the key: {}, retrying", "escribiendo la clave: {}, reintentando", "gravando a chave: {}, tentando de novo"]),
+    ("news_redirected", ["Breaking News du jeu : celles du serveur", "game's Breaking News: the server's", "Breaking News del juego: las del servidor", "Breaking News do jogo: as do servidor"]),
+    ("news_not_found", ["Breaking News : adresse introuvable dans ce client, celles de Blizzard restent", "Breaking News: address not found in this client, Blizzard's stay", "Breaking News: dirección no encontrada en este cliente, quedan las de Blizzard", "Breaking News: endereço não encontrado neste cliente, ficam as da Blizzard"]),
     ("waiting_realm", ["en attente de l'entrée dans le royaume…", "waiting for the realm login…", "esperando la entrada al reino…", "aguardando a entrada no reino…"]),
     ("many_key_stores", ["{} magasins de clés à la fois : attente", "{} key stores at once: waiting", "{} almacenes de claves a la vez: esperando", "{} repositórios de chaves ao mesmo tempo: aguardando"]),
     // bot chat (Ollama)
