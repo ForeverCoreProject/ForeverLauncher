@@ -49,7 +49,7 @@ fn strings(list: &[&str]) -> Vec<String> {
     list.iter().map(|s| s.to_string()).collect()
 }
 
-/// WoW Forever (client 1.60.1): `wowf` / `_forever_` / Wow.exe since 70790, `wow_classic_beta` / `_classic_beta_` /
+/// WoW Forever (client 1.60.1): `wowf` / `_forever_` / Wow.exe (Wow-ARM64.exe on Windows on Arm) since 70790, `wow_classic_beta` / `_classic_beta_` /
 /// WowB.exe before. The same entry as the website's built-in list.
 pub fn forever() -> Game {
     Game {
@@ -61,7 +61,7 @@ pub fn forever() -> Game {
         client: Client {
             products: strings(&["wowf", "wow_classic_beta"]),
             game_dirs: strings(&["_forever_", "_classic_beta_"]),
-            exes: strings(&["Wow.exe", "WowB.exe"]),
+            exes: strings(&["Wow.exe", "Wow-ARM64.exe", "WowB.exe"]),
             mac_app: None,
             build: None,
             portal: "trinity.actual.battle.net".into(),
@@ -194,7 +194,7 @@ mod tests {
     fn deploy_file(cata_enabled: bool) -> serde_json::Value {
         json!([
             {"id":"forever","name":"WoW Forever","flavor":"forever","enabled":true,"realms":["forever"],
-             "client":{"products":["wowf","wow_classic_beta"],"gameDirs":["_forever_","_classic_beta_"],"exes":["Wow.exe","WowB.exe"],"portal":"trinity.actual.battle.net"}},
+             "client":{"products":["wowf","wow_classic_beta"],"gameDirs":["_forever_","_classic_beta_"],"exes":["Wow.exe","Wow-ARM64.exe","WowB.exe"],"portal":"trinity.actual.battle.net"}},
             {"id":"cata-classic","name":"Cataclysm Classic","flavor":"cata-classic","enabled":cata_enabled,"realms":["classic"],
              "client":{"products":["wow_classic"],"gameDirs":["_classic_"],"exes":["WowClassic.exe"],"macApp":"World of Warcraft Classic.app","build":60895,"portal":"trinity.actual.battle.net"}}
         ])
@@ -271,11 +271,11 @@ mod tests {
     #[test]
     fn get_falls_back_to_the_default_game_and_exes_cover_every_known_game() {
         assert_eq!(get("cata-classic"), forever(), "a game the launcher does not know is the default one");
-        assert_eq!(known_exes(), ["Wow.exe", "WowB.exe"]);
+        assert_eq!(known_exes(), ["Wow.exe", "Wow-ARM64.exe", "WowB.exe"]);
         set_known(enabled(&deploy_file(true)));
         assert_eq!(get("cata-classic").name, "Cataclysm Classic");
         assert_eq!(get("gone").id, DEFAULT_ID);
-        assert_eq!(known_exes(), ["Wow.exe", "WowB.exe", "WowClassic.exe"]);
+        assert_eq!(known_exes(), ["Wow.exe", "Wow-ARM64.exe", "WowB.exe", "WowClassic.exe"]);
         let mut only_cata = deploy_file(true);
         only_cata.as_array_mut().unwrap().remove(0);
         set_known(enabled(&only_cata));

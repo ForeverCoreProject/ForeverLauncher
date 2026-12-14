@@ -465,6 +465,19 @@ mod tests {
         assert_eq!(resolve_game_dir(&s(&game), &forever()), s(&game));
     }
 
+    /// Battle.net installs Wow-ARM64.exe instead of Wow.exe on Windows on Arm.
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn the_windows_on_arm_executable_counts_as_the_game() {
+        let tmp = tempfile::tempdir().unwrap();
+        let game = tmp.path().join("World of Warcraft").join("_forever_");
+        std::fs::create_dir_all(&game).unwrap();
+        std::fs::write(game.join("Wow-ARM64.exe"), b"").unwrap();
+        assert_eq!(game_binary(&game, &forever()), game.join("Wow-ARM64.exe"));
+        assert_eq!(resolve_game_dir(&s(&tmp.path().join("World of Warcraft")), &forever()), s(&game));
+        assert_eq!(resolve_game_dir(&s(&game.join("Wow-ARM64.exe")), &forever()), s(&game));
+    }
+
     #[test]
     fn the_older_classic_beta_layout_resolves_too() {
         let tmp = tempfile::tempdir().unwrap();

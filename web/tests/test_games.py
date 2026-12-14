@@ -14,7 +14,7 @@ from app import main as core
 FOREVER = {
     'id': 'forever', 'name': 'WoW Forever', 'flavor': 'forever', 'enabled': True, 'realms': ['forever'],
     'client': {'products': ['wowf', 'wow_classic_beta'], 'gameDirs': ['_forever_', '_classic_beta_'],
-               'exes': ['Wow.exe', 'WowB.exe'], 'portal': 'trinity.actual.battle.net'},
+               'exes': ['Wow.exe', 'Wow-ARM64.exe', 'WowB.exe'], 'portal': 'trinity.actual.battle.net'},
 }
 CATA = {
     'id': 'cata-classic', 'name': 'Cataclysm Classic', 'flavor': 'cata-classic', 'enabled': False,
