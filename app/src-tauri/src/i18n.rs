@@ -6,15 +6,30 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 static LANG: AtomicUsize = AtomicUsize::new(1);
 
-/// fr, en, es, pt (anything else: en).
-pub fn set(lang: &str) {
-    let i = match lang.get(..2).unwrap_or("").to_ascii_lowercase().as_str() {
+/// The launcher's languages, in the order of each message's texts.
+const CODES: [&str; 4] = ["fr", "en", "es", "pt"];
+
+fn index(lang: &str) -> usize {
+    match lang.get(..2).unwrap_or("").to_ascii_lowercase().as_str() {
         "fr" => 0,
         "es" => 2,
         "pt" => 3,
         _ => 1,
-    };
-    LANG.store(i, Ordering::Relaxed);
+    }
+}
+
+/// fr, en, es, pt (anything else: en).
+pub fn set(lang: &str) {
+    LANG.store(index(lang), Ordering::Relaxed);
+}
+
+/// The launcher language `lang` stands for (a setting or a language tag such as "pt-BR"), English otherwise;
+/// an empty `lang` is the language the UI last set.
+pub fn code(lang: &str) -> &'static str {
+    if lang.is_empty() {
+        return CODES[LANG.load(Ordering::Relaxed)];
+    }
+    CODES[index(lang)]
 }
 
 /// The message in the current language.

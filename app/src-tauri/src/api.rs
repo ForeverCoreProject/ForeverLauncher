@@ -172,11 +172,18 @@ pub struct NewsItem {
     pub date: String,
 }
 
-/// Latest blog posts of the website (public certificate, unlike the bnetserver API). Relative links are made absolute.
-pub async fn news(website: &str) -> Result<Vec<NewsItem>> {
+/// The website's news address in the launcher's language (`?lang=fr|en|es|pt`): the website serves the posts
+/// written for it, and its base language otherwise. `lang` is a setting or language tag; empty is the UI's language.
+pub fn news_url(website: &str, lang: &str) -> String {
+    format!("{}/api/news?lang={}", website.trim_end_matches('/'), crate::i18n::code(lang))
+}
+
+/// Latest blog posts of the website (public certificate, unlike the bnetserver API) in `lang` (see [`news_url`]).
+/// Relative links are made absolute.
+pub async fn news(website: &str, lang: &str) -> Result<Vec<NewsItem>> {
     let base = website.trim_end_matches('/');
     let client = reqwest::Client::builder().timeout(Duration::from_secs(6)).build().map_err(|e| e.to_string())?;
-    let res = client.get(format!("{base}/api/news")).send().await.map_err(describe)?;
+    let res = client.get(news_url(website, lang)).send().await.map_err(describe)?;
     if !res.status().is_success() {
         return Err(tf("no_news", &[&res.status().as_u16()]));
     }
@@ -235,6 +242,17 @@ mod tests {
 
     fn parse(text: &str) -> LauncherLogin {
         serde_json::from_str(text).unwrap()
+    }
+
+    #[test]
+    fn news_asks_for_the_launchers_language() {
+        assert_eq!(news_url("https://play.example.com/", "fr"), "https://play.example.com/api/news?lang=fr");
+        assert_eq!(news_url("https://play.example.com", "pt-BR"), "https://play.example.com/api/news?lang=pt");
+        assert_eq!(news_url("https://play.example.com", "ES"), "https://play.example.com/api/news?lang=es");
+        assert_eq!(news_url("https://play.example.com", "de"), "https://play.example.com/api/news?lang=en", "not a launcher language");
+        // No language from the UI: the one it last set for the Rust messages (other tests change it concurrently).
+        let url = news_url("https://play.example.com", "");
+        assert!(["fr", "en", "es", "pt"].iter().any(|c| url == format!("https://play.example.com/api/news?lang={c}")), "{url}");
     }
 
     #[test]

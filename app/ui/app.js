@@ -467,7 +467,7 @@ function openLink(url) {
 async function refreshNews() {
   let items = [];
   try {
-    items = await invoke('news');
+    items = await invoke('news', { lang });   // the website picks the posts written in the launcher's language
   } catch (e) {
     console.debug('news:', e);
   }

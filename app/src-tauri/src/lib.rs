@@ -277,13 +277,14 @@ async fn server_status(state: State<'_, AppState>) -> Result<Status, String> {
     Ok(Status { online: world, login: bnet })
 }
 
+/// The website's news in `lang`, the language the UI resolved (the setting, or the system's when it is empty).
 #[tauri::command]
-async fn news(state: State<'_, AppState>) -> Result<Vec<api::NewsItem>, String> {
+async fn news(state: State<'_, AppState>, lang: Option<String>) -> Result<Vec<api::NewsItem>, String> {
     let website = state.settings.lock().unwrap().server.website.clone();
     if website.is_empty() {
         return Ok(Vec::new());
     }
-    api::news(&website).await
+    api::news(&website, lang.as_deref().unwrap_or("")).await
 }
 
 #[tauri::command]

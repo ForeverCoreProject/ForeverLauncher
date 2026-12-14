@@ -9,6 +9,12 @@
 //! GitHub's unauthenticated API allows 60 requests an hour per address, so a repository's answer is kept for
 //! [`FRESH`] and then re-asked with its ETag (a `304 Not Modified` costs nothing against the limit). Any failure
 //! leaves the catalog's entry as it was.
+//!
+//! The website stays the authority on which release is offered: an entry it pins (`"pinned": true`, from a
+//! `"tag"` in its `sources.json`) is never asked about, so the pinned release is both what the Addons tab shows as
+//! available and what Install fetches, even when the repository has published something newer. An installed copy
+//! of any other version (older, or newer than the pin) is offered the pinned one. Without the website there is no
+//! catalog at all, so nothing here runs.
 
 use crate::addons::CatalogEntry;
 use serde::Deserialize;
@@ -182,10 +188,16 @@ async fn latest(repo: &str) -> Option<(Release, Option<String>)> {
     Some((release, packager))
 }
 
-/// `entry` brought up to its repository's latest release, or unchanged when it has no `repo`, GitHub can't be
-/// reached, or the catalog already has that release.
+/// Whether `entry` follows its repository's latest release: a GitHub-sourced, installable entry the website has not
+/// pinned. A pinned entry keeps the release the website chose.
+pub fn follows_latest(entry: &CatalogEntry) -> bool {
+    !entry.repo.is_empty() && entry.installable && !entry.pinned
+}
+
+/// `entry` brought up to its repository's latest release, or unchanged when it has no `repo`, the website pins it,
+/// GitHub can't be reached, or the catalog already has that release.
 pub async fn refresh(entry: CatalogEntry) -> CatalogEntry {
-    if entry.repo.is_empty() || !entry.installable {
+    if !follows_latest(&entry) {
         return entry;
     }
     let Some((release, packager)) = latest(&entry.repo).await else { return entry };
@@ -200,7 +212,7 @@ pub async fn refresh_installed(entries: Vec<CatalogEntry>, installed_folders: &[
     let mut set = tokio::task::JoinSet::new();
     let mut out: Vec<Option<CatalogEntry>> = Vec::with_capacity(entries.len());
     for (i, e) in entries.into_iter().enumerate() {
-        let installed = !e.repo.is_empty() && e.folders.iter().any(|f| installed_folders.iter().any(|h| h.eq_ignore_ascii_case(f)));
+        let installed = follows_latest(&e) && e.folders.iter().any(|f| installed_folders.iter().any(|h| h.eq_ignore_ascii_case(f)));
         if installed {
             out.push(None);
             set.spawn(async move { (i, refresh(e).await) });
@@ -290,6 +302,52 @@ mod tests {
         .unwrap();
         assert_eq!(pick_asset(&e, &r, Some(&p)).unwrap().name, "BugSack-forever.zip");
         assert_eq!(pick_asset(&e, &r, None), None, "two zips and no release.json: can't tell which");
+    }
+
+    #[test]
+    fn a_pinned_entry_keeps_the_websites_release() {
+        let mut e = entry("blairham/Overseer", "");
+        e.pinned = true;
+        assert!(!follows_latest(&e), "the website's pin is the release offered");
+        let unpinned = entry("blairham/Overseer", "");
+        assert!(follows_latest(&unpinned), "an unpinned GitHub entry still asks its repository");
+        let server_own = entry("", "");
+        assert!(!follows_latest(&server_own), "the server's own addons have no repository to ask");
+    }
+
+    #[tokio::test]
+    async fn a_pinned_entry_is_never_replaced() {
+        // No network is touched: a pinned entry returns before GitHub is asked, installed or not.
+        let mut e = entry("blairham/Overseer", "");
+        e.pinned = true;
+        assert_eq!(refresh(e.clone()).await, e);
+        assert_eq!(refresh_installed(vec![e.clone()], &["overseer".into()]).await, vec![e]);
+    }
+
+    #[test]
+    fn a_website_without_pins_leaves_entries_on_the_latest_release() {
+        // An older website sends no "pinned": the entry follows the repository's latest release, as before pins.
+        let e: CatalogEntry = serde_json::from_value(serde_json::json!({
+            "id": "Overseer", "name": "Overseer", "version": "0.0.0", "sha256": "a".repeat(64),
+            "download": "https://github.com/blairham/Overseer/releases/download/v0.0.0/Overseer-0.0.0.zip",
+            "folders": ["Overseer"], "repo": "blairham/Overseer",
+        }))
+        .unwrap();
+        assert!(!e.pinned);
+        assert!(follows_latest(&e));
+        let pinned: CatalogEntry = serde_json::from_value(serde_json::json!({
+            "id": "Overseer", "name": "Overseer", "version": "0.0.0", "sha256": "a".repeat(64),
+            "download": "https://github.com/blairham/Overseer/releases/download/v0.0.0/Overseer-0.0.0.zip",
+            "folders": ["Overseer"], "repo": "blairham/Overseer", "pinned": true,
+        }))
+        .unwrap();
+        assert!(!follows_latest(&pinned), "the website's \"pinned\" is read");
+    }
+
+    #[tokio::test]
+    async fn an_unreachable_website_gives_no_catalog_to_pin() {
+        // Nothing listens on the discard port: the catalog fails as it always has, and no pin is invented.
+        assert!(crate::addons::fetch_catalog("http://127.0.0.1:9").await.is_err());
     }
 
     /// Against real GitHub: `cargo test --lib github_live -- --ignored --nocapture`.
