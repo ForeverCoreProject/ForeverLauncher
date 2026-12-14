@@ -18,9 +18,9 @@ addons at once (each its own entry): [{"repo": "me/Pack", "asset": "AddonA-"}, {
 
 `"tag": "<release tag>"` pins an entry to that release (`releases/tags/<tag>`) instead of the latest, so a deployment
 decides which version it offers: [{"repo": "funkydude/BugSack", "tag": "v12.1.12"}]. The entry then carries
-`"pinned": true`. Note that the launcher asks an installed addon's repository for its latest release itself
-(app/src-tauri/src/addon_releases.rs) and does not read `pinned` yet, so a pin holds for new installs from the
-website's catalog but not against that check.
+`"pinned": true`. The launcher asks an installed addon's repository for its latest release itself
+(app/src-tauri/src/addon_releases.rs) except when the entry is pinned: then the pinned release is what it offers
+and installs.
 """
 
 from __future__ import annotations

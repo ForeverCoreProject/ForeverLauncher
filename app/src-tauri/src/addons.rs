@@ -85,6 +85,11 @@ pub struct CatalogEntry {
     /// With `repo`: the name prefix of this addon's zip, when the repository releases several addons at once.
     #[serde(default)]
     pub asset: String,
+    /// The website pins this entry to one release (`"tag"` in its `sources.json`): the entry's version is the one
+    /// offered, and the launcher does not look past it for a newer release. A website that predates pins never sends
+    /// it, so its entries follow the latest release as before.
+    #[serde(default)]
+    pub pinned: bool,
 }
 
 /// One preview image: the full-size `url`, an optional smaller `thumb`, and a caption.
@@ -554,6 +559,7 @@ mod tests {
             screenshots: Vec::new(),
             repo: String::new(),
             asset: String::new(),
+            pinned: false,
         }
     }
 
