@@ -1,0 +1,69 @@
+name: Website image
+
+# The website's image, pushed to ECR as forever-web:<short SHA> for every commit on main. blairham/ForeverDeploy
+# deploys it: its versions.env WEB_TAG names the short SHA, and its k8s/web kustomization pins this repository's k8s/
+# at the same commit, so every main commit has an image ready to pair with its manifests.
+#
+# It builds web/Dockerfile with plain `docker build`, exactly as k8s/README.md's "Deploying" does by hand, natively on
+# GitHub's arm64 runner (the EKS nodes are Graviton). The tests already ran in CI; this only builds and pushes.
+# ECR tags are mutable, so a re-run of the same commit pushes again.
+#
+# Repository variables (Settings > Secrets and variables > Actions > Variables), from the deployment's
+# `terraform output`:
+#   AWS_ECR_PUSH_ROLE_ARN   github_actions_role_arn
+#   AWS_ACCOUNT_ID          aws_account_id
+#   AWS_REGION              optional, default us-east-1
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-image-${{ github.sha }}
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+
+jobs:
+  image:
+    name: arm64
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write # OIDC token for the AWS role
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_ECR_PUSH_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: forever-web-${{ github.run_id }}
+
+      - uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2.2.1
+
+      - name: Build and push
+        id: push
+        env:
+          REPO: ${{ vars.AWS_ACCOUNT_ID }}.dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com/forever-web
+        run: |
+          tag="${GITHUB_SHA::7}"
+          docker build -t "$REPO:$tag" web
+          docker push "$REPO:$tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Summary
+        env:
+          TAG: ${{ steps.push.outputs.tag }}
+        run: |
+          {
+            echo "### forever-web:$TAG"
+            echo "Deploy it from ForeverDeploy: WEB_TAG=$TAG in versions.env, and ?ref=$GITHUB_SHA in k8s/web/kustomization.yaml."
+          } >> "$GITHUB_STEP_SUMMARY"
