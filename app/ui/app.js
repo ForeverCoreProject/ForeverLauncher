@@ -337,18 +337,53 @@ const accountLabel = (name, several) => {
   return several ? `${login} · ${which} (${server})` : `${login} (${server})`;
 };
 
+// the chosen game among those offered; a game no longer offered plays as the default one (games.rs)
+const currentGame = (games) =>
+  (games.find((g) => g.id === state.settings.game) || games.find((g) => g.id === 'forever') || games[0] || {}).id;
+
 function changeGameFolder() {
   openSettings();
   $('pick-game').click();
 }
 
+// The games the server offers (<website>/api/games, enabled ones only). With one game, as on every server today, the
+// picker shows that game alone, as it always has; with several, each game is a choice above "Change game folder".
+async function refreshGames() {
+  try {
+    const games = await invoke('games');
+    if (JSON.stringify(games) !== JSON.stringify(state.games)) await refresh();
+  } catch (e) {
+    console.debug('games:', e);
+  }
+}
+
+// the one game's name as the picker has always shown it for WoW Forever
+const soleGameName = (games) => (games.length === 1 && games[0].id !== 'forever' ? games[0].name : 'WoW: Forever');
+
 function renderPickers() {
-  const version = state.gameFound ? 'WoW: Forever' : t('noGameFolder');
+  const games = state.games || [];
+  const choices = games.length > 1
+    ? games.map((g) => ({ value: g.id, label: g.name, on: g.id === currentGame(games) }))
+    : [{ value: 'game', label: state.gameFound ? soleGameName(games) : t('noGameFolder'), on: true }];
+  if (games.length > 1 && !state.gameFound) {
+    // the chosen game, not found on this computer
+    const on = choices.find((c) => c.on);
+    if (on) on.label = `${on.label} · ${t('noGameFolder')}`;
+  }
   dropdown($('game-pick'), [
-    { value: 'game', label: version, on: true },
+    ...choices,
     { divider: true },
     { label: t('changeGameDir'), action: changeGameFolder },
-  ], () => {});
+  ], async (id) => {
+    if (games.length < 2) return;
+    try {
+      await invoke('set_game', { id });
+      await refresh();
+      refreshChecks();
+    } catch (e) {
+      toast(String(e));
+    }
+  });
   const accounts = state.gameAccounts || [];
   const chosen = accounts.includes(state.settings.gameAccount) ? state.settings.gameAccount : accounts[0];
   const items = accounts.length
@@ -413,6 +448,7 @@ $('save-settings').addEventListener('click', async () => {
     refreshStatus();
     refreshChecks();
     refreshNews();
+    refreshGames();
     if (window.loadPatchNotes) window.loadPatchNotes(true);
     toast(t('saved'));
   } catch (e) {
@@ -1546,6 +1582,7 @@ scatterMotes();
   await refresh();
   refreshStatus();
   refreshNews();
+  refreshGames();
   // the home page's featured patch; patchnotes.js loads after this file, so wait until every script has run
   const featured = () => window.loadPatchNotes && window.loadPatchNotes();
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', featured, { once: true });

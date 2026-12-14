@@ -24,7 +24,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import addons, breakingnews, community, curseforge, i18n, launchernews, patchnotes, updates, wowup
+from . import addons, breakingnews, community, curseforge, games, i18n, launchernews, patchnotes, updates, wowup
 from .logsafe import clean
 
 log = logging.getLogger('forever-web')
@@ -58,6 +58,8 @@ ADDONS_DIR = Path(os.environ.get('ADDONS_DIR', '/addons'))
 # the game's Breaking News box: breaking_news.html or .txt (app/breakingnews.py); the News cards of the website and the
 # launcher: launcher_news.json (app/launchernews.py)
 NEWS_DIR = Path(os.environ.get('NEWS_DIR', '/news'))
+# the games this server offers (app/games.py), at /api/games; no file: WoW Forever alone
+GAMES_FILE = Path(os.environ.get('GAMES_FILE', '/games/games.json'))
 # community addons from their authors' GitHub releases (app/community.py), listed in ADDONS_DIR/sources.json
 COMMUNITY = community.Community(ADDONS_DIR, Path(os.environ.get('COMMUNITY_CACHE', '/tmp/forever-community.json')))
 # WowUp Hub's WoW Forever addons (app/wowup.py); WOWUP_HUB=0 turns it off
@@ -382,6 +384,12 @@ async def api_news(request: Request) -> JSONResponse:
     is none, and the launcher shows its own built-in cards."""
     lang = i18n.pick_language(request.query_params.get('lang'), None, request.headers.get('accept-language'))
     return JSONResponse(launchernews.load(NEWS_DIR, lang) or [], headers={'Cache-Control': 'no-store'})
+
+
+@app.get('/api/games')
+async def api_games() -> JSONResponse:
+    # read on every request, so an edit of the mounted file shows without a restart
+    return JSONResponse(games.load(GAMES_FILE), headers={'Cache-Control': 'no-store'})
 
 
 @app.get('/api/patchnotes')

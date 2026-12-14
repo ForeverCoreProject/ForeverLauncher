@@ -8,6 +8,7 @@ mod config;
 #[cfg_attr(target_os = "macos", allow(dead_code))]
 mod dpapi;
 mod game;
+mod games;
 mod i18n;
 #[cfg(target_os = "macos")]
 mod macos;
@@ -75,6 +76,9 @@ struct Snapshot {
     runners: Vec<(String, String)>,
     game_found: bool,
     game_version: Option<String>,
+    /// The games the server offers (enabled ones; WoW Forever alone until the website lists more). The UI offers a
+    /// choice only when there are several.
+    games: Vec<games::Game>,
     /// The login's game accounts, for the account picker beside Play.
     game_accounts: Vec<String>,
     playing: bool,
@@ -128,7 +132,8 @@ fn get_state(app: AppHandle, state: State<AppState>) -> Snapshot {
     let settings = state.settings.lock().unwrap().clone();
     Snapshot {
         game_found: settings.game_found(),
-        game_version: config::installed_version(std::path::Path::new(&settings.game_dir)),
+        game_version: config::installed_version(std::path::Path::new(&settings.game_dir), &settings.client()),
+        games: games::known(),
         email: Session::load().map(|s| s.email),
         game_accounts: Session::load().map(|s| s.game_accounts).unwrap_or_default(),
         admin: state.admin.load(Ordering::SeqCst),
@@ -146,9 +151,13 @@ fn get_state(app: AppHandle, state: State<AppState>) -> Snapshot {
 #[tauri::command]
 fn save_settings(state: State<AppState>, settings: Settings) -> Result<(), String> {
     let mut settings = settings;
-    settings.game_dir = config::resolve_game_dir(&settings.game_dir);
+    if settings.game.is_empty() {
+        settings.game = games::DEFAULT_ID.into();
+    }
+    settings.game_dir = config::resolve_game_dir(&settings.game_dir, &settings.client());
     if settings.server.portal.is_empty() {
         settings.server = Default::default();
+        settings.server.portal = settings.client().portal;
     }
     settings.save().map_err(|e| e.to_string())?;
     *state.settings.lock().unwrap() = settings;
@@ -171,8 +180,36 @@ fn set_language(language: String) {
 
 /// Language installed with the client in that folder (to preselect it).
 #[tauri::command]
-fn detect_locale(game_dir: String) -> Option<String> {
-    config::installed_locale(std::path::Path::new(&config::resolve_game_dir(&game_dir)))
+fn detect_locale(state: State<AppState>, game_dir: String) -> Option<String> {
+    let client = state.settings.lock().unwrap().client();
+    config::installed_locale(std::path::Path::new(&config::resolve_game_dir(&game_dir, &client)), &client)
+}
+
+/// The website's games (only the enabled ones; WoW Forever alone without a website or on an error). When the chosen
+/// game's definition came with this list, its folder is looked for again.
+#[tauri::command]
+async fn games(state: State<'_, AppState>) -> Result<Vec<games::Game>, String> {
+    let (website, before) = {
+        let s = state.settings.lock().unwrap();
+        (s.server.website.clone(), s.game_def())
+    };
+    let list = games::fetch(&website).await;
+    let mut settings = state.settings.lock().unwrap();
+    if settings.game_def() != before {
+        settings.find_game();
+    }
+    Ok(list)
+}
+
+/// The game picker beside Play (shown only when the server offers several games): the game Play starts.
+#[tauri::command]
+fn set_game(state: State<AppState>, id: String) -> Result<(), String> {
+    if !games::known().iter().any(|g| g.id == id) {
+        return Err(tf("unknown_game", &[&id]));
+    }
+    let mut settings = state.settings.lock().unwrap();
+    settings.select_game(&id);
+    settings.save().map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -540,12 +577,16 @@ pub fn run() {
     builder
         .manage(update::Pending::default())
         .manage(AppState {
-            settings: Mutex::new(Settings::load()),
+            // the games known from last time first: the settings find the chosen game's folder with them
+            settings: Mutex::new({
+                games::load_cache();
+                Settings::load()
+            }),
             playing: AtomicBool::new(false),
             admin: AtomicBool::new(Session::load().is_some_and(|s| s.admin)),
         })
         .invoke_handler(tauri::generate_handler![
-            get_state, save_settings, set_language, detect_locale, login, logout, server_status, news, patch_notes, set_game_account, checks, repair, play,
+            get_state, save_settings, set_language, detect_locale, games, set_game, login, logout, server_status, news, patch_notes, set_game_account, checks, repair, play,
             addons_installed, addons_catalog, addon_install, addon_remove,
             addons_cf_status, addons_cf_search, addons_cf_featured, addons_cf_mod,
             bots::bots_hardware, bots::bots_catalog, bots::bots_status, bots::bots_enable, bots::bots_disable,
