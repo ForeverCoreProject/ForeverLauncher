@@ -13,9 +13,17 @@
 //      so a scan pass has to be well under a second for auto-login to reach character selection instead of the
 //      Reconnect button: hence the aligned prefilter and the regions it skips (see find_stores).
 //
+// It also points the game's Breaking News download (the box on the login and character screens) at the server: the
+// client's format string https://breaking-news.support.blizzard.com/service/%s/%s/%s/%s is overwritten in this
+// process only, before the game's own initialisers run, so nothing on disk or in the hosts file changes and retail
+// keeps Blizzard's news. Plain http: the download refuses the server's own certificate.
+//
 // Environment: FOREVER_SERVER_KEY (64 hex chars, default: TrinityCore), FOREVER_REGION_GROUP (default 8),
+// FOREVER_NEWS_URL (the replacement format string, same four %s; unset: Blizzard's news),
 // FOREVER_PATCH_LOG (log file, default: stderr).
 
+#include <mach-o/dyld.h>
+#include <mach-o/getsect.h>
 #include <mach/mach.h>
 #include <mach/mach_vm.h>
 #include <pthread.h>
@@ -418,12 +426,76 @@ static void *watch(void *arg) {
     return NULL;
 }
 
+// The stock news URL, terminating NUL included: a match must be a whole C string, not the tail of a longer one.
+static const char NEWS_STOCK[] = "https://breaking-news.support.blizzard.com/service/%s/%s/%s/%s";
+
+// A replacement must take the same four strings in the same order and fit in the stock string's bytes.
+static int valid_news_url(const char *url) {
+    size_t n = strlen(url);
+    if (n == 0 || n > sizeof NEWS_STOCK - 1) return 0;
+    if (strncmp(url, "http://", 7) != 0 && strncmp(url, "https://", 8) != 0) return 0;
+    int args = 0;
+    for (const char *p = url; (p = strchr(p, '%')) != NULL; p += 2) {
+        if (p[1] != 's') return 0;
+        args++;
+    }
+    return args == 4;
+}
+
+// Overwrites every copy of the stock URL in the game executable's C strings (one per architecture slice that is
+// loaded: in practice one). Runs from the constructor, before the game's initialisers, and before the memcpy
+// interpose is armed, so the copies below cannot re-enter it. The copy is signed with
+// disable-executable-page-protection, which is what lets a __TEXT page be made private and written.
+static void patch_news(void) {
+    const char *url = getenv("FOREVER_NEWS_URL");
+    if (!url || !*url) return;
+    if (!valid_news_url(url)) {
+        say("news URL refused (http(s)://, four %%s, at most %zu characters): %s", sizeof NEWS_STOCK - 1, url);
+        return;
+    }
+    // The game executable: the loaded image of type MH_EXECUTE (do not assume its index with libraries inserted).
+    const struct mach_header_64 *mh = NULL;
+    for (uint32_t i = 0, n = _dyld_image_count(); i < n && !mh; i++) {
+        const struct mach_header *h = _dyld_get_image_header(i);
+        if (h && h->filetype == MH_EXECUTE) mh = (const struct mach_header_64 *)h;
+    }
+    unsigned long size = 0;
+    uint8_t *sect = mh ? getsectiondata(mh, "__TEXT", "__cstring", &size) : NULL;
+    if (!sect || size < sizeof NEWS_STOCK) {
+        say("news URL: no C strings in the game executable (header %p, %lu bytes)", (const void *)mh, size);
+        return;
+    }
+    uint8_t repl[sizeof NEWS_STOCK] = {0};
+    memcpy(repl, url, strlen(url));
+    int done = 0;
+    for (uint8_t *p = sect, *end = sect + size; (p = memmem(p, (size_t)(end - p), NEWS_STOCK, sizeof NEWS_STOCK));
+         p += sizeof NEWS_STOCK) {
+        if (p != sect && p[-1] != 0) continue;
+        vm_size_t page = vm_page_size;
+        mach_vm_address_t lo = (mach_vm_address_t)p & ~(mach_vm_address_t)(page - 1);
+        mach_vm_size_t len = ((mach_vm_address_t)p + sizeof NEWS_STOCK - lo + page - 1) & ~(mach_vm_size_t)(page - 1);
+        kern_return_t kr = mach_vm_protect(mach_task_self(), lo, len, FALSE, VM_PROT_READ | VM_PROT_WRITE | VM_PROT_COPY);
+        if (kr != KERN_SUCCESS) {
+            say("news URL: page not writable (%d)", kr);
+            continue;
+        }
+        memcpy(p, repl, sizeof repl);
+        mach_vm_protect(mach_task_self(), lo, len, FALSE, VM_PROT_READ | VM_PROT_EXECUTE);
+        done++;
+    }
+    if (done)
+        say("breaking news from %s", url);
+    else
+        say("news URL: stock URL not found in this client (%lu bytes of C strings at %p)", size, (void *)sect);
+}
+
 __attribute__((constructor)) static void start(void) {
     const char *path = getenv("FOREVER_PATCH_LOG");
     log_file = path ? fopen(path, "a") : NULL;
     if (!log_file) log_file = stderr;
     // Child processes (helpers) must not inherit the injection.
     unsetenv("DYLD_INSERT_LIBRARIES");
+    patch_news();
 
     for (int i = 0; i < COUNT; i++) hex32(KNOWN_KEYS[i], keys[i]);
     const char *key = getenv("FOREVER_SERVER_KEY");
