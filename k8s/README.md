@@ -37,7 +37,12 @@ patches:
 
 ## Deploying
 
-The cluster's nodes are arm64 (Graviton). From a clean `main`, on an arm64 machine (or with `--platform linux/arm64`):
+Every commit on `main` is built and pushed for you by the **Website image** workflow (`.github/workflows/web-image.yml`)
+as `forever-web:<short SHA>`, once the repository variables `AWS_ECR_PUSH_ROLE_ARN`, `AWS_ACCOUNT_ID` (and optionally
+`AWS_REGION`) are set from the deployment's `terraform output`. Its run summary names the tag to deploy.
+
+By hand instead (a fork without those variables, or a commit that is not on `main`): the cluster's nodes are arm64
+(Graviton). From a clean checkout, on an arm64 machine (or with `--platform linux/arm64`):
 
 ```sh
 REG=$(terraform -chdir=<ForeverCore>/docker/terraform output -raw ecr_registry)
