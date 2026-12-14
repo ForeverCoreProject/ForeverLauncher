@@ -71,6 +71,10 @@ The website reads the server's `forever-env` ConfigMap (PUBLIC_ADDRESS, REALM_NA
 its first database import. The ALB appends the player's address as the last `X-Forwarded-For` entry, which is the
 one the sign-up rate limit reads (`web/app/main.py`, `client_ip`), so the limit is per player, not per load balancer.
 
+A deployment pins what the website offers rather than following the latest releases: `LAUNCHER_TAG` (e.g. `v1.5.0`,
+beside `LAUNCHER_REPO`, in `forever-env` or an `env` patch on the `web` Deployment) pins the launcher's downloads,
+self-update and patch notes; a `"tag"` in a `sources.json` entry pins that community addon (see "The Addons tab").
+
 ## HTTPS
 
 With a domain in Route 53 (ForeverCore terraform `domain` + `hosted_zone_id`), terraform issues an ACM certificate;
@@ -141,6 +145,16 @@ No restart is needed: the kubelet updates the mounted files within about a minut
 again. Players see the change the next time the login or character screen downloads the news. The box is the
 game's SimpleHTML frame, not a browser: `h1`–`h3`, `p`, `br`, `a` and `align=` work, colors are
 `|cffRRGGBB…|r` and icons `|TInterface\Icons\<name>:<size>|t`; `img`, `b`, `font`, CSS and scripts do not.
+
+The same ConfigMap may carry `launcher_news.json`, the News cards of the website and of the launcher's home page
+(README: "News"; `web/app/launchernews.py`). Without it, both show their built-in cards. Add it with the
+Breaking News file, since `create configmap` replaces the whole ConfigMap:
+
+```sh
+kubectl --context forever -n forever create configmap forever-breaking-news \
+  --from-file=breaking_news.txt=./news.txt --from-file=launcher_news.json=./launcher_news.json \
+  --dry-run=client -o yaml | kubectl --context forever apply -f -
+```
 
 Check what the game will get (the client asks for `/service/wow-forever-client/live/<region>/<locale>`):
 

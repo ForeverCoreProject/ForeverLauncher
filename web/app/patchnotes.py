@@ -3,6 +3,10 @@ launcher itself (LAUNCHER_REPO), read from their GitHub releases and served toge
 
 A release's body is Markdown and is passed on as written; the launcher draws it with DOM nodes, never as HTML.
 Drafts are skipped. GitHub is asked at most every CACHE_SECONDS; when it does not answer, the last list stays.
+
+`pins` maps a kind to a release tag (the launcher's is LAUNCHER_TAG): releases GitHub lists before the pinned one,
+that is newer than it, are left out, so the notes never advertise a launcher the website does not offer. A pin that is
+not among the PER_REPO releases read leaves the list as it is.
 """
 import logging
 import os
@@ -30,8 +34,9 @@ class PatchNotes:
     """`sources` maps a kind ('server', 'launcher') to an owner/repo; `transport` lets the tests stand in for GitHub."""
 
     def __init__(self, sources: dict[str, str], token: str | None = None,
-                 transport: httpx.AsyncBaseTransport | None = None, clock=time.time):
+                 transport: httpx.AsyncBaseTransport | None = None, clock=time.time, pins: dict[str, str] | None = None):
         self.sources = {kind: repo.strip() for kind, repo in sources.items() if REPO.match(repo.strip() or "")}
+        self.pins = {kind: tag.strip() for kind, tag in (pins or {}).items() if tag and tag.strip()}
         self.token = token if token is not None else os.environ.get("GITHUB_TOKEN", "").strip()
         self.transport = transport
         self.clock = clock
@@ -58,9 +63,18 @@ class PatchNotes:
             releases = r.json()
         except ValueError:
             return None
+        releases = [rel for rel in releases if isinstance(rel, dict)] if isinstance(releases, list) else []
+        pin = self.pins.get(kind)
+        if pin:
+            # GitHub lists newest first: everything before the pinned release is newer than it
+            at = next((i for i, rel in enumerate(releases) if rel.get("tag_name") == pin), None)
+            if at is None:
+                log.warning("patch notes of %s: pinned release %s not among the last %d", repo, pin, PER_REPO)
+            else:
+                releases = releases[at:]
         notes = []
-        for rel in releases if isinstance(releases, list) else []:
-            if not isinstance(rel, dict) or rel.get("draft"):
+        for rel in releases:
+            if rel.get("draft"):
                 continue
             tag = str(rel.get("tag_name") or "")
             notes.append({

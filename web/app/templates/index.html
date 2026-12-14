@@ -123,6 +123,14 @@
       <span class="label">{{ t('news_label') }}</span>
       <h2 id="news-title">{{ t('nav_news') }}</h2>
       <div class="news">
+        {% if news %}
+        {% for n in news %}
+        {% if n.url %}<a class="news-card" href="{{ n.url }}" rel="noopener">{% else %}<article class="news-card">{% endif %}
+          {% if n.image %}<img src="{{ n.image }}" alt="" loading="lazy">{% else %}<div class="thumb">F</div>{% endif %}
+          <div class="body">{% if n.tag %}<span class="tag">{{ n.tag }}</span>{% endif %}<strong>{{ n.title }}</strong>{% if n.body %}<p>{{ n.body }}</p>{% endif %}{% if n.date %}<span class="date">{{ n.date }}</span>{% endif %}</div>
+        {% if n.url %}</a>{% else %}</article>{% endif %}
+        {% endfor %}
+        {% else %}
         <article class="news-card">
           <div class="thumb">F</div>
           <div class="body"><span class="tag">{{ t('news1_tag') }}</span><strong>{{ t('news1', server=server_name) }}</strong></div>
@@ -135,6 +143,7 @@
           <div class="thumb">F</div>
           <div class="body"><span class="tag">{{ t('news3_tag') }}</span><strong>{{ t('news3') }}</strong></div>
         </article>
+        {% endif %}
       </div>
     </section>
   </main>

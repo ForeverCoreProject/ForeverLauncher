@@ -76,7 +76,7 @@ installed), **Discover** (cards, featured first) and **Browse** (a sortable tabl
 | Source | What it is | Set up with |
 |---|---|---|
 | **The server's own addons** | Addons public sites won't host (GM tools, the Passport exporter, Forever Binds) | Their zips and `catalog.json` in `ADDONS_DIR` (default `/addons`): `cd web && python -m app.addons /path/to/addons` reads each zip's TOC, records its SHA-256 and writes the catalog; an optional `meta.json` adds a description, changelog, tags, icon or `featured` per addon |
-| **Community (GitHub)** | Addons from their authors' GitHub releases | `sources.json` in `ADDONS_DIR`, e.g. `[{"repo": "funkydude/BugSack", "tags": ["Debug"]}]`; `"asset": "<prefix>"` picks one zip of a release that carries several addons, so one repository can list each as its own entry. The website reads each release's `release.json` (the BigWigs packager's) for the WoW Forever zip and checks it against GitHub's published SHA-256 Once installed, an addon is also checked by the launcher itself against its repository's latest release (GitHub's published SHA-256, cached ten minutes), so a new release shows at once rather than at the website's next sync |
+| **Community (GitHub)** | Addons from their authors' GitHub releases | `sources.json` in `ADDONS_DIR`, e.g. `[{"repo": "funkydude/BugSack", "tags": ["Debug"]}]`; `"asset": "<prefix>"` picks one zip of a release that carries several addons, so one repository can list each as its own entry; `"tag": "v1.2.3"` pins the entry to that release instead of the latest (the launcher's own check of installed addons, below, still follows the latest). The website reads each release's `release.json` (the BigWigs packager's) for the WoW Forever zip and checks it against GitHub's published SHA-256 Once installed, an addon is also checked by the launcher itself against its repository's latest release (GitHub's published SHA-256, cached ten minutes), so a new release shows at once rather than at the website's next sync |
 | **WowUp Hub** | The index behind the WowUp addon manager, which has a WoW Forever list | On by default (`WOWUP_HUB=0` turns it off). Synced by the website every six hours, never by players' launchers; each zip's SHA-256 is computed by the website since the hub gives none |
 | **CurseForge** | CurseForge's WoW Forever addons | `CURSEFORGE_API_KEY` (an approved key from console.curseforge.com). The key stays on the website, which also proxies the downloads; without it CurseForge stays off |
 
@@ -114,7 +114,8 @@ and certificate, so each server publishes its own build. GitHub does it for you,
    builds are only kept on the run page. This repository itself releases through release-please; see
    `CONTRIBUTING.md`.)
 4. Point your website at it: `LAUNCHER_REPO=<owner>/<repo>` in `.env` (plus `GITHUB_TOKEN` if that repository is private).
-   The website then offers each visitor the right file. Other options in `.env.example`.
+   The website then offers each visitor the right file. Other options in `.env.example`; `LAUNCHER_TAG=v1.5.0` pins
+   the release offered (downloads, self-update and the launcher's patch notes) instead of following the latest.
 
 Players can still change the server in Settings > Server (advanced).
 
@@ -123,6 +124,13 @@ notes of your server core and of the launcher, newest first. Set `PATCH_NOTES_RE
 repository) in `.env`; the launcher's own notes come from `LAUNCHER_REPO`. Write each release's notes in Markdown on
 GitHub: headings, lists, bold, code and links are drawn; version numbers are highlighted. The website asks GitHub at
 most every 10 minutes (`/api/patchnotes`).
+
+**News**: the News cards on the website and on the launcher's home page (`/api/news`) come from `launcher_news.json`
+in `NEWS_DIR` (beside the Breaking News files; in EKS the `forever-breaking-news` ConfigMap, `k8s/README.md`), read
+on every request. It is a list of posts, newest first: `[{"tag": "Server", "title": "Raids open", "body": "...",
+"url": "https://...", "image": "/static/...", "date": "2026-12-13", "locales": {"fr": {"title": "..."}}}]`; only
+`title` is required, `locales` overrides any field per language (fr, en, es, pt). Without the file (or with one that
+holds no post) both show their built-in cards (`web/app/launchernews.py`).
 
 **Artwork**: the launcher's backdrops, crest and home-page tiles are original SVGs in `app/ui/art/`, drawn by
 `app/art/make_art.py` (`python3 app/art/make_art.py` rewrites them). Replace them with your own images if you have

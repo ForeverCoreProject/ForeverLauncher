@@ -51,8 +51,9 @@ spec:
           secret:
             secretName: forever-certs
             items: [{ key: forever_root_ca.crt, path: ca/forever_root_ca.crt }]
-        # The game's Breaking News box (k8s/README.md, "Breaking News"). Optional and not in git: created and edited
-        # with kubectl, so an apply never puts old news back. No ConfigMap, or an empty one, means no box.
+        # The game's Breaking News box and the website's and launcher's News cards (launcher_news.json) (k8s/README.md,
+        # "Breaking News"). Optional and not in git: created and edited with kubectl, so an apply never puts old news
+        # back. No ConfigMap, or an empty one, means no box and the built-in cards.
         - name: news
           configMap:
             name: forever-breaking-news

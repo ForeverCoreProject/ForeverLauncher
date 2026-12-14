@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -31,11 +32,13 @@ class FakeGitHub:
         self.status = status
         self.calls = 0
         self.auth = []
+        self.paths = []
 
     def __call__(self, req: httpx.Request) -> httpx.Response:
         self.calls += 1
         self.auth.append(req.headers.get("authorization"))
-        if req.url.path == "/repos/o/l/releases/latest":
+        self.paths.append(req.url.path)
+        if req.url.path in ("/repos/o/l/releases/latest", "/repos/o/l/releases/tags/v1.2.0"):
             if self.status != 200:
                 return httpx.Response(self.status, json={})
             names = ["Forever.Launcher.app.tar.gz", "Forever.Launcher_1.2.0_x64-setup.exe"]
@@ -73,8 +76,8 @@ class UpdatesTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def make(self, gh, repo="o/l", token="", url="", clock=None):
-        return updates.Updates(self.dir, repo, token, url, transport=httpx.MockTransport(gh), clock=clock or Clock())
+    def make(self, gh, repo="o/l", token="", url="", clock=None, tag=""):
+        return updates.Updates(self.dir, repo, token, url, transport=httpx.MockTransport(gh), clock=clock or Clock(), tag=tag)
 
     def test_release_manifest_links_point_back_at_the_website(self):
         u = self.make(FakeGitHub(manifest()))
@@ -84,6 +87,46 @@ class UpdatesTest(unittest.TestCase):
         self.assertEqual(got["url"], f"{BASE}/api/launcher/files/Forever.Launcher.app.tar.gz")
         self.assertEqual(got["notes"], "Faster start")
         self.assertEqual(got["pub_date"], "2026-12-13T10:00:00Z")
+
+    def test_release_url_latest_or_pinned(self):
+        self.assertEqual(updates.release_url("o/l"), "https://api.github.com/repos/o/l/releases/latest")
+        self.assertEqual(updates.release_url("o/l", " "), "https://api.github.com/repos/o/l/releases/latest")
+        self.assertEqual(updates.release_url("o/l", "v1.5.0"), "https://api.github.com/repos/o/l/releases/tags/v1.5.0")
+        self.assertEqual(updates.release_url("o/l", "a/../b"), "https://api.github.com/repos/o/l/releases/tags/a%2F..%2Fb")
+
+    def test_pinned_tag_reads_that_release(self):
+        gh = FakeGitHub(manifest())
+        u = self.make(gh, tag="v1.2.0")
+        self.assertEqual(run(u.entry("darwin", "aarch64", BASE))["version"], "1.2.0")
+        self.assertIn("/repos/o/l/releases/tags/v1.2.0", gh.paths)
+        self.assertNotIn("/repos/o/l/releases/latest", gh.paths)
+        # the files it serves come from the pinned release too
+        self.assertEqual(run(u.file("Forever.Launcher.app.tar.gz")), "https://objects.example.com/signed/0")
+        self.assertNotIn("/repos/o/l/releases/latest", gh.paths)
+
+    def test_unpinned_reads_the_latest_release(self):
+        gh = FakeGitHub(manifest())
+        run(self.make(gh).entry("darwin", "aarch64", BASE))
+        self.assertIn("/repos/o/l/releases/latest", gh.paths)
+        self.assertFalse(any("/releases/tags/" in p for p in gh.paths))
+
+    def test_a_pin_github_does_not_know_offers_nothing(self):
+        gh = FakeGitHub(manifest())
+        self.assertIsNone(run(self.make(gh, tag="v9.9.9").entry("darwin", "aarch64", BASE)))
+
+    def test_from_env_reads_launcher_tag(self):
+        old = {k: os.environ.get(k) for k in ("LAUNCHER_REPO", "LAUNCHER_TAG")}
+        os.environ.update(LAUNCHER_REPO="o/l", LAUNCHER_TAG="v1.5.0")
+        try:
+            self.assertEqual(updates.from_env(self.dir).tag, "v1.5.0")
+            del os.environ["LAUNCHER_TAG"]
+            self.assertEqual(updates.from_env(self.dir).tag, "")
+        finally:
+            for k, v in old.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
 
     def test_a_system_the_manifest_does_not_list_gets_nothing(self):
         u = self.make(FakeGitHub(manifest()))

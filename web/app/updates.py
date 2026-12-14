@@ -6,7 +6,8 @@ Where the manifest comes from, first match wins:
 
 1. LAUNCHER_UPDATE_URL: a latest.json anywhere (a CDN next to the LAUNCHER_*_URL files); its links are used as is.
 2. latest.json in DOWNLOADS_DIR, beside the files it names.
-3. the latest.json asset of LAUNCHER_REPO's latest release (a private repository needs GITHUB_TOKEN).
+3. the latest.json asset of LAUNCHER_REPO's latest release (a private repository needs GITHUB_TOKEN), or of the
+   release tagged LAUNCHER_TAG when that is set: a deployment pins the launcher it offers (`release_url`).
 
 For 2 and 3 the links point back at this website (`/api/launcher/files/<name>`), which serves the file or sends the
 launcher on to GitHub, so a private repository works too. Only files the manifest names are served.
@@ -33,6 +34,14 @@ NAME = re.compile(r"^[A-Za-z0-9 _.+-]{1,200}\Z")   # a file name, never a path
 PART = re.compile(r"^[a-z0-9_]{1,20}\Z")           # a target (linux, windows, darwin) or an arch (x86_64, aarch64)
 
 
+def release_url(repo: str, tag: str = "") -> str:
+    """The GitHub API address of `repo`'s release: the one tagged `tag` (LAUNCHER_TAG, a pin), else the latest."""
+    tag = tag.strip()
+    if tag:
+        return f"{API}/repos/{repo}/releases/tags/{quote(tag, safe='')}"
+    return f"{API}/repos/{repo}/releases/latest"
+
+
 class Unavailable(Exception):
     """The manifest's source did not answer; the last manifest read stays."""
 
@@ -47,9 +56,10 @@ class Updates:
     """`transport` and `clock` let the tests stand in for GitHub and time."""
 
     def __init__(self, downloads_dir: Path, repo: str = "", token: str = "", manifest_url: str = "",
-                 transport: httpx.AsyncBaseTransport | None = None, clock=time.time):
+                 transport: httpx.AsyncBaseTransport | None = None, clock=time.time, tag: str = ""):
         self.downloads_dir = downloads_dir
         self.repo = repo.strip()
+        self.tag = tag.strip()
         self.token = token.strip()
         self.manifest_url = manifest_url.strip()
         self.transport = transport
@@ -66,9 +76,9 @@ class Updates:
     async def _release_assets(self, client: httpx.AsyncClient) -> list[dict]:
         if not self.repo:
             return []
-        r = await client.get(f"{API}/repos/{self.repo}/releases/latest")
+        r = await client.get(release_url(self.repo, self.tag))
         if r.status_code != 200:
-            raise Unavailable(f"release of {self.repo}: HTTP {r.status_code}")
+            raise Unavailable(f"release {self.tag or 'latest'} of {self.repo}: HTTP {r.status_code}")
         return r.json().get("assets", [])
 
     async def _load(self) -> tuple[dict | None, str]:
@@ -162,4 +172,4 @@ class Updates:
 
 def from_env(downloads_dir: Path) -> Updates:
     return Updates(downloads_dir, os.environ.get("LAUNCHER_REPO", ""), os.environ.get("GITHUB_TOKEN", ""),
-                   os.environ.get("LAUNCHER_UPDATE_URL", ""))
+                   os.environ.get("LAUNCHER_UPDATE_URL", ""), tag=os.environ.get("LAUNCHER_TAG", ""))

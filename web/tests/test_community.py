@@ -40,7 +40,7 @@ class FakeGitHub:
         self.seen.append(str(req.url))
         u = str(req.url)
         for repo, r in self.repos.items():
-            if u == f"https://api.github.com/repos/{repo}/releases/latest":
+            if u in (f"https://api.github.com/repos/{repo}/releases/latest", f"https://api.github.com/repos/{repo}/releases/tags/v1"):
                 assets = []
                 for name, data in r["assets"].items():
                     digest = r["digests"].get(name, "sha256:" + hashlib.sha256(data).hexdigest())
@@ -87,6 +87,30 @@ class CommunityTest(unittest.TestCase):
         self.assertEqual((e["tags"], e["featured"], e["updated"]), (["Debug"], True, "2026-12-11"))
         self.assertIn("- fixed things", e["changelog"])
         self.assertEqual(e["homepage"], "https://github.com/funkydude/BugSack")
+
+    def test_tag_pins_the_release(self):
+        self.gh.add("funkydude/BugSack", {"BugSack-v12.1.12.zip": make_zip()}, packager_json("BugSack-v12.1.12.zip"))
+        e, why = self.entry("funkydude/BugSack", tag="v1")
+        self.assertEqual((why, e["version"], e["pinned"]), ("ok", "1", True))
+        self.assertIn("https://api.github.com/repos/funkydude/BugSack/releases/tags/v1", self.gh.seen)
+        self.assertNotIn("https://api.github.com/repos/funkydude/BugSack/releases/latest", self.gh.seen)
+
+    def test_without_tag_the_latest_release(self):
+        self.gh.add("funkydude/BugSack", {"BugSack-v12.1.12.zip": make_zip()}, packager_json("BugSack-v12.1.12.zip"))
+        e, _ = self.entry("funkydude/BugSack", tag="  ")
+        self.assertFalse(e["pinned"])
+        self.assertIn("https://api.github.com/repos/funkydude/BugSack/releases/latest", self.gh.seen)
+        self.assertFalse(any("/releases/tags/" in u for u in self.gh.seen))
+
+    def test_a_pinned_tag_that_does_not_exist_is_skipped(self):
+        self.gh.add("funkydude/BugSack", {"BugSack-v12.1.12.zip": make_zip()}, packager_json("BugSack-v12.1.12.zip"))
+        e, why = self.entry("funkydude/BugSack", tag="v9")
+        self.assertIsNone(e)
+        self.assertEqual(why, "no release v9 (404)")
+
+    def test_tag_is_quoted_into_one_path_segment(self):
+        self.assertEqual(community.release_url({"repo": "o/r", "tag": "../../x y"}),
+                         "https://api.github.com/repos/o/r/releases/tags/..%2F..%2Fx%20y")
 
     def test_release_json_without_forever_is_skipped(self):
         self.gh.add("a/b", {"X.zip": make_zip("X")}, packager_json("X.zip", flavors=(("classic", 11509), ("mainline", 120107))))
