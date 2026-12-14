@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.8.0](https://github.com/blairham/ForeverCoreLauncher/compare/v1.7.0...v1.8.0) (2026-12-14)
+
+
+### Added
+
+* stub multi-game support (/api/games and a launcher game model) ([#29](https://github.com/blairham/ForeverCoreLauncher/issues/29)) ([e1322fe](https://github.com/blairham/ForeverCoreLauncher/commit/e1322fe30291d77df8f299ddc20596e1d5bf7984))
+* **web:** let a deployment pin the launcher and addon releases and write the news ([#24](https://github.com/blairham/ForeverCoreLauncher/issues/24)) ([c9a4ef8](https://github.com/blairham/ForeverCoreLauncher/commit/c9a4ef825b87bc881417becd79dd38b8bafdea39))
+
+
+### Fixed
+
+* **launcher:** find the game on Windows on Arm, where Battle.net installs Wow-ARM64.exe ([#31](https://github.com/blairham/ForeverCoreLauncher/issues/31)) ([b6289e7](https://github.com/blairham/ForeverCoreLauncher/commit/b6289e708672a241dfea6ca1bf9b87c7818f8880))
+
 ## [1.7.0](https://github.com/blairham/ForeverCoreLauncher/compare/v1.6.0...v1.7.0) (2026-12-14)
 
 
