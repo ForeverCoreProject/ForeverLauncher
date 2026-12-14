@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.7.0](https://github.com/blairham/ForeverCoreLauncher/compare/v1.6.0...v1.7.0) (2026-12-14)
+
+
+### Added
+
+* **launcher:** point the game's Breaking News at the server, in memory only ([#25](https://github.com/blairham/ForeverCoreLauncher/issues/25)) ([e50ff75](https://github.com/blairham/ForeverCoreLauncher/commit/e50ff7520470dcce0adb8cee5d5d3296d2e81d2c))
+
+
+### Fixed
+
+* **launcher:** dark title bar and scroll bars on Windows ([#27](https://github.com/blairham/ForeverCoreLauncher/issues/27)) ([00f49c7](https://github.com/blairham/ForeverCoreLauncher/commit/00f49c7d3273b028396c4504c6a67c17464027d5))
+* **launcher:** find the WoW Forever game wherever Battle.net installed it on Windows ([#26](https://github.com/blairham/ForeverCoreLauncher/issues/26)) ([cdb8b10](https://github.com/blairham/ForeverCoreLauncher/commit/cdb8b1096cf2ceb5ff41fe0c7efe2478fe86cfd4))
+
 ## [1.6.0](https://github.com/blairham/ForeverCoreLauncher/compare/v1.5.0...v1.6.0) (2026-12-13)
 
 
