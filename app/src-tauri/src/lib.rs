@@ -146,6 +146,7 @@ fn get_state(app: AppHandle, state: State<AppState>) -> Snapshot {
 #[tauri::command]
 fn save_settings(state: State<AppState>, settings: Settings) -> Result<(), String> {
     let mut settings = settings;
+    settings.game_dir = config::resolve_game_dir(&settings.game_dir);
     if settings.server.portal.is_empty() {
         settings.server = Default::default();
     }
@@ -171,7 +172,7 @@ fn set_language(language: String) {
 /// Language installed with the client in that folder (to preselect it).
 #[tauri::command]
 fn detect_locale(game_dir: String) -> Option<String> {
-    config::installed_locale(std::path::Path::new(&game_dir))
+    config::installed_locale(std::path::Path::new(&config::resolve_game_dir(&game_dir)))
 }
 
 #[tauri::command]
