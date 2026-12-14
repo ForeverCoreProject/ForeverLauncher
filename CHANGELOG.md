@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.9.0](https://github.com/blairham/ForeverCoreLauncher/compare/v1.8.0...v1.9.0) (2026-12-14)
+
+
+### Added
+
+* **launcher:** honor the website's addon pins and ask for news in the launcher's language ([#32](https://github.com/blairham/ForeverCoreLauncher/issues/32)) ([f089f04](https://github.com/blairham/ForeverCoreLauncher/commit/f089f04fb328b81a3459309a7c49c0fd968f1247))
+
 ## [1.8.0](https://github.com/blairham/ForeverCoreLauncher/compare/v1.7.0...v1.8.0) (2026-12-14)
 
 
