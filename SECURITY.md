@@ -34,7 +34,7 @@ players when that server rebuilds.
 ## Reporting a vulnerability
 
 **Do not open a public issue.** Report it privately through GitHub:
-[Security → Report a vulnerability](https://github.com/blairham/ForeverCoreLauncher/security/advisories/new).
+[Security → Report a vulnerability](https://github.com/blairham/ForeverLauncher/security/advisories/new).
 
 Include the affected version or commit, what an attacker can do, and the steps to reproduce. You should receive a
 response within a week.

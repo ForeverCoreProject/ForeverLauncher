@@ -1,4 +1,4 @@
-# gitleaks configuration for ForeverCoreLauncher: the default rules, nothing
+# gitleaks configuration for ForeverLauncher: the default rules, nothing
 # allowlisted.
 #
 # Copied from blairham/.github baseline/gitleaks.toml.tmpl. Allowlist exact
