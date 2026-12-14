@@ -47,6 +47,30 @@ impl Memory for ProcessMemory {
             .collect()
     }
 
+    /// Readable, not writable mappings of the game's .exe: its constant strings. Wine maps a PE from the file when
+    /// it can; on a drive mounted without exec the image is anonymous, so private read-only mappings count too.
+    /// /proc/<pid>/mem writes through the protection, so `write_readonly` is the plain `write`.
+    fn image_regions(&self) -> Vec<(u64, u64)> {
+        let Ok(maps) = std::fs::read_to_string(format!("/proc/{}/maps", self.pid)) else { return Vec::new() };
+        let exes: Vec<String> = crate::config::CLIENT_EXES.iter().map(|e| format!("/{}", e.to_lowercase())).collect();
+        maps.lines()
+            .filter_map(|line| {
+                let mut f = line.split_whitespace();
+                let range = f.next()?;
+                let perms = f.next()?;
+                let inode = f.nth(2)?;
+                let path = f.next().unwrap_or("").to_lowercase();
+                let readonly = perms.starts_with('r') && perms.as_bytes().get(1) == Some(&b'-');
+                let image = exes.iter().any(|e| path.ends_with(e.as_str())) || (inode == "0" && path.is_empty());
+                if !readonly || !image {
+                    return None;
+                }
+                let (lo, hi) = range.split_once('-')?;
+                Some((u64::from_str_radix(lo, 16).ok()?, u64::from_str_radix(hi, 16).ok()?))
+            })
+            .collect()
+    }
+
     fn read(&self, addr: u64, len: usize) -> Option<Vec<u8>> {
         let mut buf = vec![0u8; len];
         let n = self.mem.read_at(&mut buf, addr).ok()?;

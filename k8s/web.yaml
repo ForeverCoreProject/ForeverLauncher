@@ -12,7 +12,9 @@ spec:
   replicas: 1
   selector: { matchLabels: { app: web } }
   template:
-    metadata: { labels: { app: web } }
+    # forever.game/public: the game NLB (ForeverCore's game-lb.yaml) selects this pod for its port named "news",
+    # port 80 on the server's fixed address, where the launcher points the game's Breaking News download
+    metadata: { labels: { app: web, forever.game/public: "true" } }
     spec:
       serviceAccountName: forever-web
       containers:
@@ -35,7 +37,7 @@ spec:
             # the Addons tab's CurseForge source; optional: without the secret CurseForge stays off
             - name: CURSEFORGE_API_KEY
               valueFrom: { secretKeyRef: { name: curseforge, key: apiKey, optional: true } }
-          ports: [{ containerPort: 8000 }]
+          ports: [{ name: news, containerPort: 8000 }]
           resources:
             requests: { cpu: 50m, memory: 256Mi }
             limits: { memory: 2Gi }

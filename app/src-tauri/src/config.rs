@@ -133,8 +133,13 @@ fn write_private(path: &Path, data: &[u8]) -> std::io::Result<()> {
 impl Settings {
     pub fn load() -> Self {
         let mut s: Settings = read_json(&config_dir().join("settings.json")).unwrap_or_default();
-        if s.game_dir.is_empty() {
-            s.game_dir = detect_game_dir().unwrap_or_default();
+        s.game_dir = resolve_game_dir(&s.game_dir);
+        // An empty folder, or a saved one where the game is not (moved, or a wrong pick before this fix): look again,
+        // and keep what was saved when nothing is found, so the settings still show it.
+        if s.game_dir.is_empty() || !game_binary(Path::new(&s.game_dir)).exists() {
+            if let Some(found) = detect_game_dir() {
+                s.game_dir = found;
+            }
         }
         if s.locale.is_empty() {
             s.locale = installed_locale(Path::new(&s.game_dir)).unwrap_or_else(|| "enUS".into());
@@ -247,12 +252,87 @@ fn game_binary(dir: &Path) -> PathBuf {
         .unwrap_or_else(|| dir.join("World of Warcraft.app"))
 }
 
+/// The game folder for what the player typed or picked: the `_forever_` folder itself, the "World of Warcraft"
+/// folder above it (the install location Battle.net shows), or Wow.exe / WowB.exe. Quotes and spaces around a pasted
+/// path are dropped. A path where no game is found comes back as typed, so the settings still show it.
+pub fn resolve_game_dir(input: &str) -> String {
+    let typed = input.trim().trim_matches('"').trim();
+    if typed.is_empty() {
+        return String::new();
+    }
+    let path = Path::new(typed);
+    let is_exe = path
+        .file_name()
+        .map(|n| n.to_string_lossy().to_ascii_lowercase())
+        .is_some_and(|n| CLIENT_EXES.iter().any(|e| e.to_ascii_lowercase() == n));
+    if is_exe && path.is_file() {
+        if let Some(parent) = path.parent() {
+            return parent.to_string_lossy().into_owned();
+        }
+    }
+    // The game folders below come first: on macOS the "World of Warcraft" folder holds other apps than the game.
+    for d in GAME_DIRS {
+        let child = path.join(d);
+        if game_binary(&child).exists() {
+            return child.to_string_lossy().into_owned();
+        }
+    }
+    typed.to_string()
+}
+
+/// Absolute Windows paths in Battle.net's product.db (protobuf): each install path is a string field, so it is
+/// read with the length written just before it. Battle.net writes them with forward slashes.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn product_db_paths(db: &[u8]) -> Vec<String> {
+    let mut paths: Vec<String> = Vec::new();
+    for i in 1..db.len().saturating_sub(2) {
+        if !(db[i].is_ascii_alphabetic() && db[i + 1] == b':' && matches!(db[i + 2], b'/' | b'\\')) {
+            continue;
+        }
+        // the length: one varint byte, or two for a path of 128 bytes or more
+        let len = if db[i - 1] < 0x80 {
+            db[i - 1] as usize
+        } else {
+            continue;
+        };
+        let len = if i >= 2 && db[i - 2] >= 0x80 && db[i - 1] > 0 {
+            (db[i - 2] & 0x7f) as usize | (len << 7)
+        } else {
+            len
+        };
+        let Some(bytes) = db.get(i..i + len) else { continue };
+        let Ok(text) = std::str::from_utf8(bytes) else { continue };
+        let path = text.trim_end_matches(['/', '\\']).replace('/', "\\");
+        if path.len() > 3 && !paths.contains(&path) {
+            paths.push(path);
+        }
+    }
+    paths
+}
+
 fn detect_game_dir() -> Option<String> {
     let mut candidates: Vec<PathBuf> = Vec::new();
     #[cfg(windows)]
-    for root in ["C:\\Program Files (x86)", "C:\\Program Files", "D:\\", "D:\\Games", "E:\\", "E:\\Games"] {
-        for d in GAME_DIRS {
-            candidates.push(Path::new(root).join("World of Warcraft").join(d));
+    {
+        // Where Battle.net itself installed the game, which can be any folder the player chose.
+        let program_data = std::env::var_os("ProgramData").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("C:\\ProgramData"));
+        if let Ok(db) = std::fs::read(program_data.join("Battle.net").join("Agent").join("product.db")) {
+            for root in product_db_paths(&db) {
+                let root = PathBuf::from(root);
+                for d in GAME_DIRS {
+                    candidates.push(root.join(d));
+                }
+                candidates.push(root);
+            }
+        }
+        // Battle.net's usual places, on every drive.
+        for letter in 'C'..='Z' {
+            let drive = format!("{letter}:\\");
+            for base in ["Program Files (x86)", "Program Files", "", "Games", "Battle.net"] {
+                for d in GAME_DIRS {
+                    candidates.push(Path::new(&drive).join(base).join("World of Warcraft").join(d));
+                }
+            }
         }
     }
     #[cfg(target_os = "macos")]
@@ -288,4 +368,99 @@ fn detect_game_dir() -> Option<String> {
         }
     }
     candidates.into_iter().find(|p| game_binary(p).exists()).map(|p| p.to_string_lossy().into_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn install(root: &Path, game: &str) -> PathBuf {
+        let dir = root.join("World of Warcraft").join(game);
+        std::fs::create_dir_all(&dir).unwrap();
+        #[cfg(not(target_os = "macos"))]
+        std::fs::write(dir.join("Wow.exe"), b"").unwrap();
+        #[cfg(target_os = "macos")]
+        std::fs::create_dir_all(dir.join("World of Warcraft Classic.app")).unwrap();
+        dir
+    }
+
+    fn s(p: &Path) -> String {
+        p.to_string_lossy().into_owned()
+    }
+
+    #[test]
+    fn battle_net_install_location_resolves_to_the_game_folder() {
+        let tmp = tempfile::tempdir().unwrap();
+        let game = install(tmp.path(), "_forever_");
+        let root = game.parent().unwrap();
+        assert_eq!(resolve_game_dir(&s(root)), s(&game));
+        let sep = std::path::MAIN_SEPARATOR;
+        assert_eq!(resolve_game_dir(&format!("{}{sep}", s(root))), s(&game));
+        assert_eq!(resolve_game_dir(&format!("  \"{}\" ", s(root))), s(&game));
+    }
+
+    #[test]
+    fn the_game_folder_itself_is_kept() {
+        let tmp = tempfile::tempdir().unwrap();
+        let game = install(tmp.path(), "_forever_");
+        assert_eq!(resolve_game_dir(&s(&game)), s(&game));
+    }
+
+    #[test]
+    fn the_older_classic_beta_layout_resolves_too() {
+        let tmp = tempfile::tempdir().unwrap();
+        let game = install(tmp.path(), "_classic_beta_");
+        assert_eq!(resolve_game_dir(&s(game.parent().unwrap())), s(&game));
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn the_exe_itself_resolves_to_its_folder() {
+        let tmp = tempfile::tempdir().unwrap();
+        let game = install(tmp.path(), "_forever_");
+        assert_eq!(resolve_game_dir(&s(&game.join("Wow.exe"))), s(&game));
+    }
+
+    fn field(tag: u8, text: &str) -> Vec<u8> {
+        let mut out = vec![tag];
+        let mut n = text.len();
+        while n >= 0x80 {
+            out.push((n as u8 & 0x7f) | 0x80);
+            n >>= 7;
+        }
+        out.push(n as u8);
+        out.extend_from_slice(text.as_bytes());
+        out
+    }
+
+    #[test]
+    fn product_db_install_paths_are_read_with_their_length() {
+        let long = format!("E:/{}/World of Warcraft", "Jeux".repeat(40));
+        let mut db = vec![0x0a, 0x04];
+        db.extend_from_slice(b"wowf");
+        // the next field's tag ('"') and length right after the path must not end up in it
+        db.extend(field(0x22, "D:/Games/World of Warcraft"));
+        db.extend(field(0x22, "wowf"));
+        db.extend(field(0x1a, "C:/Program Files (x86)/World of Warcraft/"));
+        db.extend(field(0x1a, &long));
+        db.extend(field(0x1a, "D:/Games/World of Warcraft"));
+        db.extend(field(0x1a, "enUS"));
+        assert_eq!(
+            product_db_paths(&db),
+            vec![
+                "D:\\Games\\World of Warcraft".to_string(),
+                "C:\\Program Files (x86)\\World of Warcraft".to_string(),
+                long.replace('/', "\\"),
+            ]
+        );
+        assert!(product_db_paths(b"").is_empty());
+        assert!(product_db_paths(b"\x09C:/ab").is_empty(), "a length past the end is not a path");
+    }
+
+    #[test]
+    fn a_folder_without_the_game_comes_back_as_typed() {
+        let tmp = tempfile::tempdir().unwrap();
+        assert_eq!(resolve_game_dir(&s(tmp.path())), s(tmp.path()));
+        assert_eq!(resolve_game_dir("   "), "");
+    }
 }
