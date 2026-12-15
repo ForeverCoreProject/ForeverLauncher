@@ -218,9 +218,9 @@ async def ollama_deployment() -> dict:
     if not admin.in_cluster():
         return result
     try:
-        dep = await admin.k8s('GET', admin.deployment_path(OLLAMA_DEPLOYMENT))
+        _, dep = await admin.k8s_workload(OLLAMA_DEPLOYMENT)
     except admin.K8sError as ex:
-        log.warning('bots: reading the bot-chat Deployment failed: %s', ex)
+        log.warning('bots: reading the bot-chat workload failed: %s', ex)
         return result
     spec, status = dep.get('spec', {}), dep.get('status', {})
     replicas = int(spec.get('replicas', 1) or 0)
@@ -305,12 +305,10 @@ async def scale_ollama(request: Request):
         raise admin.error(501, 'not_supported')
     log.info('admin %s: bots: ollama %s', who, 'on' if on else 'off')
     try:
-        await admin.k8s('PATCH', admin.deployment_path(OLLAMA_DEPLOYMENT, '/scale'),
-                        json={'spec': {'replicas': 1 if on else 0}})
+        await admin.k8s_act('start' if on else 'stop', OLLAMA_DEPLOYMENT)
         # when the bots are served on the GPU, on/off means that server too
         if bridge_on_gpu(await current_bridge_url()):
-            await admin.k8s('PATCH', admin.deployment_path(GPU_DEPLOYMENT, '/scale'),
-                            json={'spec': {'replicas': 1 if on else 0}})
+            await admin.k8s_act('start' if on else 'stop', GPU_DEPLOYMENT)
     except admin.K8sError as ex:
         log.warning('admin %s: bots: scaling ollama failed: %s', who, ex)
         raise admin.error(502, 'orchestrator_error') from ex

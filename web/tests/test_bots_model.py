@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from app import admin, bots_model
 from app import main as core
-from tests.test_admin import PLAYER_TOKEN, auth, client, fakes  # noqa: F401  (fixtures)
+from tests.test_admin import PLAYER_TOKEN, FakeStatefulSets, auth, client, fakes  # noqa: F401  (fixtures)
 
 NS = '/api/v1/namespaces/forever/configmaps/'
 DEPLOY = '/apis/apps/v1/namespaces/forever/deployments/'
@@ -55,8 +55,9 @@ class FakeK8s:
             return httpx.Response(200, json=copy.deepcopy(self.env))
         if path == NS + 'overrides':
             return httpx.Response(200, json={'metadata': {'resourceVersion': '20'}, 'data': {'worldserver.conf': ''}})
-        if path in (DEPLOY + 'llama-gpu', DEPLOY + 'llama-gpu/scale') and method == 'PATCH':
-            return httpx.Response(200, json={})
+        if path in (DEPLOY + 'llama-gpu', DEPLOY + 'llama-gpu/scale'):
+            # the Role grants get and patch here, as on bot-chat (k8s/rbac.yaml)
+            return httpx.Response(200, json={'spec': {'replicas': 1}} if method == 'GET' else {})
         if path == DEPLOY + 'bot-chat/scale':
             if method == 'PATCH':
                 self.replicas = body['spec']['replicas']
@@ -368,6 +369,19 @@ def test_scale_ollama(client, k8s, on, replicas):
     assert r.status_code == 202 and r.json() == {'ok': True}
     assert k8s.patches() == [(DEPLOY + 'bot-chat/scale', {'spec': {'replicas': replicas}})]
     assert all(c[2] == 'application/merge-patch+json' for c in k8s.calls if c[0] == 'PATCH')
+
+
+@pytest.mark.parametrize('on,replicas', [(True, 1), (False, 0)])
+def test_scale_ollama_statefulset(client, monkeypatch, on, replicas):
+    # kind-compose runs bot-chat as a StatefulSet: there is no Deployment, so the scale goes to the StatefulSet
+    fake = FakeStatefulSets()
+    monkeypatch.setenv('KUBERNETES_SERVICE_HOST', '10.96.0.1')
+    monkeypatch.setattr(admin, 'k8s_transport', httpx.MockTransport(fake))
+    monkeypatch.setattr(admin, 'k8s_namespace', lambda: 'forever')
+    r = client.post('/api/admin/bots/ollama', headers=auth(), json={'on': on})
+    assert r.status_code == 202 and r.json() == {'ok': True}
+    assert [(c[1], c[2]) for c in fake.calls if c[0] == 'PATCH'] == [
+        ('/apis/apps/v1/namespaces/forever/statefulsets/bot-chat/scale', {'spec': {'replicas': replicas}})]
 
 
 @pytest.mark.parametrize('body', [{}, {'on': 1}, {'on': 'true'}, {'on': None}])

@@ -226,25 +226,54 @@ async def k8s(method: str, path: str, json: dict | None = None, params: dict | N
     return r.json()
 
 
-def deployment_path(name: str, sub: str = '') -> str:
-    return f'/apis/apps/v1/namespaces/{k8s_namespace()}/deployments/{name}{sub}'
+def workload_path(kind: str, name: str, sub: str = '') -> str:
+    return f'/apis/apps/v1/namespaces/{k8s_namespace()}/{kind}/{name}{sub}'
+
+
+async def k8s_workload(name: str) -> tuple[str, dict]:
+    """The workload that runs `name`: its Deployment (the kustomize manifests), or its StatefulSet when there is no
+    Deployment (kind-compose runs every service as a StatefulSet). Returns the API's resource name and the object."""
+    try:
+        return 'deployments', await k8s('GET', workload_path('deployments', name))
+    except K8sError as ex:
+        if ex.status != 404:
+            raise
+    return 'statefulsets', await k8s('GET', workload_path('statefulsets', name))
+
+
+def pod_selector(workload: dict, name: str) -> str:
+    """The label selector of the workload's pods, from its own spec.selector (kind-compose labels its pods
+    kind-compose/service=<name>, the kustomize manifests app=<name>)."""
+    labels = workload.get('spec', {}).get('selector', {}).get('matchLabels') or {'app': name}
+    return ','.join(f'{k}={v}' for k, v in sorted(labels.items()))
+
+
+def workload_ready(kind: str, workload: dict) -> bool:
+    spec, status = workload.get('spec', {}), workload.get('status', {})
+    replicas = int(spec.get('replicas', 1) or 0)
+    ready = replicas > 0 and int(status.get('readyReplicas', 0) or 0) >= replicas
+    # a StatefulSet that updates OnDelete keeps updatedReplicas behind until its pods are recreated: readiness is
+    # what counts there
+    if kind == 'deployments':
+        ready = ready and int(status.get('updatedReplicas', 0) or 0) >= replicas
+    return ready
 
 
 async def k8s_component(name: str) -> dict:
     result = {'name': name, 'state': 'unknown', 'ready': False, 'replicas': 0, 'image': '', 'restarts': 0,
               'since': None}
     try:
-        dep = await k8s('GET', deployment_path(name))
-        pods = await k8s('GET', f'/api/v1/namespaces/{k8s_namespace()}/pods', params={'labelSelector': f'app={name}'})
+        kind, dep = await k8s_workload(name)
+        pods = await k8s('GET', f'/api/v1/namespaces/{k8s_namespace()}/pods',
+                         params={'labelSelector': pod_selector(dep, name)})
     except K8sError as ex:
         log.warning('kubernetes status of %s: %s', name, ex)
         return result
-    spec, status = dep.get('spec', {}), dep.get('status', {})
+    spec = dep.get('spec', {})
     replicas = int(spec.get('replicas', 1) or 0)
     containers = spec.get('template', {}).get('spec', {}).get('containers', [])
     main = next((c for c in containers if c.get('name') == name), containers[0] if containers else {})
-    ready = replicas > 0 and int(status.get('readyReplicas', 0) or 0) >= replicas \
-        and int(status.get('updatedReplicas', 0) or 0) >= replicas
+    ready = workload_ready(kind, dep)
     restarts, since = 0, None
     for pod in pods.get('items', []):
         if pod.get('metadata', {}).get('deletionTimestamp'):
@@ -262,13 +291,22 @@ async def k8s_component(name: str) -> dict:
 
 
 async def k8s_act(action: str, name: str) -> None:
-    if action == 'restart':
-        stamp = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
-        await k8s('PATCH', deployment_path(name), json={'spec': {'template': {'metadata': {'annotations': {
-            'kubectl.kubernetes.io/restartedAt': stamp}}}}})
-    else:
-        await k8s('PATCH', deployment_path(name, '/scale'),
+    kind, workload = await k8s_workload(name)
+    if action != 'restart':
+        await k8s('PATCH', workload_path(kind, name, '/scale'),
                   json={'spec': {'replicas': 1 if action == 'start' else 0}})
+        return
+    strategy = workload.get('spec', {}).get('updateStrategy', {}).get('type')
+    if kind == 'statefulsets' and strategy == 'OnDelete':
+        # a template change does not restart OnDelete pods: delete them, and the StatefulSet recreates them
+        pods = await k8s('GET', f'/api/v1/namespaces/{k8s_namespace()}/pods',
+                         params={'labelSelector': pod_selector(workload, name)})
+        for pod in pods.get('items', []):
+            await k8s('DELETE', f'/api/v1/namespaces/{k8s_namespace()}/pods/{pod["metadata"]["name"]}')
+        return
+    stamp = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+    await k8s('PATCH', workload_path(kind, name), json={'spec': {'template': {'metadata': {'annotations': {
+        'kubectl.kubernetes.io/restartedAt': stamp}}}}})
 
 
 def tcp_component(name: str, host: str, port: int) -> dict:
