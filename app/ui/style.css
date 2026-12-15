@@ -95,12 +95,9 @@ a:hover { text-decoration: underline; }
 .tab { white-space: nowrap; font: 600 12.5px var(--font); color: var(--muted); background: transparent; border: 0; border-radius: 999px; padding: 5px 14px; cursor: pointer; transition: background 0.15s, color 0.15s; }
 .tab:hover { color: var(--text); }
 .tab.on { color: #fff; background: var(--blue); }
-.top-logo { display: grid; line-height: 1; text-decoration: none; filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.6)); }
-.top-logo strong {
-  font: 700 30px/1 Georgia, "Times New Roman", serif; letter-spacing: 0.12em;
-  background: linear-gradient(180deg, #fff3cf, #f1c45b 55%, #b8822a); -webkit-background-clip: text; background-clip: text; color: transparent;
-}
-.top-logo small { white-space: nowrap; margin-top: 5px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.22em; text-transform: uppercase; color: rgba(255, 255, 255, 0.7); }
+.top-logo { display: flex; align-items: center; gap: 9px; line-height: 1; text-decoration: none; filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.6)); }
+.top-logo img { width: 30px; height: 30px; }
+.top-logo strong { white-space: nowrap; font-size: 19px; font-weight: 800; letter-spacing: 0.06em; color: #fff; }
 .status {
   grid-column: 2; white-space: nowrap;
   display: inline-flex; align-items: center; gap: 8px;
@@ -430,8 +427,7 @@ legend { padding: 0; margin-bottom: 6px; font-size: 11px; font-weight: 700; colo
   .tiers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .srv-controls, .srv-grid { grid-template-columns: 1fr; }
   .srv-set-field { grid-template-columns: minmax(0, 1fr) 160px auto; }
-  .top-logo small { display: none; }
-  .top-logo strong { font-size: 24px; }
+  .top-logo strong { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 

@@ -248,15 +248,17 @@ async fn show_login(app: AppHandle) -> Result<(), String> {
         return Ok(());
     }
     let title = app.config().product_name.clone().unwrap_or_else(|| "Forever Launcher".into());
-    let built = tauri::WebviewWindowBuilder::new(&app, "login", tauri::WebviewUrl::App("login.html".into()))
+    let window = tauri::WebviewWindowBuilder::new(&app, "login", tauri::WebviewUrl::App("login.html".into()))
         .title(title)
-        .inner_size(464.0, 640.0)
+        .inner_size(412.0, 685.0)
         .resizable(false)
         .maximizable(false)
         .theme(Some(tauri::Theme::Dark))
-        .center()
-        .build();
-    let window = match built {
+        .center();
+    // the page goes up to the top, under the window's buttons
+    #[cfg(target_os = "macos")]
+    let window = window.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
+    let window = match window.build() {
         Ok(w) => w,
         // asked twice at once (the start and the main page's first refresh): the other call made it
         Err(_) if app.get_webview_window("login").is_some() => return Ok(()),

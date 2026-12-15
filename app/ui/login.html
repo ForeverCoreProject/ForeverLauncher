@@ -9,8 +9,10 @@
 </head>
 <!-- The login window (lib.rs show_login): the launcher's own window opens once logged in. -->
 <body class="login">
+  <!-- macOS: the title bar is part of the page (lib.rs), so this strip moves the window -->
+  <div class="drag" data-tauri-drag-region></div>
   <main>
-    <div class="login-logo"><img src="art/emblem.svg" alt=""><strong>FOREVER</strong></div>
+    <div class="login-logo"><img src="art/logo.svg" alt=""><strong>TRINITYCORE</strong></div>
     <h1 id="title"></h1>
     <p class="who" id="who" hidden><span id="who-email"></span> <a href="#" id="switch" data-i18n="switchAccount">Switch account</a></p>
     <form id="form">
@@ -23,7 +25,8 @@
       </div>
       <p class="error" id="error" role="alert" hidden></p>
       <button class="btn primary big" type="submit" id="submit" data-i18n="loginButton">Log in</button>
-      <label class="keep" data-i18n-title="keepLoggedHint"><input type="checkbox" id="keep" checked><span data-i18n="keepLogged">Keep me logged in</span></label>
+      <div class="keep"><label><input type="checkbox" id="keep" checked><span data-i18n="keepLogged">Keep me logged in</span></label>
+        <span class="info" tabindex="0" data-i18n-title="keepLoggedHint">i</span></div>
     </form>
     <div class="signup" id="signup" hidden>
       <div class="or"><span data-i18n="noAccount">No account?</span></div>

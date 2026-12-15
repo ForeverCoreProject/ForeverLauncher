@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "The launcher's window and the login window",
   "windows": ["main", "login"],
-  "permissions": ["core:default", "dialog:allow-open", "dialog:allow-ask", "opener:allow-open-url", "opener:allow-default-urls"]
+  "permissions": ["core:default", "core:window:allow-start-dragging", "dialog:allow-open", "dialog:allow-ask", "opener:allow-open-url", "opener:allow-default-urls"]
 }
