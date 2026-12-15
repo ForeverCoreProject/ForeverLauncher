@@ -63,7 +63,7 @@ pub fn prepare_copy(settings: &Settings, mut progress: impl FnMut(&str)) -> Resu
     let dir = Path::new(&settings.game_dir);
     let copy = dir.join(MAC_COPY_NAME);
     let want = stamp(&original).ok_or_else(|| format!("{} illisible", original.display()))?;
-    let stamp_file = config_dir().join("game-copy.stamp");
+    let stamp_file = config_dir().join(format!("game-copy{}.stamp", crate::installs::suffix(dir)));
     if main_executable(&copy).is_some_and(|e| e.exists()) && std::fs::read_to_string(&stamp_file).ok().as_deref() == Some(want.as_str()) {
         return Ok(copy);
     }

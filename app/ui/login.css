@@ -29,13 +29,6 @@ body.login { background: #16181f; overflow: hidden; font-size: 16px; }
 .login form .btn.big { margin-top: 30px; }
 .login .keep { display: flex; align-items: center; gap: 10px; margin-top: 19px; }
 .login .keep label { display: flex; align-items: center; gap: 11px; font-size: 16px; font-weight: 400; color: #e6e7ea; cursor: pointer; }
-.login .keep input {
-  appearance: none; width: 20px; height: 20px; margin: 0; flex: none; cursor: pointer;
-  border: 1.5px solid rgba(255, 255, 255, 0.5); border-radius: 4px; background: transparent center / 14px no-repeat;
-}
-.login .keep input:checked { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3.2 3.2L13 4.8' fill='none' stroke='%233d8bfd' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
-.login .keep input:focus-visible { outline: 2px solid #3d8bfd; outline-offset: 2px; }
-.login .info { width: 18px; height: 18px; display: grid; place-items: center; border: 1.5px solid rgba(255, 255, 255, 0.6); border-radius: 50%; font: 700 11px/1 Georgia, serif; color: rgba(255, 255, 255, 0.8); cursor: help; }
 .login .signup { width: 100%; margin-top: auto; }
 .login .or { display: flex; align-items: center; gap: 24px; margin-bottom: 33px; font-size: 15px; font-weight: 700; color: #a9adb8; }
 .login .or::before, .login .or::after { content: ""; flex: 1; height: 1px; background: rgba(255, 255, 255, 0.2); }

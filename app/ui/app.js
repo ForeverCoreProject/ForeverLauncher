@@ -69,6 +69,7 @@ async function refresh() {
   updatePlayButton();
   renderBots();   // texts built in JS follow a language change
   renderServer();
+  if (window.installs) window.installs.follow();
 }
 
 // the Bots and Server tabs (and the bots card) are for server administrators: a game account at security 3, as the
@@ -105,10 +106,11 @@ document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () 
 
 function updatePlayButton() {
   const play = $('play');
-  play.disabled = state.playing || !state.gameFound;
+  // Play, or what must come first for the chosen realm: installing the game, or bringing its copy up to date (installs.js)
+  const action = window.installs ? window.installs.action() : 'play';
+  play.disabled = state.playing || state.installing;
   play.classList.toggle('running', state.playing);
-  play.textContent = state.playing ? t('inGame') : t('play');
-  if (!state.gameFound && !state.playing) setStep(t('chooseGameDir'), 'err');
+  play.textContent = state.playing ? t('inGame') : t({ play: 'play', install: 'install', update: 'installUpdate' }[action]);
 }
 
 async function refreshStatus() {
@@ -208,6 +210,9 @@ $('copy-tag').addEventListener('click', async () => {
 
 // ------------------------------------------------------------------------------------------------ play
 $('play').addEventListener('click', async () => {
+  const action = window.installs.action();
+  if (action === 'install') return window.installs.open();
+  if (action === 'update') return window.installs.update();
   $('log').textContent = '';
   state.playing = true;
   updatePlayButton();
@@ -386,11 +391,12 @@ const soleGameName = (games) => (games.length === 1 && games[0].id !== 'forever'
 // The login's realms are the same game: with several, each is a choice and Play opens the game on the one chosen. Named and
 // ordered as Battle.net does: test realms (a realm called PTR or LTR) first as "PTR (WoW: Forever)", a line, then the
 // others as "WoW: <realm>".
+const isTest = (r) => /^[PL]TR\b/i.test(r.name);
+const realmLabel = (r) => (isTest(r) ? `${r.name} (WoW: Forever)` : `WoW: ${r.name}`);
 function realmChoices(realms, chosen) {
-  const isTest = (r) => /^[PL]TR\b/i.test(r.name);
   const choice = (r) => ({
     value: { game: 'forever', realm: r.id },
-    label: isTest(r) ? `${r.name} (WoW: Forever)` : `WoW: ${r.name}`,
+    label: realmLabel(r),
     on: r.id === chosen,
   });
   const test = realms.filter(isTest).map(choice);
@@ -419,6 +425,9 @@ function renderPickers() {
     ...choices,
     { divider: true },
     { label: t('changeGameDir'), action: changeGameFolder },
+    // a realm that plays from the first one's install can still get its own
+    ...(state.gameFound && pickRealm && realm !== realms[0].id && state.install === 'ready' && !state.ownInstall
+      ? [{ label: t('installOwn'), action: () => window.installs.open() }] : []),
   ], async ({ game, realm: id }) => {
     try {
       if (id) {
@@ -430,7 +439,8 @@ function renderPickers() {
         await refresh();
         refreshChecks();
       } else {
-        renderPickers();
+        setStep('');
+        await refresh();   // the realm's own install, or none yet
       }
     } catch (e) {
       toast(String(e));

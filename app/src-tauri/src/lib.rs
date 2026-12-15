@@ -10,6 +10,7 @@ mod dpapi;
 mod game;
 mod games;
 mod i18n;
+mod installs;
 #[cfg(target_os = "macos")]
 mod macos;
 // macOS: no external memory patch (see macos.rs); kept for its tests
@@ -33,8 +34,29 @@ pub use system::admin_setup;
 struct AppState {
     settings: Mutex<Settings>,
     playing: AtomicBool,
+    /// A realm's install is being made or updated; `stop_install` ends it.
+    installing: AtomicBool,
+    stop_install: AtomicBool,
     /// The logged-in account is a server administrator: the Bots and Server tabs are shown.
     admin: AtomicBool,
+}
+
+/// The realm Play opens, and the login's first one: the one chosen, if the account may enter it, else the first. None before
+/// the login has said, and for a game other than WoW Forever, which has no realms to choose.
+fn chosen_realm(settings: &Settings) -> Option<(u32, u32)> {
+    let realms = Session::load()?.realms;
+    let first = realms.first()?.id;
+    let chosen = realms.iter().find(|r| r.id == settings.realm_id).map_or(first, |r| r.id);
+    (settings.game == games::DEFAULT_ID).then_some((chosen, first))
+}
+
+/// The settings with the game folder of the chosen realm (installs.rs): for what concerns the game as it is played.
+fn play_settings(state: &AppState) -> Settings {
+    let settings = state.settings.lock().unwrap().clone();
+    match chosen_realm(&settings) {
+        Some((realm, _)) => installs::settings_for(&settings, realm),
+        None => settings,
+    }
 }
 
 /// Records that the session is (no longer) an administrator's, in session.json too.
@@ -100,6 +122,11 @@ struct Snapshot {
     /// The realms the account may enter: with several, each is a choice in the game picker.
     realms: Vec<api::Realm>,
     playing: bool,
+    /// Whether the chosen realm can be played, must be installed first, or updated (installs.rs).
+    install: installs::Status,
+    /// The chosen realm has a game folder of its own.
+    own_install: bool,
+    installing: bool,
     admin: bool,
 }
 
@@ -148,7 +175,11 @@ fn runners() -> Vec<(String, String)> {
 #[tauri::command]
 fn get_state(app: AppHandle, state: State<AppState>) -> Snapshot {
     let settings = state.settings.lock().unwrap().clone();
+    let realm = chosen_realm(&settings);
     Snapshot {
+        install: realm.map_or(installs::Status::Ready, |(realm, first)| installs::status(&settings, realm, first)),
+        own_install: realm.is_some_and(|(realm, _)| installs::settings_for(&settings, realm).game_dir != settings.game_dir),
+        installing: state.installing.load(Ordering::SeqCst),
         game_found: settings.game_found(),
         game_version: config::installed_version(std::path::Path::new(&settings.game_dir), &settings.client()),
         games: games::known(),
@@ -177,6 +208,7 @@ fn save_settings(state: State<AppState>, settings: Settings) -> Result<(), Strin
     }
     settings.game_dir = config::resolve_game_dir(&settings.game_dir, &settings.client());
     settings.follow_portal();
+    settings.installs = state.settings.lock().unwrap().installs.clone(); // made meanwhile, not the window's to change
     settings.save().map_err(|e| e.to_string())?;
     *state.settings.lock().unwrap() = settings;
     Ok(())
@@ -215,6 +247,90 @@ fn set_language(language: String) {
 fn detect_locale(state: State<AppState>, game_dir: String) -> Option<String> {
     let client = state.settings.lock().unwrap().client();
     config::installed_locale(std::path::Path::new(&config::resolve_game_dir(&game_dir, &client)), &client)
+}
+
+#[derive(Clone, Serialize)]
+struct InstallProgress {
+    done: u64,
+    total: u64,
+}
+
+/// The realm `id` of this login, for its name.
+fn login_realm(id: u32) -> Result<api::Realm, String> {
+    Session::load().and_then(|s| s.realms.into_iter().find(|r| r.id == id)).ok_or_else(|| t("login_first").into())
+}
+
+/// The install window's facts: where the realm's own folder goes and what it takes.
+#[tauri::command]
+async fn install_info(state: State<'_, AppState>, realm: u32) -> Result<installs::Info, String> {
+    let settings = state.settings.lock().unwrap().clone();
+    let name = login_realm(realm)?.name;
+    tokio::task::spawn_blocking(move || installs::info(&settings, realm, &name)).await.map_err(|e| e.to_string())?
+}
+
+/// Installs the realm, or updates its install. `separate`: with a game folder of its own, else it plays from the first
+/// realm's; `players`: a new folder starts with the addons and settings of that one.
+#[tauri::command]
+async fn install_realm(app: AppHandle, state: State<'_, AppState>, realm: u32, separate: bool, players: bool) -> Result<(), String> {
+    let name = login_realm(realm)?.name;
+    if state.playing.load(Ordering::SeqCst) {
+        return Err(t("install_playing").into());
+    }
+    if state.installing.swap(true, Ordering::SeqCst) {
+        return Err(t("install_busy").into());
+    }
+    state.stop_install.store(false, Ordering::SeqCst);
+    let settings = state.settings.lock().unwrap().clone();
+    let result = if separate {
+        let base = std::path::PathBuf::from(&settings.game_dir);
+        tokio::task::spawn_blocking(move || {
+            let mut shown = std::time::Instant::now() - std::time::Duration::from_secs(1);
+            let dir = installs::install(&settings, realm, &name, players, &app.state::<AppState>().stop_install, |done, total| {
+                if done == total || shown.elapsed().as_millis() > 100 {
+                    shown = std::time::Instant::now();
+                    let _ = app.emit("install", InstallProgress { done, total });
+                }
+            })?;
+            if players && !addons::Manifest::exists(&dir) {
+                let _ = addons::Manifest::load(&base).save(&dir);
+            }
+            Ok(dir.to_string_lossy().into_owned())
+        })
+        .await
+        .unwrap_or_else(|e| Err(e.to_string()))
+    } else {
+        Ok(String::new())
+    };
+    state.installing.store(false, Ordering::SeqCst);
+    let dir = result?;
+    let mut settings = state.settings.lock().unwrap();
+    settings.installs.insert(realm, dir);
+    settings.save().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn install_stop(state: State<AppState>) {
+    state.stop_install.store(true, Ordering::SeqCst);
+}
+
+/// Looks for the game again, for the player who has just installed it with Battle.net.
+#[tauri::command]
+fn find_game(state: State<AppState>) -> bool {
+    let mut settings = state.settings.lock().unwrap();
+    if !settings.game_found() {
+        settings.find_game();
+        if settings.game_found() {
+            let _ = settings.save();
+        }
+    }
+    settings.game_found()
+}
+
+/// Opens the Battle.net app, if it is installed: the game comes from there, with the player's own Blizzard account.
+#[tauri::command]
+fn open_battle_net(app: AppHandle) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    app.opener().open_url("battlenet://", None::<&str>).map_err(|_| t("no_battle_net").into())
 }
 
 /// The website's games (only the enabled ones; WoW Forever alone without a website or on an error). When the chosen
@@ -410,15 +526,15 @@ struct AddonsState {
 
 #[tauri::command]
 async fn addons_installed(state: State<'_, AppState>) -> Result<AddonsState, String> {
-    let settings = state.settings.lock().unwrap().clone();
+    let settings = play_settings(&state);
     let dir = addons::addons_dir(std::path::Path::new(&settings.game_dir));
     let installed = tokio::task::spawn_blocking(move || addons::scan_installed(&dir)).await.map_err(|e| e.to_string())?;
-    Ok(AddonsState { game_found: settings.game_found(), installed, managed: addons::Manifest::load().installed })
+    Ok(AddonsState { game_found: settings.game_found(), installed, managed: addons::Manifest::load(std::path::Path::new(&settings.game_dir)).installed })
 }
 
 #[tauri::command]
 async fn addons_catalog(state: State<'_, AppState>) -> Result<Vec<addons::CatalogEntry>, String> {
-    let settings = state.settings.lock().unwrap().clone();
+    let settings = play_settings(&state);
     let catalog = addons::fetch_catalog(&settings.server.website).await?;
     if !settings.game_found() {
         return Ok(catalog);
@@ -433,7 +549,7 @@ async fn addons_catalog(state: State<'_, AppState>) -> Result<Vec<addons::Catalo
 
 /// The catalog entry `id`, read fresh so the checksum is the server's current one.
 async fn catalog_entry(state: &State<'_, AppState>, id: &str) -> Result<(addons::CatalogEntry, std::path::PathBuf), String> {
-    let settings = state.settings.lock().unwrap().clone();
+    let settings = play_settings(&state);
     if !settings.game_found() {
         return Err(t("addons_no_game").into());
     }
@@ -478,23 +594,25 @@ async fn addons_cf_mod(state: State<'_, AppState>, id: String) -> Result<addons:
 #[tauri::command]
 async fn addon_install(state: State<'_, AppState>, id: String) -> Result<String, String> {
     let (entry, dir) = catalog_entry(&state, &id).await?;
+    let game_dir = std::path::PathBuf::from(play_settings(&state).game_dir);
     let zip = addons::download(&entry).await?;
     let e = entry.clone();
     tokio::task::spawn_blocking(move || addons::install_zip(&zip, &e, &dir)).await.map_err(|e| e.to_string())??;
-    let mut manifest = addons::Manifest::load();
+    let mut manifest = addons::Manifest::load(&game_dir);
     manifest.installed.insert(entry.id.clone(), entry.version.clone());
-    let _ = manifest.save();
+    let _ = manifest.save(&game_dir);
     Ok(entry.version)
 }
 
 #[tauri::command]
 async fn addon_remove(state: State<'_, AppState>, id: String) -> Result<(), String> {
     let (entry, dir) = catalog_entry(&state, &id).await?;
+    let game_dir = std::path::PathBuf::from(play_settings(&state).game_dir);
     let e = entry.clone();
     tokio::task::spawn_blocking(move || addons::remove(&e, &dir)).await.map_err(|e| e.to_string())??;
-    let mut manifest = addons::Manifest::load();
+    let mut manifest = addons::Manifest::load(&game_dir);
     manifest.installed.remove(&entry.id);
-    let _ = manifest.save();
+    let _ = manifest.save(&game_dir);
     Ok(())
 }
 
@@ -520,8 +638,13 @@ async fn play(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> 
     if state.playing.swap(true, Ordering::SeqCst) {
         return Err(t("already_running").into());
     }
-    let settings = state.settings.lock().unwrap().clone();
-    let result = start(&app, settings).await;
+    let ready = state.settings.lock().unwrap().clone();
+    let ready = chosen_realm(&ready).is_none_or(|(realm, first)| installs::status(&ready, realm, first) == installs::Status::Ready);
+    if !ready || state.installing.load(Ordering::SeqCst) {
+        state.playing.store(false, Ordering::SeqCst);
+        return Err(t("not_installed").into());
+    }
+    let result = start(&app, play_settings(&state)).await;
     if result.is_err() {
         state.playing.store(false, Ordering::SeqCst);
     }
@@ -688,10 +811,12 @@ pub fn run() {
                 Settings::load()
             }),
             playing: AtomicBool::new(false),
+            installing: AtomicBool::new(false),
+            stop_install: AtomicBool::new(false),
             admin: AtomicBool::new(Session::load().is_some_and(|s| s.admin)),
         })
         .invoke_handler(tauri::generate_handler![
-            get_state, save_settings, set_language, detect_locale, games, set_game, set_realm, show_login, login, logout, quit, server_status, news, patch_notes, set_game_account, checks, repair, play,
+            get_state, save_settings, set_language, detect_locale, games, set_game, set_realm, install_info, install_realm, install_stop, find_game, open_battle_net, show_login, login, logout, quit, server_status, news, patch_notes, set_game_account, checks, repair, play,
             addons_installed, addons_catalog, addon_install, addon_remove,
             addons_cf_status, addons_cf_search, addons_cf_featured, addons_cf_mod,
             bots::bots_hardware, bots::bots_catalog, bots::bots_status, bots::bots_enable, bots::bots_disable,

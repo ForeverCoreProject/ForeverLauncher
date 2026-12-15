@@ -517,15 +517,19 @@ pub struct Manifest {
 }
 
 impl Manifest {
-    fn path() -> PathBuf {
-        crate::config::config_dir().join("addons.json")
+    /// One per game folder: a realm's own install (installs.rs) has its own addons.
+    fn path(game_dir: &Path) -> PathBuf {
+        crate::config::config_dir().join(format!("addons{}.json", crate::installs::suffix(game_dir)))
     }
-    pub fn load() -> Self {
-        fs::read_to_string(Self::path()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+    pub fn exists(game_dir: &Path) -> bool {
+        Self::path(game_dir).exists()
     }
-    pub fn save(&self) -> std::io::Result<()> {
+    pub fn load(game_dir: &Path) -> Self {
+        fs::read_to_string(Self::path(game_dir)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+    }
+    pub fn save(&self, game_dir: &Path) -> std::io::Result<()> {
         fs::create_dir_all(crate::config::config_dir())?;
-        fs::write(Self::path(), serde_json::to_string_pretty(self).unwrap_or_default())
+        fs::write(Self::path(game_dir), serde_json::to_string_pretty(self).unwrap_or_default())
     }
 }
 

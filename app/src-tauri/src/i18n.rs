@@ -69,6 +69,12 @@ const MESSAGES: &[(&str, Texts)] = &[
     ("mac_copying", ["Copie du jeu pour Forever (première fois ou après une mise à jour)…", "Copying the game for Forever (first time or after an update)…", "Copiando el juego para Forever (primera vez o tras una actualización)…", "Copiando o jogo para o Forever (primeira vez ou após uma atualização)…"]),
     ("mac_signing", ["Signature de la copie du jeu…", "Signing the game copy…", "Firmando la copia del juego…", "Assinando a cópia do jogo…"]),
     // launch errors
+    ("not_installed", ["ce royaume n'est pas encore installé", "this realm is not installed yet", "este reino aún no está instalado", "este reino ainda não está instalado"]),
+    ("install_exists", ["un autre dossier est déjà là : {}", "another folder is already there: {}", "ya hay otra carpeta ahí: {}", "já existe outra pasta ali: {}"]),
+    ("install_stopped", ["installation annulée", "installation cancelled", "instalación cancelada", "instalação cancelada"]),
+    ("install_playing", ["fermez d'abord le jeu", "close the game first", "cierra el juego primero", "feche o jogo primeiro"]),
+    ("install_busy", ["une installation est déjà en cours", "an installation is already running", "ya hay una instalación en curso", "já há uma instalação em andamento"]),
+    ("no_battle_net", ["Battle.net n'est pas installé sur cet ordinateur", "Battle.net is not installed on this computer", "Battle.net no está instalado en este ordenador", "O Battle.net não está instalado neste computador"]),
     ("already_running", ["le jeu est déjà lancé", "the game is already running", "el juego ya está abierto", "o jogo já está aberto"]),
     ("game_not_found", ["jeu introuvable : choisissez le dossier _forever_ dans les paramètres", "game not found: choose the _forever_ folder in the settings", "juego no encontrado: elige la carpeta _forever_ en los ajustes", "jogo não encontrado: escolha a pasta _forever_ nas configurações"]),
     ("login_first", ["connectez-vous d'abord", "log in first", "inicia sesión primero", "entre na sua conta primeiro"]),

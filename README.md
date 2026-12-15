@@ -138,6 +138,11 @@ and certificate, so each server publishes its own build. GitHub does it for you,
    The website then offers each visitor the right file. Other options in `.env.example`; `LAUNCHER_TAG=v1.5.0` pins
    the release offered (downloads, self-update and the launcher's patch notes) instead of following the latest.
 
+**Installing for a test realm**: with several realms, the first plays from the game Battle.net installed, and the others show
+**Install** first. The launcher then makes a second game folder beside it (`_forever_ltr_`) from the player's own install, with its own
+addons and settings; the 50 GB of game data are shared. Or, unticked, the realm plays from the first one's folder. When
+Battle.net updates the game, the launcher updates the copy. It never downloads the game: that stays Battle.net's.
+
 Players have no server to set: the build names the one login server, and that server lists the realms at login. If its
 address ever changes, publish a new launcher.
 

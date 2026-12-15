@@ -106,6 +106,11 @@
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><use href="#gear"/></svg>
           </button>
         </div>
+        <div class="install-progress" id="install-progress" hidden>
+          <div class="bar"><span id="install-bar"></span></div><span id="install-percent">0%</span>
+          <button class="icon-btn" id="install-stop" type="button" data-i18n-title="cancel" title="Cancel" aria-label="Cancel">✕</button>
+          <p id="install-bytes"></p>
+        </div>
         <p class="step" id="step"></p>
         <p class="version"><span id="version"></span> · <a href="#" id="toggle-log" data-i18n="journal">Log</a></p>
       </div>
@@ -394,9 +399,42 @@
     </footer>
   </section>
 
+  <!-- installing the game for a realm, as Battle.net's window (installs.js) -->
+  <div class="install-back" id="install" hidden>
+    <section class="install" role="dialog" aria-modal="true" aria-labelledby="i-title">
+      <div class="install-art"><img src="art/emblem.svg" alt=""></div>
+      <div class="install-body">
+        <button class="icon-btn" id="i-close" type="button" data-i18n-title="close" title="Close" aria-label="Close">✕</button>
+        <h2 id="i-title"></h2>
+        <div id="i-realm">
+          <h3 data-i18n="installLocation">Install location</h3>
+          <p class="install-dir" id="i-dir"></p>
+          <p class="install-shared"><span>✓</span> <span data-i18n="installShared">Sharing data</span> <span class="info" tabindex="0" data-i18n-title="installSharedHint">i</span></p>
+          <h3 data-i18n="gameLocale">Game language</h3>
+          <select id="i-locale"></select>
+          <label class="tick"><input type="checkbox" id="i-separate" checked><span data-i18n="installSeparate">Separate addons and settings for this realm</span></label>
+          <label class="tick"><input type="checkbox" id="i-players" checked><span data-i18n="installPlayers">Start with my current addons and settings</span></label>
+        </div>
+        <div id="i-none" hidden>
+          <p data-i18n="installFrom">The game comes from Battle.net, with your own Blizzard account. Install World of Warcraft Forever there, then come back: the launcher finds it by itself.</p>
+          <div class="install-choices">
+            <button class="btn primary" id="i-battle-net" type="button" data-i18n="installBattleNet">Open Battle.net</button>
+            <button class="btn" id="i-locate" type="button" data-i18n="installLocate">I already have it…</button>
+          </div>
+        </div>
+        <p class="install-error" id="i-error"></p>
+        <footer>
+          <span id="i-need"><strong id="i-size"></strong> <span data-i18n="installRequired">required</span></span>
+          <button class="btn primary" id="i-start" type="button" data-i18n="installStart">Start Install</button>
+        </footer>
+      </div>
+    </section>
+  </div>
+
   <div class="toast" id="toast" hidden></div>
   <script src="i18n.js"></script>
   <script src="app.js"></script>
+  <script src="installs.js"></script>
   <script src="addons.js"></script>
   <script src="patchnotes.js"></script>
 </body>

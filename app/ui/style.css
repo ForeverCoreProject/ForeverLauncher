@@ -825,3 +825,43 @@ body { background: var(--slate); }
 .bar-menu .dropdown-item svg { flex: none; color: #c3c7d1; }
 .bar-menu .dropdown-item .out { margin-left: auto; color: var(--muted); }
 .bar-menu .dropdown-item[hidden] { display: none; }
+
+/* Battle.net's tick box and information mark (login and install windows) */
+.keep input, .tick input {
+  appearance: none; width: 20px; height: 20px; margin: 0; flex: none; cursor: pointer;
+  border: 1.5px solid rgba(255, 255, 255, 0.5); border-radius: 4px; background: transparent center / 14px no-repeat;
+}
+.keep input:checked, .tick input:checked { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3.2 3.2L13 4.8' fill='none' stroke='%233d8bfd' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+.keep input:focus-visible, .tick input:focus-visible { outline: 2px solid #3d8bfd; outline-offset: 2px; }
+.info { width: 18px; height: 18px; display: grid; place-items: center; border: 1.5px solid rgba(255, 255, 255, 0.6); border-radius: 50%; font: 700 11px/1 Georgia, serif; color: rgba(255, 255, 255, 0.8); cursor: help; }
+
+/* installing the game for a realm, as Battle.net's window: the scene on the left, the choices on the right */
+.install-back { position: fixed; inset: 0; z-index: 9; display: grid; place-items: center; background: rgba(8, 9, 13, 0.6); }
+.install-back[hidden] { display: none; }
+.install { width: min(824px, calc(100vw - 48px)); height: min(503px, calc(100vh - 60px)); display: grid; grid-template-columns: 244px minmax(0, 1fr); overflow: hidden; background: #15181f; border-radius: 10px; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.12); }
+.install-art { background: url("art/scene-kingdom.svg") 62% center / cover; text-align: center; padding-top: 22px; }
+.install-art img { width: 150px; filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.6)); }
+.install-body { position: relative; display: flex; flex-direction: column; padding: 32px 30px 22px; font-size: 14px; color: #c9ccd4; overflow-y: auto; }
+.install-body > .icon-btn { position: absolute; top: 10px; right: 10px; }
+.install h2 { margin: 0 24px 22px 0; font-size: 23px; font-weight: 800; color: #fff; }
+.install h3 { margin: 0 0 8px; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #fff; }
+.install-dir { margin: 0; padding: 8px 11px; font-size: 13.5px; background: #24262e; border-radius: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text; }
+.install-shared { display: flex; align-items: center; gap: 9px; margin: 9px 0 20px; color: #6fe01f; }
+.install select { width: 260px; margin-bottom: 18px; }
+.tick { display: flex; flex-direction: row; align-items: center; gap: 10px; margin: 0 0 10px; font-size: 14px; font-weight: 400; color: #e6e7ea; cursor: pointer; }
+.tick:has(input:disabled) { opacity: 0.45; cursor: default; }
+.install-choices { display: flex; gap: 10px; margin-top: 18px; }
+#i-none p { margin: 0; line-height: 1.5; }
+.install-error { margin: 12px 0 0; color: #ffb4b4; }
+.install footer { margin-top: auto; padding-top: 16px; display: flex; align-items: center; justify-content: space-between; border-top: 1px solid rgba(255, 255, 255, 0.14); }
+.install footer:not(:has(> :not([hidden]))) { display: none; }
+.install footer .btn { margin-left: auto; min-width: 120px; height: 34px; padding: 0 22px; }
+.install footer strong { color: #e6e7ea; }
+
+/* the bar under Play while it runs */
+.install-progress { width: 100%; display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 4px 8px; margin-top: 8px; font-size: 13px; color: #c9ccd4; }
+.install-progress[hidden] { display: none; }
+.install-progress .bar { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
+.install-progress .bar span { display: block; height: 100%; width: 0; background: #3d8bfd; }
+.install-progress .icon-btn { padding: 4px; font-size: 12px; }
+.install-progress p { grid-column: 1 / -1; margin: 0; font-size: 12.5px; color: #9aa0b3; }

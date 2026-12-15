@@ -96,6 +96,9 @@ pub struct Settings {
     /// The realm Play opens the game on, an id of the login's realms (`Session::realms`); 0: the first. Not named
     /// `realm`: launcher 1.10.0 saved a text under that name.
     pub realm_id: u32,
+    /// How each realm after the first is installed (installs.rs): its own game folder, or "" for the first one's. A
+    /// realm not listed is not installed yet.
+    pub installs: std::collections::BTreeMap<u32, String>,
     /// The e-mail that logged in last, for the login window: it asks only for the password then.
     pub last_email: String,
 }
@@ -112,6 +115,7 @@ impl Default for Settings {
             hide_while_playing: false,
             game_account: String::new(),
             realm_id: 0,
+            installs: Default::default(),
             last_email: String::new(),
         }
     }
