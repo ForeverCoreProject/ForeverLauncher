@@ -365,19 +365,32 @@ async function refreshGames() {
 // the one game's name as the picker has always shown it for WoW Forever
 const soleGameName = (games) => (games.length === 1 && games[0].id !== 'forever' ? games[0].name : 'WoW: Forever');
 
+// The login's realms are the same game: with several, each is a choice and Play opens the game on the one chosen. Named and
+// ordered as Battle.net does: test realms (a realm called PTR or LTR) first as "PTR (WoW: Forever)", a line, then the
+// others as "WoW: <realm>".
+function realmChoices(realms, chosen) {
+  const isTest = (r) => /^[PL]TR\b/i.test(r.name);
+  const choice = (r) => ({
+    value: { game: 'forever', realm: r.id },
+    label: isTest(r) ? `${r.name} (WoW: Forever)` : `WoW: ${r.name}`,
+    on: r.id === chosen,
+  });
+  const test = realms.filter(isTest).map(choice);
+  const live = realms.filter((r) => !isTest(r)).map(choice);
+  return test.length && live.length ? [...test, { divider: true }, ...live] : [...test, ...live];
+}
+
 function renderPickers() {
   const games = state.games || [];
-  // the login's realms are the same game: with several, "WoW: <realm>" for each, and Play opens the game on the one chosen
   const realms = state.realms || [];
   const realm = (realms.find((r) => r.id === state.settings.realmId) || realms[0] || {}).id;
   const pickRealm = realms.length > 1 && state.gameFound;
-  const realmChoices = (on) => realms.map((r) => ({ value: { game: 'forever', realm: r.id }, label: `WoW: ${r.name}`, on: on && r.id === realm }));
   const choices = games.length > 1
     ? games.flatMap((g) => {
       const on = g.id === currentGame(games);
-      return g.id === 'forever' && pickRealm ? realmChoices(on) : [{ value: { game: g.id }, label: g.name, on }];
+      return g.id === 'forever' && pickRealm ? realmChoices(realms, on ? realm : 0) : [{ value: { game: g.id }, label: g.name, on }];
     })
-    : pickRealm ? realmChoices(true)
+    : pickRealm ? realmChoices(realms, realm)
     : [{ value: {}, label: state.gameFound ? soleGameName(games) : t('noGameFolder'), on: true }];
   if (games.length > 1 && !state.gameFound) {
     // the chosen game, not found on this computer
