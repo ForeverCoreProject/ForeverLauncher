@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.10.0](https://github.com/blairham/ForeverLauncher/compare/v1.9.0...v1.10.0) (2026-12-15)
+
+
+### Added
+
+* **launcher:** several realms, each with its own login, and no hosts file on macOS ([#38](https://github.com/blairham/ForeverLauncher/issues/38)) ([279f9d2](https://github.com/blairham/ForeverLauncher/commit/279f9d2602142998cc4ced23bdc6c91b352b1743))
+
+
+### Fixed
+
+* **web:** admin API controls realms kind-compose runs as StatefulSets ([#37](https://github.com/blairham/ForeverLauncher/issues/37)) ([f5d73ed](https://github.com/blairham/ForeverLauncher/commit/f5d73ede5cbea08a69716a483f7b7835cf33d0d3))
+
 ## [1.9.0](https://github.com/blairham/ForeverCoreLauncher/compare/v1.8.0...v1.9.0) (2026-12-14)
 
 
