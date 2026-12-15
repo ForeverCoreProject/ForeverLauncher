@@ -98,9 +98,6 @@ a:hover { text-decoration: underline; }
 .tab { white-space: nowrap; font: 600 12.5px var(--font); color: var(--muted); background: transparent; border: 0; border-radius: 999px; padding: 5px 14px; cursor: pointer; transition: background 0.15s, color 0.15s; }
 .tab:hover { color: var(--text); }
 .tab.on { color: #fff; background: var(--blue); }
-.top-logo { display: flex; align-items: center; gap: 9px; line-height: 1; text-decoration: none; filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.6)); }
-.top-logo img { width: 30px; height: 30px; }
-.top-logo strong { white-space: nowrap; font-size: 19px; font-weight: 800; letter-spacing: 0.06em; color: #fff; }
 .status {
   grid-column: 2; white-space: nowrap;
   display: inline-flex; align-items: center; gap: 8px;
@@ -419,8 +416,7 @@ legend { padding: 0; margin-bottom: 6px; font-size: 11px; font-weight: 700; colo
   .tiers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .srv-controls, .srv-grid { grid-template-columns: 1fr; }
   .srv-set-field { grid-template-columns: minmax(0, 1fr) 160px auto; }
-  .top-logo strong { display: none; }
-}
+  }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
 /* ------------------------------------------------------------------ addons (a table, CurseForge-like) */
@@ -808,20 +804,24 @@ body { background: var(--slate); }
 .patch-body:has(.patch-index:empty) { grid-template-columns: 1fr; }
 .patch-body:has(.patch-index:empty) .patch-index { display: none; }
 
-/* Battle.net's account menu: the avatar with a chevron, and everything about the account and the launcher under it */
-.dropdown.account { width: auto; }
-.account-button { width: auto; gap: 10px; height: 46px; padding: 5px 10px 5px 12px; background: transparent; }
-.account-button .avatar { flex: none; overflow: visible; }
-.dropdown.account.open .account-button { border-color: transparent; }
-.account-button:hover, .account.open .account-button { background: rgba(255, 255, 255, 0.08); }
-.account-menu { left: auto; right: 0; top: calc(100% + 6px); bottom: auto; width: 250px; max-height: none; padding: 6px; background: #1b1d23; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 4px; }
-.account-menu hr { margin: 6px 2px; border: 0; border-top: 1px solid rgba(255, 255, 255, 0.14); }
+/* Battle.net's two top-bar menus: the launcher's on its logo, the account's on the avatar */
+.dropdown.bar-menu { width: auto; }
+.bar-menu .dropdown-button { width: auto; gap: 10px; height: 46px; padding: 5px 10px 5px 12px; background: transparent; }
+.bar-menu .avatar { flex: none; overflow: visible; }
+.bar-menu.open .dropdown-button { border-color: transparent; }
+.bar-menu .dropdown-button:hover, .bar-menu.open .dropdown-button { background: rgba(255, 255, 255, 0.08); }
+.bar-menu .dropdown-menu { right: auto; top: calc(100% + 6px); bottom: auto; width: 250px; max-height: none; padding: 6px; background: #1b1d23; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 4px; }
+/* the account's opens to the left, from the window's right edge */
+.bar-menu.account .dropdown-menu { left: auto; right: 0; }
+#launcher-menu { margin-left: -12px; }
+#launcher-menu img { width: 32px; height: 32px; }
+.bar-menu hr { margin: 6px 2px; border: 0; border-top: 1px solid rgba(255, 255, 255, 0.14); }
 .account-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 4px 6px 12px; }
 .account-head > div { display: grid; gap: 4px; min-width: 0; }
 .account-head strong { font-size: 15px; font-weight: 600; color: #9fd0ff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .account-head .tag { font-weight: 400; color: #e6e7ea; }
 .account-head small { font-size: 12px; color: var(--muted); }
-.account-menu .dropdown-item { display: flex; align-items: center; gap: 12px; padding: 9px 12px; }
-.account-menu .dropdown-item svg { flex: none; color: #c3c7d1; }
-.account-menu .dropdown-item .out { margin-left: auto; color: var(--muted); }
-.account-menu .dropdown-item[hidden] { display: none; }
+.bar-menu .dropdown-item { display: flex; align-items: center; gap: 12px; padding: 9px 12px; }
+.bar-menu .dropdown-item svg { flex: none; color: #c3c7d1; }
+.bar-menu .dropdown-item .out { margin-left: auto; color: var(--muted); }
+.bar-menu .dropdown-item[hidden] { display: none; }

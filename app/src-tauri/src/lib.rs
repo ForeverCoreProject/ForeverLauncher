@@ -86,6 +86,8 @@ struct Snapshot {
     version: String,
     /// This build can update itself (it carries the server's update signing key).
     can_update: bool,
+    /// The GitHub repository this build is from (GitHub Actions sets it), for feedback and bug reports.
+    repo: &'static str,
     locales: &'static [&'static str],
     runners: Vec<(String, String)>,
     game_found: bool,
@@ -159,6 +161,7 @@ fn get_state(app: AppHandle, state: State<AppState>) -> Snapshot {
         // the version launcher.yml stamps on a release (tauri --config), which Cargo.toml does not carry
         version: app.package_info().version.to_string(),
         can_update: update::pubkey().is_some(),
+        repo: option_env!("GITHUB_REPOSITORY").filter(|r| !r.is_empty()).unwrap_or("blairham/ForeverLauncher"),
         locales: config::LOCALES,
         runners: runners(),
         playing: state.playing.load(Ordering::SeqCst),
@@ -177,6 +180,12 @@ fn save_settings(state: State<AppState>, settings: Settings) -> Result<(), Strin
     settings.save().map_err(|e| e.to_string())?;
     *state.settings.lock().unwrap() = settings;
     Ok(())
+}
+
+/// Exit in the launcher's menu: as closing its window does (the Exit event below cleans up); a running game goes on.
+#[tauri::command]
+fn quit(app: AppHandle) {
+    app.exit(0);
 }
 
 /// The account picker beside Play: the game account the next Play logs in with.
@@ -682,7 +691,7 @@ pub fn run() {
             admin: AtomicBool::new(Session::load().is_some_and(|s| s.admin)),
         })
         .invoke_handler(tauri::generate_handler![
-            get_state, save_settings, set_language, detect_locale, games, set_game, set_realm, show_login, login, logout, server_status, news, patch_notes, set_game_account, checks, repair, play,
+            get_state, save_settings, set_language, detect_locale, games, set_game, set_realm, show_login, login, logout, quit, server_status, news, patch_notes, set_game_account, checks, repair, play,
             addons_installed, addons_catalog, addon_install, addon_remove,
             addons_cf_status, addons_cf_search, addons_cf_featured, addons_cf_mod,
             bots::bots_hardware, bots::bots_catalog, bots::bots_status, bots::bots_enable, bots::bots_disable,

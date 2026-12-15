@@ -63,7 +63,7 @@ async function refresh() {
     $('account-name').parentElement.title = state.email;
     $('account-server').textContent = t('connectedTo', { server: state.settings.server.name });
     $('copy-tag').hidden = !number;
-    $('open-website').hidden = !state.settings.server.website;
+    document.querySelectorAll('[data-act="website"]').forEach((b) => { b.hidden = !state.settings.server.website; });
     $('avatar').textContent = accountName()[0];
   }
   updatePlayButton();
@@ -172,23 +172,38 @@ listen('logged-in', async () => {
   refreshChecks();
 });
 
-$('account-button').addEventListener('click', (ev) => {
-  ev.stopPropagation();
-  const opening = $('account-menu').hidden;
-  closeDropdowns();
-  if (!opening) return;
-  $('account-menu').hidden = false;
-  $('account').classList.add('open');
-  $('account-button').setAttribute('aria-expanded', 'true');
-});
+// the top bar's two menus: the launcher's, on the logo, and the account's, on the avatar
+for (const box of document.querySelectorAll('.bar-menu')) {
+  const button = box.querySelector('.dropdown-button');
+  button.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    const opening = !box.classList.contains('open');
+    closeDropdowns();
+    if (!opening) return;
+    box.querySelector('.dropdown-menu').hidden = false;
+    box.classList.add('open');
+    button.setAttribute('aria-expanded', 'true');
+  });
+}
+const MENU = {
+  settings: openSettings,
+  updates: () => {
+    showTab('patchnotes');
+    document.querySelector('#patch-kinds [data-kind="launcher"]').click();
+  },
+  website: () => openLink(state.settings.server.website),
+  feedback: () => openLink(`https://github.com/${state.repo}/issues/new?template=feature_request.yml`),
+  bug: () => openLink(`https://github.com/${state.repo}/issues/new?template=bug_report.yml`),
+  logout: async () => {
+    await invoke('logout');
+    await refresh();
+  },
+  exit: () => invoke('quit'),
+};
+document.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', () => MENU[b.dataset.act]()));
 $('copy-tag').addEventListener('click', async () => {
   await navigator.clipboard.writeText(state.battleTag);
   toast(t('tagCopied'));
-});
-$('open-website').addEventListener('click', () => openLink(state.settings.server.website));
-$('logout').addEventListener('click', async () => {
-  await invoke('logout');
-  await refresh();
 });
 
 // ------------------------------------------------------------------------------------------------ play
@@ -325,7 +340,7 @@ function closeDropdowns() {
     d.classList.remove('open');
     d.querySelector('.dropdown-menu').hidden = true;
   });
-  $('account-button').setAttribute('aria-expanded', 'false');
+  document.querySelectorAll('.bar-menu .dropdown-button').forEach((b) => b.setAttribute('aria-expanded', 'false'));
 }
 document.addEventListener('click', closeDropdowns);
 document.addEventListener('keydown', (e) => {
@@ -453,7 +468,6 @@ async function pick(input, title) {
   }
 }
 
-$('open-settings').addEventListener('click', openSettings);
 $('play-settings').addEventListener('click', openSettings);
 $('close-settings').addEventListener('click', closeSettings);
 $('cancel-settings').addEventListener('click', closeSettings);
