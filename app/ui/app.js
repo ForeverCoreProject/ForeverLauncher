@@ -56,9 +56,14 @@ async function refresh() {
   $('account').hidden = !logged;
   renderPickers();
   if (logged) {
-    // the full BattleTag (friends add each other by it), else the e-mail; the e-mail stays in the tooltip
-    $('account-email').textContent = (state.battleTag || '').toUpperCase() || state.email;
-    $('account-email').title = state.email;
+    // the full BattleTag (friends add each other by it); the e-mail stays in the tooltip
+    const number = (state.battleTag || '').split('#')[1];
+    $('account-name').textContent = accountName();
+    $('account-tag').textContent = number ? `#${number}` : '';
+    $('account-name').parentElement.title = state.email;
+    $('account-server').textContent = t('connectedTo', { server: state.settings.server.name });
+    $('copy-tag').hidden = !number;
+    $('open-website').hidden = !state.settings.server.website;
     $('avatar').textContent = accountName()[0];
   }
   updatePlayButton();
@@ -167,6 +172,20 @@ listen('logged-in', async () => {
   refreshChecks();
 });
 
+$('account-button').addEventListener('click', (ev) => {
+  ev.stopPropagation();
+  const opening = $('account-menu').hidden;
+  closeDropdowns();
+  if (!opening) return;
+  $('account-menu').hidden = false;
+  $('account').classList.add('open');
+  $('account-button').setAttribute('aria-expanded', 'true');
+});
+$('copy-tag').addEventListener('click', async () => {
+  await navigator.clipboard.writeText(state.battleTag);
+  toast(t('tagCopied'));
+});
+$('open-website').addEventListener('click', () => openLink(state.settings.server.website));
 $('logout').addEventListener('click', async () => {
   await invoke('logout');
   await refresh();
@@ -244,9 +263,6 @@ function fillSettings() {
   option(language, '', t('systemLanguage'));
   Object.entries(LANGUAGES).forEach(([code, name]) => option(language, code, name));
   language.value = draft.language || '';
-  $('s-address').value = draft.server.address;
-  $('s-website').value = draft.server.website;
-  $('s-portal').value = draft.server.portal;
   $('s-hide').checked = !!draft.hideWhilePlaying;
   gameDirState();
 }
@@ -299,15 +315,19 @@ function dropdown(box, items, onPick) {
   button.addEventListener('click', (ev) => {
     ev.stopPropagation();
     const opening = menu.hidden;
-    document.querySelectorAll('.dropdown.open').forEach((d) => { d.classList.remove('open'); d.querySelector('.dropdown-menu').hidden = true; });
+    closeDropdowns();
     if (opening) { menu.hidden = false; box.classList.add('open'); }
   });
   box.replaceChildren(button, menu);
 }
-document.addEventListener('click', () => document.querySelectorAll('.dropdown.open').forEach((d) => {
-  d.classList.remove('open');
-  d.querySelector('.dropdown-menu').hidden = true;
-}));
+function closeDropdowns() {
+  document.querySelectorAll('.dropdown.open').forEach((d) => {
+    d.classList.remove('open');
+    d.querySelector('.dropdown-menu').hidden = true;
+  });
+  $('account-button').setAttribute('aria-expanded', 'false');
+}
+document.addEventListener('click', closeDropdowns);
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') document.querySelectorAll('.dropdown.open .dropdown-button').forEach((b) => b.click());
 });
@@ -454,9 +474,6 @@ $('save-settings').addEventListener('click', async () => {
     draft.linux.gamescopeArgs = $('s-gamescope-args').value.trim();
     draft.linux.keyboard = $('s-keyboard').value.trim();
   }
-  draft.server.address = $('s-address').value.trim();
-  draft.server.website = $('s-website').value.trim();
-  draft.server.portal = $('s-portal').value.trim();
   draft.hideWhilePlaying = $('s-hide').checked;
   try {
     await invoke('save_settings', { settings: draft });

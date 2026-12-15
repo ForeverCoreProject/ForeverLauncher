@@ -113,15 +113,11 @@ a:hover { text-decoration: underline; }
 .status[data-state="partial"] .dot { background: var(--warn); box-shadow: 0 0 10px var(--warn); }
 .status[data-state="offline"] .dot { background: var(--ko); }
 .top-actions { grid-column: 3; justify-self: end; display: flex; align-items: center; gap: 10px; }
-.account { display: flex; align-items: center; gap: 10px; }
 .avatar {
   width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
   font-weight: 700; color: #fff; background: linear-gradient(160deg, var(--teal), #123245);
   border: 2px solid rgba(241, 196, 91, 0.7);
 }
-.account-text { display: grid; line-height: 1.2; }
-.account-text strong { font-size: 13px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.account-text .online { font-size: 11.5px; color: var(--ok); font-weight: 600; }
 
 /* ------------------------------------------------------------------ setup banner */
 .banner {
@@ -401,17 +397,11 @@ legend { padding: 0; margin-bottom: 6px; font-size: 11px; font-weight: 700; colo
 .check[data-ok="false"] .ico { background: var(--warn); box-shadow: 0 0 8px var(--warn); }
 .check p { margin: 0; color: var(--muted); }
 #repair { justify-self: start; }
-.advanced { margin-top: 20px; }
-.advanced summary { cursor: pointer; color: var(--muted); margin-bottom: 10px; font-size: 13px; }
-.advanced label { margin-bottom: 10px; }
 #game-dir-state { margin: -4px 0 0; }
 #game-dir-state.ok { color: var(--ok); }
 #game-dir-state.ko { color: var(--warn); }
 
 .toast { position: fixed; z-index: 20; left: 50%; top: 76px; transform: translateX(-50%); max-width: 80%; padding: 10px 16px; border-radius: 6px; background: rgba(18, 24, 46, 0.95); border: 1px solid var(--line-2); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); animation: fade 0.2s; font-weight: 500; }
-
-#logout { white-space: nowrap; }
-@media (max-width: 1240px) { .account-text { display: none; } }
 
 /* short windows: the news thumbnails and the crest make room */
 @media (max-height: 720px) {
@@ -426,7 +416,6 @@ legend { padding: 0; margin-bottom: 6px; font-size: 11px; font-weight: 700; colo
   .view { padding: 0 24px 28px; }
   .news-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .news-card:nth-child(n + 3) { display: none; }
-  .account-text { display: none; }
   .tiers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .srv-controls, .srv-grid { grid-template-columns: 1fr; }
   .srv-set-field { grid-template-columns: minmax(0, 1fr) 160px auto; }
@@ -818,3 +807,21 @@ body { background: var(--slate); }
 /* nothing to list: the empty message takes the whole width */
 .patch-body:has(.patch-index:empty) { grid-template-columns: 1fr; }
 .patch-body:has(.patch-index:empty) .patch-index { display: none; }
+
+/* Battle.net's account menu: the avatar with a chevron, and everything about the account and the launcher under it */
+.dropdown.account { width: auto; }
+.account-button { width: auto; gap: 10px; height: 46px; padding: 5px 10px 5px 12px; background: transparent; }
+.account-button .avatar { flex: none; overflow: visible; }
+.dropdown.account.open .account-button { border-color: transparent; }
+.account-button:hover, .account.open .account-button { background: rgba(255, 255, 255, 0.08); }
+.account-menu { left: auto; right: 0; top: calc(100% + 6px); bottom: auto; width: 250px; max-height: none; padding: 6px; background: #1b1d23; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 4px; }
+.account-menu hr { margin: 6px 2px; border: 0; border-top: 1px solid rgba(255, 255, 255, 0.14); }
+.account-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 4px 6px 12px; }
+.account-head > div { display: grid; gap: 4px; min-width: 0; }
+.account-head strong { font-size: 15px; font-weight: 600; color: #9fd0ff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-head .tag { font-weight: 400; color: #e6e7ea; }
+.account-head small { font-size: 12px; color: var(--muted); }
+.account-menu .dropdown-item { display: flex; align-items: center; gap: 12px; padding: 9px 12px; }
+.account-menu .dropdown-item svg { flex: none; color: #c3c7d1; }
+.account-menu .dropdown-item .out { margin-left: auto; color: var(--muted); }
+.account-menu .dropdown-item[hidden] { display: none; }

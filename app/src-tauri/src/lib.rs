@@ -173,10 +173,7 @@ fn save_settings(state: State<AppState>, settings: Settings) -> Result<(), Strin
         settings.game = games::DEFAULT_ID.into();
     }
     settings.game_dir = config::resolve_game_dir(&settings.game_dir, &settings.client());
-    if settings.server.portal.is_empty() {
-        settings.server = Default::default();
-        settings.server.portal = settings.client().portal;
-    }
+    settings.follow_portal();
     settings.save().map_err(|e| e.to_string())?;
     *state.settings.lock().unwrap() = settings;
     Ok(())
@@ -222,6 +219,7 @@ async fn games(state: State<'_, AppState>) -> Result<Vec<games::Game>, String> {
     let list = games::fetch(&website).await;
     let mut settings = state.settings.lock().unwrap();
     if settings.game_def() != before {
+        settings.follow_portal();
         settings.find_game();
     }
     Ok(list)

@@ -138,7 +138,8 @@ and certificate, so each server publishes its own build. GitHub does it for you,
    The website then offers each visitor the right file. Other options in `.env.example`; `LAUNCHER_TAG=v1.5.0` pins
    the release offered (downloads, self-update and the launcher's patch notes) instead of following the latest.
 
-Players can still change the server in Settings > Server (advanced).
+Players have no server to set: the build names the one login server, and that server lists the realms at login. If its
+address ever changes, publish a new launcher.
 
 **Patch notes**: the launcher's Patch Notes tab (and the featured patch on its home page) shows the GitHub release
 notes of your server core and of the launcher, newest first. Set `PATCH_NOTES_REPO=<owner>/<repo>` (the core's

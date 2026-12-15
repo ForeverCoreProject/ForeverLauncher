@@ -13,7 +13,7 @@ pub const CA_PEM: &str = include_str!(concat!(env!("OUT_DIR"), "/forever_root_ca
 #[serde(default, rename_all = "camelCase")]
 pub struct Server {
     pub name: String,
-    /// Host name the client and the certificate use: the chosen game's portal unless the player changed it.
+    /// Host name the client and the certificate use: the chosen game's portal.
     pub portal: String,
     /// Where that host name really is (IP or DNS name of the server).
     pub address: String,
@@ -31,7 +31,7 @@ fn built_in(value: Option<&'static str>, default: &str) -> String {
 }
 
 /// Your server, from the FOREVER_SERVER_NAME / FOREVER_SERVER_ADDRESS / FOREVER_WEBSITE variables at build time.
-/// Players can still change them in Settings > Server (advanced).
+/// Not a setting: one launcher build is for one server, which lists its realms at login.
 impl Default for Server {
     fn default() -> Self {
         Self {
@@ -74,6 +74,9 @@ impl Default for LinuxSettings {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Settings {
+    /// The central login server, from the build: never read from settings.json or taken from the window, so a server an
+    /// older launcher saved there is not used. The realms come from its login (`Session::realms`).
+    #[serde(skip_deserializing)]
     pub server: Server,
     /// The game Play starts, an id of the website's `/api/games` (games.rs); "forever" by default.
     pub game: String,
@@ -115,11 +118,12 @@ impl Default for Settings {
 }
 
 /// settings.json as saved, or the defaults. One server: launcher 1.10.0 also saved `realms` (test realms added in
-/// Settings) and `realm` (the one selected); both are ignored, so its settings read as the built-in server it kept in
-/// `server`, and the next save drops them. Every realm now registers with the one central login, which picks the
+/// Settings) and `realm` (the one selected); both are ignored, as is the `server` it saved, and the next save drops them. Every realm now registers with the one central login, which picks the
 /// realm in game.
 fn read_settings(path: &Path) -> Settings {
-    read_json(path).unwrap_or_default()
+    let mut settings: Settings = read_json(path).unwrap_or_default();
+    settings.follow_portal();
+    settings
 }
 
 /// Removes what launcher 1.10.0 kept per added realm: its logins (`session-<id>.json`, a launcher token of another
@@ -251,14 +255,15 @@ impl Settings {
         }
     }
 
-    /// Switches to game `id`: its portal unless the player had set their own, and its game folder.
+    /// The portal is the chosen game's; also run once the website's games are known.
+    pub fn follow_portal(&mut self) {
+        self.server.portal = self.client().portal;
+    }
+
+    /// Switches to game `id`: its portal and its game folder.
     pub fn select_game(&mut self, id: &str) {
-        let before = self.game_def();
         self.game = id.to_string();
-        let after = self.game_def();
-        if self.server.portal.is_empty() || self.server.portal == before.client.portal {
-            self.server.portal = after.client.portal.clone();
-        }
+        self.follow_portal();
         self.find_game();
     }
 
@@ -660,7 +665,7 @@ mod tests {
     }
 
     #[test]
-    fn a_new_install_plays_forever_and_switching_games_follows_the_portal_unless_set_by_hand() {
+    fn a_new_install_plays_forever_and_switching_games_follows_its_portal() {
         let defaults = Settings::default();
         assert_eq!(defaults.game, "forever");
         assert_eq!(defaults.server.portal, "trinity.actual.battle.net");
@@ -671,9 +676,6 @@ mod tests {
         // a game the launcher does not know (not offered, or not fetched yet) is found as WoW Forever
         let mut s = Settings { game: "not-offered".into(), ..Settings::default() };
         assert_eq!(s.client(), forever());
-        s.server.portal = "my.portal.example".into();
-        s.select_game("forever");
-        assert_eq!(s.server.portal, "my.portal.example", "a portal set by hand stays");
         s.server.portal = String::new();
         s.select_game("forever");
         assert_eq!(s.server.portal, "trinity.actual.battle.net");
@@ -696,14 +698,16 @@ mod tests {
     }"#;
 
     #[test]
-    fn settings_from_1_10_0_play_on_the_one_server_and_forget_the_added_realms() {
+    fn settings_from_1_10_0_play_on_the_built_in_server_and_forget_the_added_realms() {
         let tmp = tempfile::tempdir().unwrap();
         let path = tmp.path().join("settings.json");
         std::fs::write(&path, SETTINGS_1_10_0).unwrap();
         let s = read_settings(&path);
-        assert_eq!(s.server.address, "203.0.113.7", "the selected test realm is not played on any more");
-        assert_eq!(s.server.rest_port, 8081);
-        assert_eq!(s.server.website, "https://play.example");
+        let built_in = Server::default();
+        assert_ne!(built_in.address, "203.0.113.7");
+        assert_eq!(s.server.address, built_in.address, "neither the saved server nor the selected test realm is used");
+        assert_eq!((s.server.rest_port, &s.server.website), (built_in.rest_port, &built_in.website));
+        assert_eq!(s.server.portal, "trinity.actual.battle.net");
         // the rest of the player's settings survive
         assert_eq!((s.language.as_str(), s.game_account.as_str()), ("fr", "1#2"));
         // and what is saved next has no realm list left
