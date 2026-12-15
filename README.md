@@ -127,6 +127,7 @@ and certificate, so each server publishes its own build. GitHub does it for you,
    | `FOREVER_SERVER_ADDRESS` | public IP or DNS name of your login server, the bnetserver (`PUBLIC_ADDRESS` in `.env`) |
    | `FOREVER_WEBSITE` | optional, `https://...` of your website (sign-up link and news in the launcher) |
    | `FOREVER_SERVER_NAME` | optional, the server's name shown in the launcher (default `Forever`) |
+   | `FOREVER_PROFILE` | optional, for a local test build only: its settings and login go in a folder of their own, so it runs beside the installed launcher |
 
 3. **Actions > Launcher > Run workflow**, type a version (e.g. `1.0.0`) and run. About 15 minutes later the
    release **v1.0.0** holds the Windows installer (and a portable `.exe`), the Linux AppImage and the macOS dmg. (Without a version, the

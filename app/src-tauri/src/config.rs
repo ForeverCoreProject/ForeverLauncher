@@ -154,8 +154,20 @@ pub fn home() -> PathBuf {
     dirs::home_dir().unwrap_or_else(|| PathBuf::from("."))
 }
 
+/// The launcher's folder name, under the user's config and data folders. A build with FOREVER_PROFILE=<name> has its own
+/// (settings, login, addon list), so a test build for another server runs beside the installed launcher without
+/// signing it out or changing its settings.
+pub fn app_dir_name() -> String {
+    dir_name(option_env!("FOREVER_PROFILE"))
+}
+
+fn dir_name(profile: Option<&str>) -> String {
+    let profile: String = profile.unwrap_or("").chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').collect();
+    if profile.is_empty() { "forever-launcher-app".into() } else { format!("forever-launcher-app-{profile}") }
+}
+
 pub fn config_dir() -> PathBuf {
-    dirs::config_dir().unwrap_or_else(home).join("forever-launcher-app")
+    dirs::config_dir().unwrap_or_else(home).join(app_dir_name())
 }
 
 fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Option<T> {
@@ -475,6 +487,14 @@ mod tests {
 
     fn s(p: &Path) -> String {
         p.to_string_lossy().into_owned()
+    }
+
+    #[test]
+    fn a_profile_build_has_its_own_folder() {
+        assert_eq!(dir_name(None), "forever-launcher-app");
+        assert_eq!(dir_name(Some("  ")), "forever-launcher-app");
+        assert_eq!(dir_name(Some("local")), "forever-launcher-app-local");
+        assert_eq!(dir_name(Some("../x/y")), "forever-launcher-app-xy");
     }
 
     #[test]

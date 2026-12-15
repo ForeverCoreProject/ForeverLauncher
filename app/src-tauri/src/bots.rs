@@ -234,7 +234,7 @@ fn hide_window(cmd: &mut Command) {
 fn hide_window(_: &mut Command) {}
 
 fn data_dir() -> PathBuf {
-    dirs::data_local_dir().unwrap_or_else(home).join("forever-launcher-app").join("bots")
+    dirs::data_local_dir().unwrap_or_else(home).join(crate::config::app_dir_name()).join("bots")
 }
 
 fn pid_file() -> PathBuf {
