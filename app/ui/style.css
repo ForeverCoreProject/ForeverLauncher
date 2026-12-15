@@ -146,8 +146,6 @@ a:hover { text-decoration: underline; }
 .stage { position: fixed; inset: 64px 0 0 0; }
 .view { position: absolute; inset: 0; padding: 0 48px 40px; animation: fade 0.35s ease; }
 @keyframes fade { from { opacity: 0; transform: translateY(6px); } }
-/* login: glass card on the right */
-.view-login { display: flex; align-items: center; justify-content: flex-end; padding-bottom: 48px; }
 .card {
   width: 380px; padding: 28px 28px 22px;
   background: var(--glass); border: 1px solid var(--line); border-radius: 10px;

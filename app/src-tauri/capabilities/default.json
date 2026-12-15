@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Main window",
-  "windows": ["main"],
+  "description": "The launcher's window and the login window",
+  "windows": ["main", "login"],
   "permissions": ["core:default", "dialog:allow-open", "dialog:allow-ask", "opener:allow-open-url", "opener:allow-default-urls"]
 }

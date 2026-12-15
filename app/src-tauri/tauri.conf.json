@@ -18,7 +18,8 @@
         "resizable": true,
         "decorations": true,
         "theme": "Dark",
-        "center": true
+        "center": true,
+        "visible": false
       }
     ],
     "security": {

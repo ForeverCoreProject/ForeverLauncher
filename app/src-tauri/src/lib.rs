@@ -25,7 +25,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 #[cfg(not(target_os = "macos"))]
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 #[cfg(windows)]
 pub use system::admin_setup;
@@ -116,13 +116,13 @@ fn emit(app: &AppHandle, kind: &'static str, message: impl Into<String>) {
 /// "Hide the launcher while playing": hide the window once the game runs, bring it back when the game closes
 /// or fails, so the player is never left without a visible launcher.
 fn follow_game(app: &AppHandle, kind: &str) {
-    use tauri::Manager;
     let Some(window) = app.get_webview_window("main") else { return };
     match kind {
         "running" if app.state::<AppState>().settings.lock().unwrap().hide_while_playing => {
             let _ = window.hide();
         }
-        "closed" | "error" => {
+        // logged out meanwhile: the login window has its place
+        "closed" | "error" if app.get_webview_window("login").is_none() => {
             if !window.is_visible().unwrap_or(true) {
                 let _ = window.show();
                 let _ = window.set_focus();
@@ -238,8 +238,60 @@ fn set_game(state: State<AppState>, id: String) -> Result<(), String> {
     settings.save().map_err(|e| e.to_string())
 }
 
+/// Opens the login window in place of the launcher's (at start without a login, after logging out, when the session has
+/// ended). Closing it without logging in quits the launcher. Async: a window made in a synchronous command deadlocks on
+/// Windows.
 #[tauri::command]
-async fn login(state: State<'_, AppState>, email: String, password: String) -> Result<String, String> {
+async fn show_login(app: AppHandle) -> Result<(), String> {
+    if let Some(window) = app.get_webview_window("login") {
+        let _ = window.set_focus();
+        return Ok(());
+    }
+    let title = app.config().product_name.clone().unwrap_or_else(|| "Forever Launcher".into());
+    let built = tauri::WebviewWindowBuilder::new(&app, "login", tauri::WebviewUrl::App("login.html".into()))
+        .title(title)
+        .inner_size(464.0, 640.0)
+        .resizable(false)
+        .maximizable(false)
+        .theme(Some(tauri::Theme::Dark))
+        .center()
+        .build();
+    let window = match built {
+        Ok(w) => w,
+        // asked twice at once (the start and the main page's first refresh): the other call made it
+        Err(_) if app.get_webview_window("login").is_some() => return Ok(()),
+        Err(e) => return Err(e.to_string()),
+    };
+    if let Some(main) = app.get_webview_window("main") {
+        let _ = main.hide();
+    }
+    let handle = app.clone();
+    window.on_window_event(move |event| {
+        if let tauri::WindowEvent::Destroyed = event {
+            // closed by the player; after a login the launcher's window is there
+            if !handle.get_webview_window("main").is_some_and(|m| m.is_visible().unwrap_or(false)) {
+                handle.exit(0);
+            }
+        }
+    });
+    Ok(())
+}
+
+/// Shows the launcher's window and, after a login, closes the login window.
+fn show_main(app: &AppHandle) {
+    if let Some(main) = app.get_webview_window("main") {
+        let _ = main.show();
+        let _ = main.set_focus();
+        let _ = main.emit("logged-in", ());
+    }
+    if let Some(login) = app.get_webview_window("login") {
+        let _ = login.close();
+    }
+}
+
+/// The login window's form. `keep`: stay logged in after the launcher quits.
+#[tauri::command]
+async fn login(app: AppHandle, state: State<'_, AppState>, email: String, password: String, keep: bool) -> Result<String, String> {
     let server = state.settings.lock().unwrap().server.clone();
     let api = api::Api::new(&server).await?;
     let ticket = api.login(email.trim(), &password).await?;
@@ -254,10 +306,17 @@ async fn login(state: State<'_, AppState>, email: String, password: String) -> R
         game_accounts: check.account_names(),
         realms: check.realms.clone(),
         battle_tag: String::new(),
+        until_quit: !keep,
     };
     session.save().map_err(|e| tf("session_save", &[&e]))?;
     state.admin.store(admin, Ordering::SeqCst);
     refresh_battle_tag(&server.website, &session.token).await;
+    {
+        let mut settings = state.settings.lock().unwrap();
+        settings.last_email = check.email.to_lowercase();
+        let _ = settings.save();
+    }
+    show_main(&app);
     Ok(check.email.to_lowercase())
 }
 
@@ -558,7 +617,6 @@ async fn launch(app: &AppHandle, settings: Settings) -> Result<(), String> {
     Ok(())
 }
 
-use tauri::Manager;
 
 #[cfg(not(target_os = "macos"))]
 fn other_pid(m: &patcher::ProcessMemory) -> u32 {
@@ -606,6 +664,7 @@ async fn update_install(app: AppHandle, state: State<'_, AppState>) -> Result<()
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    Session::clear_unkept();
     let mut builder = tauri::Builder::default().plugin(tauri_plugin_dialog::init()).plugin(tauri_plugin_opener::init());
     // Only a build that carries the server's update signing key can update itself (update.rs).
     if let Some(key) = update::pubkey() {
@@ -623,7 +682,7 @@ pub fn run() {
             admin: AtomicBool::new(Session::load().is_some_and(|s| s.admin)),
         })
         .invoke_handler(tauri::generate_handler![
-            get_state, save_settings, set_language, detect_locale, games, set_game, set_realm, login, logout, server_status, news, patch_notes, set_game_account, checks, repair, play,
+            get_state, save_settings, set_language, detect_locale, games, set_game, set_realm, show_login, login, logout, server_status, news, patch_notes, set_game_account, checks, repair, play,
             addons_installed, addons_catalog, addon_install, addon_remove,
             addons_cf_status, addons_cf_search, addons_cf_featured, addons_cf_mod,
             bots::bots_hardware, bots::bots_catalog, bots::bots_status, bots::bots_enable, bots::bots_disable,
@@ -633,6 +692,22 @@ pub fn run() {
             admin::admin_bots_model_delete, admin::admin_bots_model_power, admin::admin_bots_model_select,
             bots::bots_set_mode, update_check, update_install
         ])
+        .setup(|app| {
+            // the launcher's window is made hidden (tauri.conf.json): it shows at once with a login; without one its page
+            // asks for the login window (app.js refresh)
+            if let Some(session) = Session::load() {
+                let state = app.state::<AppState>();
+                let mut settings = state.settings.lock().unwrap();
+                if settings.last_email.is_empty() {
+                    settings.last_email = session.email.to_lowercase();
+                    let _ = settings.save();
+                }
+                if let Some(main) = app.get_webview_window("main") {
+                    let _ = main.show();
+                }
+            }
+            Ok(())
+        })
         .build(tauri::generate_context!())
         .expect("error while building Forever Launcher")
         .run(|_app, event| {
@@ -640,6 +715,7 @@ pub fn run() {
             // could outlive a launcher restart, which left a model server running in the background after every quit.
             if let tauri::RunEvent::Exit = event {
                 bots::stop_on_exit();
+                Session::clear_unkept();
             }
         });
 }

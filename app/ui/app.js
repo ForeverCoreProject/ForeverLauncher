@@ -6,7 +6,7 @@ const $ = (id) => document.getElementById(id);
 let state = null;      // snapshot from get_state
 let draft = null;      // settings being edited in the drawer
 let toastTimer = 0;
-let tab = 'play';      // play (login or play view), patchnotes, addons, bots or server (the last two for server admins only)
+let tab = 'play';      // play, patchnotes, addons, bots or server (the last two for server admins only)
 
 function toast(text) {
   const t = $('toast');
@@ -47,8 +47,8 @@ async function refresh() {
     ? `${t('gameVersionLine', { version: state.gameVersion })} · ${t('launcherVersionLine', { version: state.version })}`
     : t('launcherVersionLine', { version: state.version });
   renderUpdate();
-  $('signup').hidden = !state.settings.server.website;
   const logged = !!state.email;
+  if (!logged) invoke('show_login');   // logged out, or the session ended: the login window takes this one's place
   showViews();
   $('account').hidden = !logged;
   renderPickers();
@@ -73,7 +73,6 @@ function showViews() {
   document.querySelectorAll('.admin-only').forEach((el) => (el.hidden = !admin));
   if (!admin && (tab === 'bots' || tab === 'server')) tab = 'play';   // the admin-only tabs
   if (!logged && tab === 'addons') tab = 'play';
-  $('view-login').hidden = tab !== 'play' || logged;
   $('view-play').hidden = tab !== 'play' || !logged;
   $('view-bots').hidden = tab !== 'bots';
   $('view-server').hidden = tab !== 'server';
@@ -158,35 +157,16 @@ async function repair(btn) {
 }
 
 // ------------------------------------------------------------------------------------------------ login
-$('login-form').addEventListener('submit', async (ev) => {
-  ev.preventDefault();
-  const btn = $('login-btn');
-  const err = $('login-error');
-  err.hidden = true;
-  btn.disabled = true;
-  btn.textContent = t('loggingIn');
-  try {
-    await invoke('login', { email: $('email').value, password: $('password').value });
-    $('password').value = '';
-    await refresh();
-    refreshChecks();
-  } catch (e) {
-    err.textContent = String(e);
-    err.hidden = false;
-  } finally {
-    btn.disabled = false;
-    btn.textContent = t('loginButton');
-  }
+// logged in: the login window (login.js) has brought this one to the front
+listen('logged-in', async () => {
+  tab = 'play';
+  await refresh();
+  refreshChecks();
 });
 
 $('logout').addEventListener('click', async () => {
   await invoke('logout');
   await refresh();
-});
-
-$('signup-link').addEventListener('click', (ev) => {
-  ev.preventDefault();
-  window.__TAURI__.opener.openUrl(state.settings.server.website);
 });
 
 // ------------------------------------------------------------------------------------------------ play

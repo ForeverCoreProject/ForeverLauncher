@@ -1,0 +1,27 @@
+/* the login window (login.html), after style.css */
+body.login { background: #15171e; overflow: auto; }
+.login main { min-height: 100%; display: flex; flex-direction: column; align-items: center; padding: 36px 74px 28px; }
+.login-logo { display: flex; align-items: center; gap: 12px; }
+.login-logo img { width: 46px; height: 46px; }
+.login-logo strong {
+  font: 700 32px/1 Georgia, "Times New Roman", serif; letter-spacing: 0.12em;
+  background: linear-gradient(180deg, #fff3cf, #f1c45b 55%, #b8822a); -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.login h1 { margin: 40px 0 0; font-size: 30px; line-height: 1.2; font-weight: 700; text-align: center; }
+.login .who { margin: 22px 0 0; font-size: 15px; text-align: center; overflow-wrap: anywhere; user-select: text; }
+.login a { color: #4a94ff; font-weight: 600; }
+.login form { width: 100%; display: grid; gap: 14px; margin-top: 24px; }
+.login form input[type="email"], .login form input[type="password"], .login form input[type="text"] { height: 42px; font-size: 15px; background: #15171e; border-color: rgba(255, 255, 255, 0.35); }
+.login .password { position: relative; }
+.login .password input { padding-right: 46px; }
+.login .eye { position: absolute; right: 6px; top: 5px; width: 32px; height: 32px; display: grid; place-items: center; background: none; border: 0; border-radius: 4px; color: var(--muted); cursor: pointer; }
+.login .eye:hover, .login .eye[aria-pressed="true"] { color: #4a94ff; }
+.login .eye:focus-visible { outline: 2px solid #4a94ff; }
+.login .btn.big { width: 100%; }
+.login form .btn.big { margin-top: 10px; }
+.login .keep { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 400; color: #c9ccd6; cursor: pointer; }
+.login .keep input { width: 18px; height: 18px; margin: 0; accent-color: #3373db; }
+.login .signup { width: 100%; margin-top: auto; padding-top: 28px; }
+.login .or { display: flex; align-items: center; gap: 16px; margin-bottom: 18px; font-size: 13px; color: var(--muted); }
+.login .or::before, .login .or::after { content: ""; flex: 1; height: 1px; background: rgba(255, 255, 255, 0.2); }
+.login .update { margin: 16px 0 0; font-size: 13px; text-align: center; color: var(--muted); }

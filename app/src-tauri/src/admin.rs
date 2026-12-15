@@ -412,7 +412,7 @@ fn describe(e: reqwest::Error) -> String {
     }
 }
 
-/// The message for a failure; an expired session is forgotten (back to the login view) and a refused admin loses
+/// The message for a failure; an expired session is forgotten (back to the login window) and a refused admin loses
 /// the admin tools.
 fn fail(state: &AppState, failure: Failure) -> String {
     match failure {

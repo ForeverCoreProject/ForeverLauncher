@@ -93,6 +93,8 @@ pub struct Settings {
     /// The realm Play opens the game on, an id of the login's realms (`Session::realms`); 0: the first. Not named
     /// `realm`: launcher 1.10.0 saved a text under that name.
     pub realm_id: u32,
+    /// The e-mail that logged in last, for the login window: it asks only for the password then.
+    pub last_email: String,
 }
 
 impl Default for Settings {
@@ -107,6 +109,7 @@ impl Default for Settings {
             hide_while_playing: false,
             game_account: String::new(),
             realm_id: 0,
+            last_email: String::new(),
         }
     }
 }
@@ -152,6 +155,8 @@ pub struct Session {
     /// The account's BattleTag ("Name#1234"), as the website last said (`/api/account/me`); empty: none known, the
     /// launcher then names the account after its e-mail.
     pub battle_tag: String,
+    /// "Keep me logged in" was off: this login ends when the launcher quits.
+    pub until_quit: bool,
 }
 
 pub const LOCALES: &[&str] = &["frFR", "enUS", "enGB", "deDE", "esES", "esMX", "itIT", "ptBR", "ruRU", "koKR", "zhCN", "zhTW"];
@@ -278,6 +283,13 @@ impl Session {
 
     pub fn clear() {
         let _ = std::fs::remove_file(config_dir().join("session.json"));
+    }
+
+    /// Ends a login that was not to be kept: when the launcher quits, and at start after one that could not.
+    pub fn clear_unkept() {
+        if Self::load().is_some_and(|s| s.until_quit) {
+            Self::clear();
+        }
     }
 }
 
