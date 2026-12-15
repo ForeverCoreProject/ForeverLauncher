@@ -18,7 +18,8 @@ checks, in order:
 2. `SHA-256(token)` (of the token text as given, uppercase hex, the way bnetserver stores it) matches a row of
    `auth.battlenet_launcher_tokens` with `expires > UNIX_TIMESTAMP()`;
 3. the Battle.net account of that row (`account_id`) owns a game account (`auth.account.battlenet_account`)
-   whose highest `auth.account_access.SecurityLevel`, on any realm, is at least 3 (administrator).
+   whose `auth.account_access.SecurityLevel` for every realm (`RealmID` -1) is at least 3 (administrator). A level
+   on one realm only does not count: on a login with several realms, a test realm's administrator is not the server's.
 
 | Result | Status | Body |
 |---|---|---|
@@ -58,7 +59,7 @@ name). The launcher then names the account after its e-mail.
 ```
 
 All game accounts of the Battle.net account; `name` is `WoW` + the part after `#` of the username, as bnetserver
-shows it; `security` is the highest SecurityLevel on any realm (0 when none).
+shows it; `security` is the SecurityLevel for every realm, `RealmID` -1 (0 when none).
 
 ### `GET /api/admin/status`
 

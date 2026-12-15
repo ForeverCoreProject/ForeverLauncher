@@ -109,10 +109,11 @@ def lookup_token(token_hash: str) -> tuple[int, str, str] | None:
 
 
 def game_accounts(bnet_id: int) -> list[dict]:
-    """Game accounts of a Battle.net account with their highest SecurityLevel on any realm."""
+    """Game accounts of a Battle.net account with their SecurityLevel on every realm (RealmID -1), as bnetserver counts it for
+    the realm list: a level on one realm only (an administrator of a test realm on the same login) is not the server's."""
     with core.db() as conn, conn.cursor() as cur:
         cur.execute('SELECT a.id, a.username, COALESCE(MAX(aa.SecurityLevel), 0) FROM auth.account a '
-                    'LEFT JOIN auth.account_access aa ON aa.AccountID = a.id '
+                    'LEFT JOIN auth.account_access aa ON aa.AccountID = a.id AND aa.RealmID = -1 '
                     'WHERE a.battlenet_account = %s GROUP BY a.id, a.username ORDER BY a.id', (bnet_id,))
         rows = cur.fetchall()
     return [{'id': int(r[0]), 'name': display_name(str(r[1])), 'security': int(r[2])} for r in rows]
