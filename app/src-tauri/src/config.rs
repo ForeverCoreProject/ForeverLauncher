@@ -90,6 +90,9 @@ pub struct Settings {
     pub hide_while_playing: bool,
     /// The game account Play logs in with (a name from the login's game accounts, e.g. 1#2); empty: the first.
     pub game_account: String,
+    /// The realm Play opens the game on, an id of the login's realms (`Session::realms`); 0: the first. Not named
+    /// `realm`: launcher 1.10.0 saved a text under that name.
+    pub realm_id: u32,
 }
 
 impl Default for Settings {
@@ -103,6 +106,7 @@ impl Default for Settings {
             linux: LinuxSettings::default(),
             hide_while_playing: false,
             game_account: String::new(),
+            realm_id: 0,
         }
     }
 }
@@ -143,6 +147,8 @@ pub struct Session {
     pub admin: bool,
     /// The login's game accounts (e.g. 1#1, 1#2), as the bnetserver last listed them, for the account picker.
     pub game_accounts: Vec<String>,
+    /// The realms this account may enter, as the bnetserver last listed them, for the game picker.
+    pub realms: Vec<crate::api::Realm>,
     /// The account's BattleTag ("Name#1234"), as the website last said (`/api/account/me`); empty: none known, the
     /// launcher then names the account after its e-mail.
     pub battle_tag: String,

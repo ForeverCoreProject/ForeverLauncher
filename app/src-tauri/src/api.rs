@@ -32,6 +32,13 @@ pub struct GameAccount {
     pub security: u8,
 }
 
+/// A realm of the central login that this account may enter (a test realm only for its administrators).
+#[derive(Clone, Debug, PartialEq, serde::Serialize, Deserialize)]
+pub struct Realm {
+    pub id: u32,
+    pub name: String,
+}
+
 /// Security level from which a game account is a server administrator.
 pub const ADMIN_SECURITY: u8 = 3;
 
@@ -41,9 +48,22 @@ pub struct LauncherLogin {
     pub email: String,
     #[serde(default)]
     pub game_accounts: Vec<GameAccount>,
+    /// Older servers do not send them: the game then picks the realm itself.
+    #[serde(default)]
+    pub realms: Vec<Realm>,
 }
 
 impl LauncherLogin {
+    /// The ticket the game logs in with: with a realm chosen among several, "<ticket>-<realm id>", and the bnetserver
+    /// opens the game on that realm. Only for a server that listed the realm: an older one refuses such a ticket.
+    pub fn ticket_for(&self, realm: u32) -> String {
+        if self.realms.len() > 1 && self.realms.iter().any(|r| r.id == realm) {
+            format!("{}-{realm}", self.login_ticket)
+        } else {
+            self.login_ticket.clone()
+        }
+    }
+
     /// True when one of the game accounts is a server administrator: the launcher then shows its admin tools.
     pub fn is_admin(&self) -> bool {
         self.game_accounts.iter().any(|a| a.security >= ADMIN_SECURITY)
@@ -283,6 +303,17 @@ mod tests {
 
     fn parse(text: &str) -> LauncherLogin {
         serde_json::from_str(text).unwrap()
+    }
+
+    #[test]
+    fn the_chosen_realm_goes_behind_the_ticket() {
+        let two = parse(r#"{"login_ticket":"TC-AB","email":"A@B.C","realms":[{"id":70,"name":"Forever","online":true},{"id":74,"name":"LTR","online":true}]}"#);
+        assert_eq!(two.ticket_for(74), "TC-AB-74");
+        assert_eq!(two.ticket_for(70), "TC-AB-70");
+        assert_eq!(two.ticket_for(0), "TC-AB", "none chosen");
+        assert_eq!(two.ticket_for(99), "TC-AB", "a realm the account no longer has");
+        let older = parse(r#"{"login_ticket":"TC-AB","email":"A@B.C"}"#);
+        assert_eq!(older.ticket_for(74), "TC-AB", "a server without realm choice refuses a longer ticket");
     }
 
     #[test]

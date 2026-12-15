@@ -48,15 +48,16 @@ fn set_admin(state: &AppState, admin: bool) {
     }
 }
 
-/// Remembers what the bnetserver said about this login: whether it is an administrator's, and its game accounts
+/// Remembers what the bnetserver said about this login: whether it is an administrator's, and its game accounts and realms
 /// (kept in session.json for the next start).
 fn remember_login(state: &AppState, login: &api::LauncherLogin) {
     let admin = login.is_admin();
     state.admin.store(admin, Ordering::SeqCst);
     if let Some(mut s) = Session::load() {
         let accounts = login.account_names();
-        if s.admin != admin || s.game_accounts != accounts {
+        if s.admin != admin || s.game_accounts != accounts || s.realms != login.realms {
             s.admin = admin;
+            s.realms = login.realms.clone();
             s.game_accounts = accounts;
             let _ = s.save();
         }
@@ -94,6 +95,8 @@ struct Snapshot {
     games: Vec<games::Game>,
     /// The login's game accounts, for the account picker beside Play.
     game_accounts: Vec<String>,
+    /// The realms the account may enter: with several, each is a choice in the game picker.
+    realms: Vec<api::Realm>,
     playing: bool,
     admin: bool,
 }
@@ -150,6 +153,7 @@ fn get_state(app: AppHandle, state: State<AppState>) -> Snapshot {
         email: Session::load().map(|s| s.email),
         battle_tag: Session::load().map(|s| s.battle_tag).filter(|t| !t.is_empty()),
         game_accounts: Session::load().map(|s| s.game_accounts).unwrap_or_default(),
+        realms: Session::load().map(|s| s.realms).unwrap_or_default(),
         admin: state.admin.load(Ordering::SeqCst),
         platform: if cfg!(windows) { "windows" } else if cfg!(target_os = "macos") { "macos" } else { "linux" },
         // the version launcher.yml stamps on a release (tauri --config), which Cargo.toml does not carry
@@ -183,6 +187,14 @@ fn save_settings(state: State<AppState>, settings: Settings) -> Result<(), Strin
 fn set_game_account(state: State<AppState>, account: String) -> Result<(), String> {
     let mut settings = state.settings.lock().unwrap();
     settings.game_account = account;
+    settings.save().map_err(|e| e.to_string())
+}
+
+/// The game picker, with several realms: the realm the next Play opens the game on.
+#[tauri::command]
+fn set_realm(state: State<AppState>, id: u32) -> Result<(), String> {
+    let mut settings = state.settings.lock().unwrap();
+    settings.realm_id = id;
     settings.save().map_err(|e| e.to_string())
 }
 
@@ -240,6 +252,7 @@ async fn login(state: State<'_, AppState>, email: String, password: String) -> R
         expires: token.expires,
         admin,
         game_accounts: check.account_names(),
+        realms: check.realms.clone(),
         battle_tag: String::new(),
     };
     session.save().map_err(|e| tf("session_save", &[&e]))?;
@@ -472,10 +485,11 @@ async fn start(app: &AppHandle, settings: Settings) -> Result<(), String> {
         system::install_ca_in_prefix(&s)?;
         let account = api::choose_account(&login.account_names(), &s.game_account);
         let portal = format!("{}:{}", s.server.portal, s.server.bnet_port);
+        let ticket = login.ticket_for(s.realm_id);
         #[cfg(not(target_os = "macos"))]
-        game::write_launch_options(&s, &portal, &login.login_ticket, &account)?;
+        game::write_launch_options(&s, &portal, &ticket, &account)?;
         #[cfg(target_os = "macos")]
-        macos::write_launch_options(&portal, &login.login_ticket, &account)?;
+        macos::write_launch_options(&portal, &ticket, &account)?;
         Ok(())
     })
     .await
@@ -609,7 +623,7 @@ pub fn run() {
             admin: AtomicBool::new(Session::load().is_some_and(|s| s.admin)),
         })
         .invoke_handler(tauri::generate_handler![
-            get_state, save_settings, set_language, detect_locale, games, set_game, login, logout, server_status, news, patch_notes, set_game_account, checks, repair, play,
+            get_state, save_settings, set_language, detect_locale, games, set_game, set_realm, login, logout, server_status, news, patch_notes, set_game_account, checks, repair, play,
             addons_installed, addons_catalog, addon_install, addon_remove,
             addons_cf_status, addons_cf_search, addons_cf_featured, addons_cf_mod,
             bots::bots_hardware, bots::bots_catalog, bots::bots_status, bots::bots_enable, bots::bots_disable,

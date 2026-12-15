@@ -38,10 +38,11 @@ EKS) from its `eks` branch. The website runs next to it; the launcher is built f
 
 Like Battle.net, a server has **one central login**: one `bnetserver` and one auth database, and every realm's
 worldserver registers in it (`auth.realmlist`), test realms included. The launcher logs in to that one login server
-and keeps one session; the realm is picked afterwards, **in the game's own realm list**, and the login server's
-last-played-character lookup takes a player straight to their character on whichever realm it is. Test realms are
-hidden from players by the login server itself (`realmlist.allowedSecurityLevel`), so only game masters see them.
-The launcher has no realm list of its own, and every realm uses the one website.
+and keeps one session. The login server tells it which realms the account may enter: with several, the game picker
+above Play lists each one (`WoW: <realm>`), and Play opens the game on the one chosen; **Change Realm** in the game
+works too. Test realms are hidden from players by the login server itself (`realmlist.allowedSecurityLevel`), so only
+administrators see them. Every realm uses the one website. (The picker needs a ForeverCore whose bnetserver lists the
+realms; with an older one the realm is chosen in the game.)
 
 ### A launcher build is for one server setup
 

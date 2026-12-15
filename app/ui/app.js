@@ -331,7 +331,7 @@ document.addEventListener('keydown', (e) => {
 
 // The account's name as the player chose it: the name part of its BattleTag ("Name" of Name#1234), as Battle.net names
 // the account; an account without one (made before sign-up asked for a name) goes by its e-mail's local part. The
-// realm is chosen in the game, after the one central login, so it is not part of the name. Shown in capitals; the
+// realm is chosen in the game picker or in the game, after the one central login, so it is not part of the name. Shown in capitals; the
 // BattleTag itself keeps the case the player typed.
 const accountName = () => ((state.battleTag || '').split('#')[0] || (state.email || '').split('@')[0] || 'WOW').toUpperCase();
 
@@ -367,9 +367,18 @@ const soleGameName = (games) => (games.length === 1 && games[0].id !== 'forever'
 
 function renderPickers() {
   const games = state.games || [];
+  // the login's realms are the same game: with several, "WoW: <realm>" for each, and Play opens the game on the one chosen
+  const realms = state.realms || [];
+  const realm = (realms.find((r) => r.id === state.settings.realmId) || realms[0] || {}).id;
+  const pickRealm = realms.length > 1 && state.gameFound;
+  const realmChoices = (on) => realms.map((r) => ({ value: { game: 'forever', realm: r.id }, label: `WoW: ${r.name}`, on: on && r.id === realm }));
   const choices = games.length > 1
-    ? games.map((g) => ({ value: g.id, label: g.name, on: g.id === currentGame(games) }))
-    : [{ value: 'game', label: state.gameFound ? soleGameName(games) : t('noGameFolder'), on: true }];
+    ? games.flatMap((g) => {
+      const on = g.id === currentGame(games);
+      return g.id === 'forever' && pickRealm ? realmChoices(on) : [{ value: { game: g.id }, label: g.name, on }];
+    })
+    : pickRealm ? realmChoices(true)
+    : [{ value: {}, label: state.gameFound ? soleGameName(games) : t('noGameFolder'), on: true }];
   if (games.length > 1 && !state.gameFound) {
     // the chosen game, not found on this computer
     const on = choices.find((c) => c.on);
@@ -379,12 +388,19 @@ function renderPickers() {
     ...choices,
     { divider: true },
     { label: t('changeGameDir'), action: changeGameFolder },
-  ], async (id) => {
-    if (games.length < 2) return;
+  ], async ({ game, realm: id }) => {
     try {
-      await invoke('set_game', { id });
-      await refresh();
-      refreshChecks();
+      if (id) {
+        await invoke('set_realm', { id });
+        state.settings.realmId = id;
+      }
+      if (games.length > 1 && game !== currentGame(games)) {
+        await invoke('set_game', { id: game });
+        await refresh();
+        refreshChecks();
+      } else {
+        renderPickers();
+      }
     } catch (e) {
       toast(String(e));
     }
