@@ -54,9 +54,9 @@ async function refresh() {
   renderPickers();
   if (logged) {
     // the full BattleTag (friends add each other by it), else the e-mail; the e-mail stays in the tooltip
-    $('account-email').textContent = state.battleTag || state.email;
+    $('account-email').textContent = (state.battleTag || '').toUpperCase() || state.email;
     $('account-email').title = state.email;
-    $('avatar').textContent = accountName()[0].toUpperCase();
+    $('avatar').textContent = accountName()[0];
   }
   updatePlayButton();
   renderBots();   // texts built in JS follow a language change
@@ -331,8 +331,9 @@ document.addEventListener('keydown', (e) => {
 
 // The account's name as the player chose it: the name part of its BattleTag ("Name" of Name#1234), as Battle.net names
 // the account; an account without one (made before sign-up asked for a name) goes by its e-mail's local part. The
-// realm is chosen in the game, after the one central login, so it is not part of the name.
-const accountName = () => (state.battleTag || '').split('#')[0] || (state.email || '').split('@')[0].toUpperCase() || 'WOW';
+// realm is chosen in the game, after the one central login, so it is not part of the name. Shown in capitals; the
+// BattleTag itself keeps the case the player typed.
+const accountName = () => ((state.battleTag || '').split('#')[0] || (state.email || '').split('@')[0] || 'WOW').toUpperCase();
 
 // With several game accounts (TrinityCore names them <login id>#<n>, the game WoW<n>), which one is added.
 const accountLabel = (name, several) => {
