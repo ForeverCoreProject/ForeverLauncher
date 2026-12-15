@@ -1,7 +1,8 @@
 //! PC preparation: hosts entry for the portal, trust in the server CA, and (Linux) the Wine/Proton runner.
 
-use crate::config::{Server, Settings};
+use crate::config::{Server, Settings, CA_PEM};
 use crate::i18n::{t, tf};
+use base64::Engine;
 use serde::Serialize;
 use sha1::{Digest, Sha1};
 use std::net::{IpAddr, ToSocketAddrs};
@@ -15,15 +16,16 @@ pub struct Checks {
     pub certificate_detail: String,
 }
 
-/// DER bytes of the active realm's CA certificate.
+/// DER bytes of the embedded CA certificate.
 #[cfg_attr(target_os = "macos", allow(dead_code))]
-pub fn ca_der(server: &Server) -> Vec<u8> {
-    server.ca_der()
+pub fn ca_der() -> Vec<u8> {
+    let b64: String = CA_PEM.lines().filter(|l| !l.starts_with("-----")).collect();
+    base64::engine::general_purpose::STANDARD.decode(b64).expect("embedded CA is valid PEM")
 }
 
 #[cfg_attr(target_os = "macos", allow(dead_code))]
-pub fn ca_sha1(server: &Server) -> [u8; 20] {
-    Sha1::digest(ca_der(server)).into()
+pub fn ca_sha1() -> [u8; 20] {
+    Sha1::digest(ca_der()).into()
 }
 
 /// IPv4 address the server address resolves to (it may be a DNS name).
@@ -46,7 +48,7 @@ fn portal_resolves_to(portal: &str) -> Option<IpAddr> {
 
 pub fn check(settings: &Settings) -> Checks {
     let server = &settings.server;
-    // macOS: keypatch.c resolves the portal to the realm inside the game, so the hosts file plays no part
+    // macOS: keypatch.c resolves the portal to the server inside the game, so the hosts file plays no part
     #[cfg(target_os = "macos")]
     let (hosts, hosts_detail) = match server_ip(server) {
         Ok(ip) => (true, tf("hosts_not_needed", &[&server.portal, &ip])),
@@ -81,12 +83,12 @@ mod imp {
 
     const HOSTS: &str = r"C:\Windows\System32\drivers\etc\hosts";
 
-    pub fn certificate_status(settings: &Settings) -> (bool, String) {
+    pub fn certificate_status(_: &Settings) -> (bool, String) {
         unsafe {
             let Ok(store) = CertOpenSystemStoreW(None, w!("ROOT")) else {
                 return (false, t("cert_store_unreadable").into());
             };
-            let hash = ca_sha1(&settings.server);
+            let hash = ca_sha1();
             let blob = CRYPT_INTEGER_BLOB { cbData: 20, pbData: hash.as_ptr() as *mut u8 };
             let found = CertFindCertificateInStore(store, X509_ASN_ENCODING | PKCS_7_ASN_ENCODING, 0,
                                                    CERT_FIND_SHA1_HASH, Some(&blob as *const _ as _), None);
@@ -106,11 +108,7 @@ mod imp {
             return Err(t("bad_portal").into());
         }
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        // the realm's CA goes to the elevated copy as a file it reads (a PEM is too long for a command line)
-        let ca = crate::config::config_dir().join("realm_ca.crt");
-        std::fs::create_dir_all(crate::config::config_dir()).map_err(|e| e.to_string())?;
-        std::fs::write(&ca, settings.server.ca_pem()).map_err(|e| format!("{} : {e}", ca.display()))?;
-        let params = HSTRING::from(format!("--admin-setup {ip} {} \"{}\"", settings.server.portal, ca.display()));
+        let params = HSTRING::from(format!("--admin-setup {ip} {}", settings.server.portal));
         let file = HSTRING::from(exe.as_os_str());
         let mut info = SHELLEXECUTEINFOW {
             cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
@@ -136,9 +134,8 @@ mod imp {
         Ok(())
     }
 
-    /// Runs in the elevated copy: `--admin-setup <ip> <portal> [<CA PEM file>]` (no file: the built-in CA).
-    /// Returns the process exit code.
-    pub fn admin_setup(ip: &str, portal: &str, ca_file: Option<&str>) -> i32 {
+    /// Runs in the elevated copy: `--admin-setup <ip> <portal>`. Returns the process exit code.
+    pub fn admin_setup(ip: &str, portal: &str) -> i32 {
         let Ok(ip) = ip.parse::<IpAddr>() else { return 2 };
         if !valid_portal(portal) {
             return 2;
@@ -160,12 +157,8 @@ mod imp {
             Err(_) => code = 3,
         }
         // CA in the machine root store
-        let der = match ca_file {
-            Some(f) => std::fs::read_to_string(f).ok().and_then(|pem| crate::config::pem_der(&pem)),
-            None => crate::config::pem_der(crate::config::CA_PEM),
-        };
-        let Some(der) = der else { return 4 };
         unsafe {
+            let der = ca_der();
             match CertOpenStore(CERT_STORE_PROV_SYSTEM_W, CERT_QUERY_ENCODING_TYPE(0), None,
                                 CERT_OPEN_STORE_FLAGS(CERT_SYSTEM_STORE_LOCAL_MACHINE_ID << CERT_SYSTEM_STORE_LOCATION_SHIFT),
                                 Some(w!("ROOT").as_ptr() as _)) {
@@ -198,18 +191,9 @@ mod imp {
         Ok(path)
     }
 
-    /// The realm's CA as a file: forever_root_ca.crt for the built-in realm, realm-<id>_ca.crt for the others.
-    fn ca_file(settings: &Settings) -> Result<PathBuf, String> {
-        let name = match settings.server.id.as_str() {
-            crate::config::BUILTIN_REALM | "" => "forever_root_ca.crt".to_string(),
-            id => format!("realm-{id}_ca.crt"),
-        };
-        write_file(&name, settings.server.ca_pem())
-    }
-
-    pub fn certificate_status(settings: &Settings) -> (bool, String) {
+    pub fn certificate_status(_: &Settings) -> (bool, String) {
         // the client checks the certificate with the system trust settings (keychain)
-        let ok = ca_file(settings)
+        let ok = write_file("forever_root_ca.crt", CA_PEM)
             .ok()
             .and_then(|ca| Command::new("security").args(["verify-cert", "-c"]).arg(ca).output().ok())
             .is_some_and(|o| o.status.success());
@@ -218,12 +202,12 @@ mod imp {
 
     pub fn repair(settings: &Settings) -> Result<(), String> {
         let mut errors = Vec::new();
-        // the realm must resolve (keypatch.c is handed its IP at launch); no hosts entry is written on macOS
+        // the server must resolve (keypatch.c is handed its IP at launch); no hosts entry is written on macOS
         server_ip(&settings.server)?;
         if !certificate_status(settings).0 {
             // must run in the user's session (not as root): macOS asks for the authorisation itself, a root
             // process gets "no user interaction was possible"
-            let ca = ca_file(settings)?;
+            let ca = write_file("forever_root_ca.crt", CA_PEM)?;
             match Command::new("security").args(["add-trusted-cert", "-d", "-r", "trustRoot"]).arg(&ca).output() {
                 Ok(o) if o.status.success() => {}
                 Ok(o) => errors.push(tf("cert_trust_failed", &[&String::from_utf8_lossy(&o.stderr).trim()])),
@@ -378,8 +362,8 @@ mod imp {
         }
     }
 
-    fn prefix_has_ca(prefix: &str, server: &Server) -> bool {
-        let sha = hex::encode_upper(ca_sha1(server));
+    fn prefix_has_ca(prefix: &str) -> bool {
+        let sha = hex::encode_upper(ca_sha1());
         ["system.reg", "pfx/system.reg"].iter().any(|r| {
             std::fs::read_to_string(Path::new(prefix).join(r)).map(|t| t.contains(&sha)).unwrap_or(false)
         })
@@ -387,7 +371,7 @@ mod imp {
 
     pub fn certificate_status(settings: &Settings) -> (bool, String) {
         // the client checks the certificate with the Windows root store of its Wine prefix
-        if prefix_has_ca(&settings.linux.prefix, &settings.server) {
+        if prefix_has_ca(&settings.linux.prefix) {
             (true, t("cert_ok_prefix").into())
         } else if !Path::new(&settings.linux.prefix).join("system.reg").exists() {
             (false, t("prefix_missing").into())
@@ -398,11 +382,11 @@ mod imp {
 
     /// Adds the CA to the prefix root store (HKLM\...\Root\Certificates\<SHA1>\Blob).
     pub fn install_ca_in_prefix(settings: &Settings) -> Result<(), String> {
-        if prefix_has_ca(&settings.linux.prefix, &settings.server) {
+        if prefix_has_ca(&settings.linux.prefix) {
             return Ok(());
         }
-        let der = ca_der(&settings.server);
-        let sha = ca_sha1(&settings.server);
+        let der = ca_der();
+        let sha = ca_sha1();
         let mut blob = Vec::with_capacity(der.len() + 40);
         for (prop, data) in [(3u32, &sha[..]), (0x20u32, &der[..])] {
             blob.extend(prop.to_le_bytes());

@@ -514,7 +514,7 @@ async fn model_call(state: &AppState, method: reqwest::Method, path: &str, body:
 #[tauri::command]
 pub async fn admin_bots_model_get(state: State<'_, AppState>) -> Result<BotsModel> {
     let (status, text) = Client::new(&state)?.call("/bots/model", None).await?;
-    let saved = crate::bots::BotsSettings::load().realm_mode();
+    let saved = crate::bots::BotsSettings::load().mode;
     parse_bots_model(status, &text, &saved).map_err(|f| model_fail(&state, f))
 }
 

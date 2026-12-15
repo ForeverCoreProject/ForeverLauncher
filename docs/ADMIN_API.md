@@ -36,6 +36,19 @@ Every admin action is logged at INFO with the administrator's e-mail and Battle.
 `bnetaccount create`, `bnetaccount set password`, `bnetaccount password`, `account create`,
 `account set password` and `account password` are logged with their password arguments replaced by `***`.
 
+## The player's own account: `GET /api/account/me`
+
+Outside `/api/admin/`, for **every** logged-in player: the launcher asks it to name the account. Same `Authorization:
+Bearer <launcher token>` and the same checks 1 and 2 above (and the same per-IP failure count), without the
+administrator check.
+
+```json
+{"battleTag": "Arthas#4821"}
+```
+
+`battleTag` is `auth.battlenet_accounts.battle_tag`, `""` when the account has none (made before sign-up asked for a
+name). The launcher then names the account after its e-mail.
+
 ## Endpoints
 
 ### `GET /api/admin/me`

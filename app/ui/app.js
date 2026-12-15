@@ -53,8 +53,10 @@ async function refresh() {
   $('account').hidden = !logged;
   renderPickers();
   if (logged) {
-    $('account-email').textContent = state.email;
-    $('avatar').textContent = state.email[0].toUpperCase();
+    // the full BattleTag (friends add each other by it), else the e-mail; the e-mail stays in the tooltip
+    $('account-email').textContent = state.battleTag || state.email;
+    $('account-email').title = state.email;
+    $('avatar').textContent = accountName()[0].toUpperCase();
   }
   updatePlayButton();
   renderBots();   // texts built in JS follow a language change
@@ -259,88 +261,12 @@ function fillSettings() {
   option(language, '', t('systemLanguage'));
   Object.entries(LANGUAGES).forEach(([code, name]) => option(language, code, name));
   language.value = draft.language || '';
-  fillRealm();
-  $('s-hide').checked = !!draft.hideWhilePlaying;
-  gameDirState();
-}
-
-// the realm fields of the drawer: the realm being edited is draft.server (the selected one, or one just added)
-function fillRealm() {
-  // which realm the fields below belong to: picking another one keeps what was typed for this one
-  const pick = $('s-realm');
-  pick.replaceChildren();
-  draft.realms.forEach((r) => option(pick, r.id, r.id === BUILTIN_REALM ? `${r.name} · ${t('realmLive')}` : r.name));
-  pick.value = draft.server.id;
-  $('s-realm-name').value = draft.server.name;
   $('s-address').value = draft.server.address;
   $('s-website').value = draft.server.website;
   $('s-portal').value = draft.server.portal;
-  $('s-rest-port').value = draft.server.restPort;
-  $('s-ca').value = draft.server.caCert || '';
-  $('s-realm-remove').disabled = draft.server.id === BUILTIN_REALM;
+  $('s-hide').checked = !!draft.hideWhilePlaying;
+  gameDirState();
 }
-
-function readRealm() {
-  draft.server.name = $('s-realm-name').value.trim() || draft.server.name;
-  draft.server.address = $('s-address').value.trim();
-  draft.server.website = $('s-website').value.trim();
-  draft.server.portal = $('s-portal').value.trim();
-  const rest = Number($('s-rest-port').value);
-  draft.server.restPort = Number.isInteger(rest) && rest > 0 && rest < 65536 ? rest : 8081;
-  draft.server.caCert = $('s-ca').value.trim() ? $('s-ca').value.trim() + '\n' : '';
-}
-
-const BUILTIN_REALM = 'forever';
-
-// draft.server back into draft.realms (a realm added in the drawer has no id until Rust gives it one on save)
-function keepRealm() {
-  readRealm();
-  const i = draft.realms.findIndex((r) => r.id === draft.server.id);
-  if (i >= 0) draft.realms[i] = { ...draft.server };
-  else draft.realms.push({ ...draft.server });
-}
-
-$('s-realm').addEventListener('change', () => {
-  keepRealm();
-  draft.server = { ...draft.realms.find((r) => r.id === $('s-realm').value) };
-  fillRealm();
-});
-
-// a new realm starts as a local one: this computer, the website on localhost, its own CA to paste or load; Rust
-// gives it an id from its name when it is saved
-$('s-realm-add').addEventListener('click', () => {
-  keepRealm();
-  if (draft.realms.some((r) => r.id === '')) {
-    // one new realm at a time: it has no id until it is saved
-    draft.server = { ...draft.realms.find((r) => r.id === '') };
-  } else {
-    draft.server = { ...draft.server, id: '', name: t('realmNewName'), address: '127.0.0.1', restPort: 8081,
-      website: 'http://localhost:8088', caCert: '' };
-    draft.realms.push({ ...draft.server });
-  }
-  fillRealm();
-  $('s-realm-name').focus();
-  $('s-realm-name').select();
-});
-
-$('s-realm-remove').addEventListener('click', () => {
-  if (draft.server.id === BUILTIN_REALM) return;
-  draft.realms = draft.realms.filter((r) => r.id !== draft.server.id);
-  // the realm in use if it is still there, else the built-in one (removing the realm in use switches back to it)
-  draft.server = { ...(draft.realms.find((r) => r.id === state.settings.server.id)
-    || draft.realms.find((r) => r.id === BUILTIN_REALM) || draft.realms[0]) };
-  fillRealm();
-});
-
-$('s-ca-file').addEventListener('click', async () => {
-  const path = await window.__TAURI__.dialog.open({ title: t('realmCaFile'), filters: [{ name: 'PEM', extensions: ['crt', 'pem', 'cer'] }] });
-  if (!path) return;
-  try {
-    $('s-ca').value = await invoke('read_ca_file', { path });
-  } catch (e) {
-    toast(String(e));
-  }
-});
 
 function gameDirState() {
   const el = $('game-dir-state');
@@ -403,13 +329,16 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') document.querySelectorAll('.dropdown.open .dropdown-button').forEach((b) => b.click());
 });
 
-// The login's name, as Battle.net shows the account (the realm is in the game version picker above). With several
-// game accounts (TrinityCore names them <login id>#<n>, the game WoW<n>), which one is added.
+// The account's name as the player chose it: the name part of its BattleTag ("Name" of Name#1234), as Battle.net names
+// the account; an account without one (made before sign-up asked for a name) goes by its e-mail's local part. The
+// realm is chosen in the game, after the one central login, so it is not part of the name.
+const accountName = () => (state.battleTag || '').split('#')[0] || (state.email || '').split('@')[0].toUpperCase() || 'WOW';
+
+// With several game accounts (TrinityCore names them <login id>#<n>, the game WoW<n>), which one is added.
 const accountLabel = (name, several) => {
-  const login = (state.email || '').split('@')[0].toUpperCase() || 'WOW';
   const n = String(name).match(/#(\d+)$/);
   const which = n ? `WoW${n[1]}` : name;
-  return several ? `${login} · ${which}` : login;
+  return several ? `${accountName()} · ${which}` : accountName();
 };
 
 // the chosen game among those offered; a game no longer offered plays as the default one (games.rs)
@@ -432,18 +361,6 @@ async function refreshGames() {
   }
 }
 
-// Everything that comes from the realm (login, status, PC checks, website news, games, patch notes, the Server and
-// Bots tabs) is read again after the realm changed or its settings were saved.
-async function realmChanged() {
-  await refresh();
-  refreshStatus();
-  refreshChecks();
-  refreshNews();
-  refreshGames();
-  if (window.loadPatchNotes) window.loadPatchNotes(true);
-  if (tab === 'bots' || tab === 'server' || tab === 'addons') showTab(tab);
-}
-
 // the one game's name as the picker has always shown it for WoW Forever
 const soleGameName = (games) => (games.length === 1 && games[0].id !== 'forever' ? games[0].name : 'WoW: Forever');
 
@@ -457,32 +374,16 @@ function renderPickers() {
     const on = choices.find((c) => c.on);
     if (on) on.label = `${on.label} · ${t('noGameFolder')}`;
   }
-  // the realms, as Battle.net lists a game's versions (live, PTR...): the built-in realm under the game's name, the
-  // others under their own; the realm and the game are picked from one list, so a value says which it is
-  const realms = state.settings.realms || [];
-  const realmChoices = realms.length > 1
-    ? realms.map((r) => ({
-      value: `realm:${r.id}`,
-      label: r.id === BUILTIN_REALM ? choices.find((c) => c.on)?.label || soleGameName(games) : r.name,
-      on: r.id === state.settings.server.id,
-    }))
-    : [];
-  const gameChoices = choices.map((c) => ({ ...c, value: `game:${c.value}` }));
   dropdown($('game-pick'), [
-    ...(realmChoices.length ? realmChoices : gameChoices),
-    ...(realmChoices.length && games.length > 1 ? [{ divider: true }, ...gameChoices] : []),
+    ...choices,
     { divider: true },
     { label: t('changeGameDir'), action: changeGameFolder },
-  ], async (value) => {
+  ], async (id) => {
+    if (games.length < 2) return;
     try {
-      if (value.startsWith('realm:')) {
-        await invoke('set_realm', { id: value.slice(6) });
-        await realmChanged();
-      } else if (games.length > 1) {
-        await invoke('set_game', { id: value.slice(5) });
-        await refresh();
-        refreshChecks();
-      }
+      await invoke('set_game', { id });
+      await refresh();
+      refreshChecks();
     } catch (e) {
       toast(String(e));
     }
@@ -540,16 +441,19 @@ $('save-settings').addEventListener('click', async () => {
     draft.linux.gamescopeArgs = $('s-gamescope-args').value.trim();
     draft.linux.keyboard = $('s-keyboard').value.trim();
   }
-  keepRealm();
-  // Save never switches realms (the game version picker does): the realm Play uses stays the active one, whichever
-  // realm the drawer showed; a realm added here joins the list (Rust gives it an id) without becoming active
-  const active = draft.realms.find((r) => r.id === state.settings.server.id);
-  if (active) draft.server = { ...active };
+  draft.server.address = $('s-address').value.trim();
+  draft.server.website = $('s-website').value.trim();
+  draft.server.portal = $('s-portal').value.trim();
   draft.hideWhilePlaying = $('s-hide').checked;
   try {
     await invoke('save_settings', { settings: draft });
     closeSettings();
-    await realmChanged();
+    await refresh();
+    refreshStatus();
+    refreshChecks();
+    refreshNews();
+    refreshGames();
+    if (window.loadPatchNotes) window.loadPatchNotes(true);
     toast(t('saved'));
   } catch (e) {
     toast(t('saveFailed', { e }));

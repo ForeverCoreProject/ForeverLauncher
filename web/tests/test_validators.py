@@ -9,6 +9,7 @@ from app import addons, admin, community, curseforge, logsafe, main, patchnotes,
 CASES = [
     (main.EMAIL_RE, "player@example.com"),
     (main.PASSWORD_RE, "correcthorse"),
+    (main.BATTLETAG_NAME_RE, "Arthas"),
     (addons.SAFE_FILE, "Passport.zip"),
     (addons.SAFE_FOLDER, "Passport"),
     (curseforge.SAFE_FOLDER, "Details"),

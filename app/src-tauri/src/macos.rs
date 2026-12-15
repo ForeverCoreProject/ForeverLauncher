@@ -172,8 +172,8 @@ pub fn spawn(settings: &Settings, copy: &Path) -> Result<(Child, PathBuf), Strin
     let server = &settings.server;
     // the game's Breaking News from the server (keypatch.c overwrites the URL inside the game; empty: Blizzard's)
     let news = crate::patcher::news_url(&server.address).unwrap_or_default();
-    // the realm's IP for the portal name: keypatch.c answers the game's lookups of it, so no hosts entry is needed and
-    // switching realms needs no administrator
+    // the server's IP for the portal name: keypatch.c answers the game's lookups of it, so no hosts entry (and no
+    // administrator) is needed
     let portal_ip = crate::system::server_ip(server)?;
     let child = Command::new("open")
         .args(["-n", "-W"])

@@ -5,8 +5,10 @@
 The launcher is built for **one** server: its address and the public certificate of that server's CA are compiled
 in. On a player's machine it:
 
-- **Adds the server to the hosts file** and **trusts the server's CA** in the system certificate store, once, after
-  asking for administrator rights (UAC on Windows, `pkexec` on Linux, the macOS password prompt). Trusting a CA lets
+- **Trusts the server's CA** in the system certificate store and, on Windows and Linux, **adds the server to the
+  hosts file**, once, after asking for administrator rights (UAC on Windows, `pkexec` on Linux, the macOS password
+  prompt). On macOS no hosts entry is written: the key patch module answers the game's lookups of the portal name
+  with the server's address, inside the game only. Trusting a CA lets
   whoever holds its private key impersonate any TLS site to that machine, so `forever_root_ca.key` must never leave
   the server (see *Rules* in [`AGENTS.md`](AGENTS.md)).
 - **Puts the server's public key into the running game client**, in memory; the game files are never changed. On

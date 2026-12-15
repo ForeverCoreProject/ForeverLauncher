@@ -63,11 +63,24 @@ fn remember_login(state: &AppState, login: &api::LauncherLogin) {
     }
 }
 
+/// Asks the website for the account's BattleTag and keeps it in session.json (the account picker and the header show
+/// it). Best effort: when the website cannot say, the last known tag stays.
+async fn refresh_battle_tag(website: &str, token: &str) {
+    if let Some(tag) = api::battle_tag(website, token).await {
+        if let Some(mut s) = Session::load().filter(|s| s.token == token && s.battle_tag != tag) {
+            s.battle_tag = tag;
+            let _ = s.save();
+        }
+    }
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Snapshot {
     settings: Settings,
     email: Option<String>,
+    /// The account's BattleTag ("Name#1234"), if the website gave one: the name players chose at sign-up.
+    battle_tag: Option<String>,
     platform: &'static str,
     version: String,
     /// This build can update itself (it carries the server's update signing key).
@@ -135,6 +148,7 @@ fn get_state(app: AppHandle, state: State<AppState>) -> Snapshot {
         game_version: config::installed_version(std::path::Path::new(&settings.game_dir), &settings.client()),
         games: games::known(),
         email: Session::load().map(|s| s.email),
+        battle_tag: Session::load().map(|s| s.battle_tag).filter(|t| !t.is_empty()),
         game_accounts: Session::load().map(|s| s.game_accounts).unwrap_or_default(),
         admin: state.admin.load(Ordering::SeqCst),
         platform: if cfg!(windows) { "windows" } else if cfg!(target_os = "macos") { "macos" } else { "linux" },
@@ -156,53 +170,12 @@ fn save_settings(state: State<AppState>, settings: Settings) -> Result<(), Strin
     }
     settings.game_dir = config::resolve_game_dir(&settings.game_dir, &settings.client());
     if settings.server.portal.is_empty() {
+        settings.server = Default::default();
         settings.server.portal = settings.client().portal;
-    }
-    for realm in std::iter::once(&settings.server).chain(&settings.realms) {
-        if !realm.ca_cert.trim().is_empty() && config::pem_der(&realm.ca_cert).is_none() {
-            return Err(tf("bad_ca", &[&realm.name]));
-        }
-    }
-    let before = state.settings.lock().unwrap().clone();
-    if before.server.id != settings.server.id && state.playing.load(Ordering::SeqCst) {
-        return Err(t("realm_playing").into());
-    }
-    settings.normalize();
-    // a realm removed in the drawer: its login goes with it
-    for gone in before.realms.iter().filter(|r| !settings.realms.iter().any(|x| x.id == r.id)) {
-        Session::clear_realm(&gone.id);
     }
     settings.save().map_err(|e| e.to_string())?;
     *state.settings.lock().unwrap() = settings;
-    state.admin.store(Session::load().is_some_and(|s| s.admin), Ordering::SeqCst);
     Ok(())
-}
-
-/// The realm picker (Battle.net's game version list): plays on realm `id` from now on, with its own login, website,
-/// Server and Bots tabs. Refused while the game runs.
-#[tauri::command]
-fn set_realm(state: State<AppState>, id: String) -> Result<(), String> {
-    if state.playing.load(Ordering::SeqCst) {
-        return Err(t("realm_playing").into());
-    }
-    let mut settings = state.settings.lock().unwrap();
-    if !settings.select_realm(&id) {
-        return Err(tf("unknown_realm", &[&id]));
-    }
-    settings.save().map_err(|e| e.to_string())?;
-    state.admin.store(Session::load().is_some_and(|s| s.admin), Ordering::SeqCst);
-    Ok(())
-}
-
-/// A realm CA chosen as a file in Settings: its PEM text, refused when it holds no certificate. Never a key: a file
-/// with a private key in it is refused too, so it cannot end up in settings.json.
-#[tauri::command]
-fn read_ca_file(path: String) -> Result<String, String> {
-    let text = std::fs::read_to_string(&path).map_err(|e| format!("{path} : {e}"))?;
-    if text.contains("PRIVATE KEY") || config::pem_der(&text).is_none() {
-        return Err(tf("bad_ca", &[&path]));
-    }
-    Ok(text.trim().to_string() + "\n")
 }
 
 /// The account picker beside Play: the game account the next Play logs in with.
@@ -261,10 +234,17 @@ async fn login(state: State<'_, AppState>, email: String, password: String) -> R
     let token = api.remember(&ticket).await?;
     let check = api.launcher_login(&token.token).await?;
     let admin = check.is_admin();
-    Session { email: check.email.clone(), token: token.token, expires: token.expires, admin, game_accounts: check.account_names() }
-        .save()
-        .map_err(|e| tf("session_save", &[&e]))?;
+    let session = Session {
+        email: check.email.clone(),
+        token: token.token,
+        expires: token.expires,
+        admin,
+        game_accounts: check.account_names(),
+        battle_tag: String::new(),
+    };
+    session.save().map_err(|e| tf("session_save", &[&e]))?;
     state.admin.store(admin, Ordering::SeqCst);
+    refresh_battle_tag(&server.website, &session.token).await;
     Ok(check.email.to_lowercase())
 }
 
@@ -294,6 +274,7 @@ async fn admin_refresh(state: State<'_, AppState>) -> Result<bool, String> {
     match api.launcher_login(&session.token).await {
         Ok(login) => {
             remember_login(&state, &login);
+            refresh_battle_tag(&server.website, &session.token).await;
             Ok(login.is_admin())
         }
         Err(e) if e == "expired" => {
@@ -595,8 +576,7 @@ fn wait_for_client(child_pid: u32) -> Option<patcher::ProcessMemory> {
 /// A newer launcher on the server's website, if there is one (None also when this build cannot update itself).
 #[tauri::command]
 async fn update_check(app: AppHandle, state: State<'_, AppState>) -> Result<Option<update::Available>, String> {
-    // the built-in realm's website decides which launcher is installed: a test realm never does
-    let website = state.settings.lock().unwrap().builtin_realm().website;
+    let website = state.settings.lock().unwrap().server.website.clone();
     update::check(&app, &website).await
 }
 
@@ -629,7 +609,7 @@ pub fn run() {
             admin: AtomicBool::new(Session::load().is_some_and(|s| s.admin)),
         })
         .invoke_handler(tauri::generate_handler![
-            get_state, save_settings, set_realm, read_ca_file, set_language, detect_locale, games, set_game, login, logout, server_status, news, patch_notes, set_game_account, checks, repair, play,
+            get_state, save_settings, set_language, detect_locale, games, set_game, login, logout, server_status, news, patch_notes, set_game_account, checks, repair, play,
             addons_installed, addons_catalog, addon_install, addon_remove,
             addons_cf_status, addons_cf_search, addons_cf_featured, addons_cf_mod,
             bots::bots_hardware, bots::bots_catalog, bots::bots_status, bots::bots_enable, bots::bots_disable,

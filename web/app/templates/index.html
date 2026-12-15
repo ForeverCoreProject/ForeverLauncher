@@ -56,6 +56,8 @@
           <div class="success">
             <h2 id="signup-title">{{ t('created_title') }}</h2>
             <p>{{ t('created_text', email=created) }}</p>
+            {% if created_tag %}<p>{{ t('created_tag', tag=created_tag) }}</p>{% endif %}
+            {% if tag_error %}<p class="alert" role="alert">{{ t(tag_error, name=tag_name) }}</p>{% endif %}
             <a class="btn primary" href="#jouer">{{ t('download_launcher') }}</a>
             <a class="link" href="/">{{ t('another_account') }}</a>
           </div>
@@ -67,6 +69,13 @@
             <label>{{ t('email') }}
               <input type="email" name="email" required maxlength="320" autocomplete="email"
                      value="{{ form.email if form else '' }}" placeholder="{{ t('email_placeholder') }}">
+            </label>
+            <label>{{ t('battletag') }}
+              <input type="text" name="battletag" required minlength="2" maxlength="12"
+                     pattern="[A-Za-z][A-Za-z0-9]{1,11}" autocomplete="nickname" spellcheck="false"
+                     value="{{ form.battletag if form else '' }}" placeholder="{{ t('battletag_placeholder') }}"
+                     title="{{ t('battletag_rule') }}">
+              <small class="field-hint">{{ t('battletag_hint') }}</small>
             </label>
             <label>{{ t('password') }}
               <input type="password" name="password" required minlength="8" maxlength="64"
