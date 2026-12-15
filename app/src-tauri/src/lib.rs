@@ -156,12 +156,53 @@ fn save_settings(state: State<AppState>, settings: Settings) -> Result<(), Strin
     }
     settings.game_dir = config::resolve_game_dir(&settings.game_dir, &settings.client());
     if settings.server.portal.is_empty() {
-        settings.server = Default::default();
         settings.server.portal = settings.client().portal;
+    }
+    for realm in std::iter::once(&settings.server).chain(&settings.realms) {
+        if !realm.ca_cert.trim().is_empty() && config::pem_der(&realm.ca_cert).is_none() {
+            return Err(tf("bad_ca", &[&realm.name]));
+        }
+    }
+    let before = state.settings.lock().unwrap().clone();
+    if before.server.id != settings.server.id && state.playing.load(Ordering::SeqCst) {
+        return Err(t("realm_playing").into());
+    }
+    settings.normalize();
+    // a realm removed in the drawer: its login goes with it
+    for gone in before.realms.iter().filter(|r| !settings.realms.iter().any(|x| x.id == r.id)) {
+        Session::clear_realm(&gone.id);
     }
     settings.save().map_err(|e| e.to_string())?;
     *state.settings.lock().unwrap() = settings;
+    state.admin.store(Session::load().is_some_and(|s| s.admin), Ordering::SeqCst);
     Ok(())
+}
+
+/// The realm picker (Battle.net's game version list): plays on realm `id` from now on, with its own login, website,
+/// Server and Bots tabs. Refused while the game runs.
+#[tauri::command]
+fn set_realm(state: State<AppState>, id: String) -> Result<(), String> {
+    if state.playing.load(Ordering::SeqCst) {
+        return Err(t("realm_playing").into());
+    }
+    let mut settings = state.settings.lock().unwrap();
+    if !settings.select_realm(&id) {
+        return Err(tf("unknown_realm", &[&id]));
+    }
+    settings.save().map_err(|e| e.to_string())?;
+    state.admin.store(Session::load().is_some_and(|s| s.admin), Ordering::SeqCst);
+    Ok(())
+}
+
+/// A realm CA chosen as a file in Settings: its PEM text, refused when it holds no certificate. Never a key: a file
+/// with a private key in it is refused too, so it cannot end up in settings.json.
+#[tauri::command]
+fn read_ca_file(path: String) -> Result<String, String> {
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("{path} : {e}"))?;
+    if text.contains("PRIVATE KEY") || config::pem_der(&text).is_none() {
+        return Err(tf("bad_ca", &[&path]));
+    }
+    Ok(text.trim().to_string() + "\n")
 }
 
 /// The account picker beside Play: the game account the next Play logs in with.
@@ -554,7 +595,8 @@ fn wait_for_client(child_pid: u32) -> Option<patcher::ProcessMemory> {
 /// A newer launcher on the server's website, if there is one (None also when this build cannot update itself).
 #[tauri::command]
 async fn update_check(app: AppHandle, state: State<'_, AppState>) -> Result<Option<update::Available>, String> {
-    let website = state.settings.lock().unwrap().server.website.clone();
+    // the built-in realm's website decides which launcher is installed: a test realm never does
+    let website = state.settings.lock().unwrap().builtin_realm().website;
     update::check(&app, &website).await
 }
 
@@ -587,7 +629,7 @@ pub fn run() {
             admin: AtomicBool::new(Session::load().is_some_and(|s| s.admin)),
         })
         .invoke_handler(tauri::generate_handler![
-            get_state, save_settings, set_language, detect_locale, games, set_game, login, logout, server_status, news, patch_notes, set_game_account, checks, repair, play,
+            get_state, save_settings, set_realm, read_ca_file, set_language, detect_locale, games, set_game, login, logout, server_status, news, patch_notes, set_game_account, checks, repair, play,
             addons_installed, addons_catalog, addon_install, addon_remove,
             addons_cf_status, addons_cf_search, addons_cf_featured, addons_cf_mod,
             bots::bots_hardware, bots::bots_catalog, bots::bots_status, bots::bots_enable, bots::bots_disable,

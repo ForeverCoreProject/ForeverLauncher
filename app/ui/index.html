@@ -380,9 +380,20 @@
 
       <details class="advanced">
         <summary data-i18n="advanced">Server (advanced)</summary>
+        <p class="small muted" data-i18n="realmHelp">These settings are the selected realm's. A test realm (a local cluster, a PTR) has its own login, Server and Bots tabs: nothing done there touches another realm.</p>
+        <label><span data-i18n="realmEditing">Realm</span><select id="s-realm"></select></label>
+        <label><span data-i18n="realmName">Realm name</span><input id="s-realm-name" type="text" spellcheck="false"></label>
         <label><span data-i18n="serverAddress">Server address</span><input id="s-address" type="text" spellcheck="false"></label>
         <label><span data-i18n="website">Website</span><input id="s-website" type="url" placeholder="https://…" spellcheck="false"></label>
         <label><span data-i18n="portal">Portal</span><input id="s-portal" type="text" spellcheck="false"></label>
+        <label><span data-i18n="restPort">Login API port</span><input id="s-rest-port" type="number" min="1" max="65535" placeholder="8081"></label>
+        <label><span data-i18n="realmCa">Realm CA certificate</span>
+          <textarea id="s-ca" rows="3" spellcheck="false" data-i18n-placeholder="realmCaHint" placeholder="Empty: the certificate built into the launcher"></textarea></label>
+        <span class="row">
+          <button class="btn small" type="button" id="s-ca-file" data-i18n="realmCaFile">Load certificate…</button>
+          <button class="btn small" type="button" id="s-realm-add" data-i18n="realmAdd">Add realm</button>
+          <button class="btn small" type="button" id="s-realm-remove" data-i18n="realmRemove">Remove realm</button>
+        </span>
       </details>
     </div>
     <footer class="drawer-foot">

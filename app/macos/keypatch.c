@@ -22,6 +22,7 @@
 // FOREVER_NEWS_URL (the replacement format string, same four %s; unset: Blizzard's news),
 // FOREVER_PATCH_LOG (log file, default: stderr).
 
+#include <arpa/inet.h>
 #include <mach-o/dyld.h>
 #include <mach-o/getsect.h>
 #include <mach/mach.h>
@@ -32,6 +33,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
+#include <netdb.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -343,6 +346,59 @@ DYLD_INTERPOSE(my_memmove, memmove)
 DYLD_INTERPOSE(my_memcpy_chk, __memcpy_chk)
 DYLD_INTERPOSE(my_memmove_chk, __memmove_chk)
 
+// --- the portal, resolved to the selected realm -----------------------------------------------------------------
+// The game connects to a fixed host name (the portal, e.g. trinity.actual.battle.net: the name the server's
+// certificate carries). Rather than a hosts-file entry, which needs an administrator and can point at only one
+// realm, the launcher hands the game the realm's IP (FOREVER_PORTAL_HOST / FOREVER_PORTAL_IP) and the game's own
+// lookups of that one name return it. Every other name resolves as usual; TLS still checks the certificate against
+// the portal name, which the game keeps using. Set by the constructor before any lookup can happen.
+static char portal_host[256];
+static char portal_ip[INET6_ADDRSTRLEN];
+static volatile int portal_logged;
+
+static int is_portal(const char *node) {
+    return node && portal_host[0] && portal_ip[0] && strcasecmp(node, portal_host) == 0;
+}
+
+static void portal_used(void) {
+    if (!portal_logged) {
+        portal_logged = 1;
+        say("portal %s resolved to %s (no hosts entry needed)", portal_host, portal_ip);
+    }
+}
+
+// As with memcpy above, these calls bind to the real functions: no recursion.
+static int my_getaddrinfo(const char *node, const char *service, const struct addrinfo *hints, struct addrinfo **res) {
+    if (is_portal(node)) {
+        portal_used();
+        return getaddrinfo(portal_ip, service, hints, res);
+    }
+    return getaddrinfo(node, service, hints, res);
+}
+static struct hostent *my_gethostbyname(const char *name) {
+    if (is_portal(name)) {
+        portal_used();
+        return gethostbyname(portal_ip);
+    }
+    return gethostbyname(name);
+}
+DYLD_INTERPOSE(my_getaddrinfo, getaddrinfo)
+DYLD_INTERPOSE(my_gethostbyname, gethostbyname)
+
+// FOREVER_PORTAL_HOST and FOREVER_PORTAL_IP, kept only when the IP is a literal address (never a name to look up).
+static void read_portal(void) {
+    const char *host = getenv("FOREVER_PORTAL_HOST"), *ip = getenv("FOREVER_PORTAL_IP");
+    unsigned char buf[sizeof(struct in6_addr)];
+    if (!host || !ip || !*host || strlen(host) >= sizeof portal_host || strlen(ip) >= sizeof portal_ip)
+        return;
+    if (inet_pton(AF_INET, ip, buf) != 1 && inet_pton(AF_INET6, ip, buf) != 1) {
+        say("portal address %s is not an IP address: the hosts file decides", ip);
+        return;
+    }
+    strcpy(portal_ip, ip);
+    strcpy(portal_host, host);   // last: is_portal() needs both
+}
+
 static void *watch(void *arg) {
     (void)arg;
     mach_vm_address_t store = 0;
@@ -495,6 +551,7 @@ __attribute__((constructor)) static void start(void) {
     if (!log_file) log_file = stderr;
     // Child processes (helpers) must not inherit the injection.
     unsetenv("DYLD_INSERT_LIBRARIES");
+    read_portal();
     patch_news();
 
     for (int i = 0; i < COUNT; i++) hex32(KNOWN_KEYS[i], keys[i]);
