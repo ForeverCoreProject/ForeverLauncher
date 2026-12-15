@@ -17,8 +17,8 @@
     <div class="shade"></div>
   </div>
 
-  <header class="topbar">
-    <div class="top-left">
+  <header class="topbar" data-tauri-drag-region>
+    <div class="top-left" data-tauri-drag-region>
       <div class="top-logo"><img src="art/logo.svg" alt=""><strong>TRINITYCORE</strong></div>
       <nav class="tabs" aria-label="Launcher">
         <button class="tab on" type="button" data-tab="play" data-i18n="tabPlay">Play</button>
@@ -34,7 +34,7 @@
       <span class="dot"></span><span id="status-text" data-i18n="checking">Checking the server…</span>
     </div>
 
-    <div class="top-actions">
+    <div class="top-actions" data-tauri-drag-region>
       <div class="account" id="account" hidden>
         <div class="avatar" id="avatar">?</div>
         <div class="account-text">

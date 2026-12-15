@@ -12,14 +12,16 @@
       {
         "title": "Forever Launcher",
         "width": 1028,
-        "height": 676,
+        "height": 702,
         "minWidth": 900,
-        "minHeight": 580,
+        "minHeight": 606,
         "resizable": true,
         "decorations": true,
         "theme": "Dark",
         "center": true,
-        "visible": false
+        "visible": false,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true
       }
     ],
     "security": {

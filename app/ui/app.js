@@ -3,6 +3,9 @@ const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 const $ = (id) => document.getElementById(id);
 
+// macOS: the title bar is part of the page (tauri.conf.json titleBarStyle), so the top bar leaves room for its buttons
+document.documentElement.classList.toggle('mac', /Mac/.test(navigator.platform));
+
 let state = null;      // snapshot from get_state
 let draft = null;      // settings being edited in the drawer
 let toastTimer = 0;
