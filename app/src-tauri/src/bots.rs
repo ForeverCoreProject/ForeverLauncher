@@ -633,13 +633,34 @@ pub struct BotsSettings {
     pub model: String,
     /// Models this tab downloaded: the only ones "Remove models" deletes.
     pub pulled: Vec<String>,
-    /// "server" or "local" once chosen in the tab; "" follows the website (see resolve_mode).
+    /// The built-in realm's mode: "server" or "local" once chosen in the tab; "" follows the website (see
+    /// resolve_mode).
     pub mode: String,
+    /// The other realms' modes, by realm id: each realm's Server mode manages that realm's own cluster, so a test
+    /// realm chosen in the tab never changes what the live realm's bots use.
+    pub modes: std::collections::BTreeMap<String, String>,
 }
 
 impl BotsSettings {
     fn path() -> PathBuf {
         config_dir().join("bots.json")
+    }
+
+    /// The mode chosen for the active realm ("" when none was).
+    pub fn realm_mode(&self) -> String {
+        match crate::config::active_realm().as_str() {
+            "" | crate::config::BUILTIN_REALM => self.mode.clone(),
+            id => self.modes.get(id).cloned().unwrap_or_default(),
+        }
+    }
+
+    fn set_realm_mode(&mut self, mode: String) {
+        match crate::config::active_realm().as_str() {
+            "" | crate::config::BUILTIN_REALM => self.mode = mode,
+            id => {
+                self.modes.insert(id.to_string(), mode);
+            }
+        }
     }
 
     pub fn load() -> Self {
@@ -786,7 +807,7 @@ pub fn bots_set_mode(mode: String) -> Result<()> {
         return Err(t("admin_invalid").into());
     }
     let mut settings = BotsSettings::load();
-    settings.mode = mode;
+    settings.set_realm_mode(mode);
     settings.save()
 }
 
