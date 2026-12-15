@@ -64,8 +64,11 @@ shows it; `security` is the highest SecurityLevel on any realm (0 when none).
 ```
 
 - `orchestrator`: `kubernetes` when the website runs in a pod (`KUBERNETES_SERVICE_HOST` set), else `none`.
-- Kubernetes components come from the Deployment and its pods (`app=<name>`): `replicas` is `spec.replicas`;
-  `ready` is ready and updated replicas >= `replicas` > 0; `state` is `stopped` (0 replicas), `running` (ready),
+- Kubernetes components come from the Deployment and its pods, or from the StatefulSet when there is no Deployment
+  (kind-compose runs every service as one); pods are found with the workload's own `spec.selector` (`app=<name>` in
+  the kustomize manifests, `kind-compose/service=<name>` under kind-compose). `replicas` is `spec.replicas`;
+  `ready` is ready and updated replicas >= `replicas` > 0 (for a StatefulSet ready replicas alone: an OnDelete one
+  keeps its updated count behind until its pods are recreated); `state` is `stopped` (0 replicas), `running` (ready),
   `starting` (otherwise) or `unknown` (the API could not be read); `image`, `restarts` and `since` (start time of
   the newest running container) are those of the container named like the component (not the `bot-bridge`
   sidecar).
@@ -91,9 +94,11 @@ shows it; `security` is the highest SecurityLevel on any realm (0 when none).
 | not running in Kubernetes | 501 | `{"error":"not_supported"}` |
 | the Kubernetes API refused or failed | 502 | `{"error":"orchestrator_error"}` |
 
-In Kubernetes: `start` scales the Deployment to 1, `stop` to 0 (merge patch of `deployments/<name>/scale`),
-`restart` sets `spec.template.metadata.annotations["kubectl.kubernetes.io/restartedAt"]` like
-`kubectl rollout restart`. `all` acts on worldserver then bnetserver.
+In Kubernetes: `start` scales the Deployment (or StatefulSet) to 1, `stop` to 0 (merge patch of
+`deployments/<name>/scale` or `statefulsets/<name>/scale`), `restart` sets
+`spec.template.metadata.annotations["kubectl.kubernetes.io/restartedAt"]` like `kubectl rollout restart`. A
+StatefulSet that updates `OnDelete` (kind-compose's) ignores that annotation, so `restart` deletes its pods instead
+and the StatefulSet recreates them. `all` acts on worldserver then bnetserver.
 
 ### `POST /api/admin/accounts`
 
@@ -250,9 +255,9 @@ letters, digits and `. _ : / @ + -`); a name without a tag means `:latest`, as f
   (in Docker Compose, of the website's environment); `active_model` is `forevercore-bots` when unset.
 - `in_cluster`: `bridge_url`'s host is an in-cluster model server: the `bot-chat` Service (Ollama) or `llama-gpu`
   (llama.cpp on the GPU), as `<name>`, `<name>.forever`, `<name>.forever.svc` or `<name>.forever.svc.cluster.local`.
-- `ollama.replicas`, `ready` (ready replicas >= `replicas` > 0) and `image` come from the `bot-chat` Deployment; 0,
-  false and `""` when it cannot be read or outside Kubernetes. `reachable` is whether Ollama answered `/api/tags`;
-  `version` is its `/api/version` (null when not reachable).
+- `ollama.replicas`, `ready` (ready replicas >= `replicas` > 0) and `image` come from the `bot-chat` Deployment
+  (or StatefulSet); 0, false and `""` when it cannot be read or outside Kubernetes. `reachable` is whether Ollama
+  answered `/api/tags`; `version` is its `/api/version` (null when not reachable).
 - `models`: Ollama's `/api/tags` (`size` in bytes, `modified` is Ollama's `modified_at`); `[]` when not reachable.
 - `pull`: the current or last pull (below), kept until the next one starts; null when none since the website started.
 
@@ -290,7 +295,8 @@ Deletes an installed model (`name` may contain `/`). 200 `{"ok":true}`; 409 `{"e
 {"on": true}
 ```
 
-Scales the `bot-chat` Deployment to 1 (`true`) or 0 (merge patch of `deployments/bot-chat/scale`): 202 `{"ok":true}`.
+Scales the `bot-chat` Deployment (or StatefulSet) to 1 (`true`) or 0 (merge patch of `deployments/bot-chat/scale`
+or `statefulsets/bot-chat/scale`): 202 `{"ok":true}`.
 `on` not a boolean: 400 `{"error":"bad_request"}`; outside Kubernetes 501 `{"error":"not_supported"}`; the
 Kubernetes API refused or failed: 502 `{"error":"orchestrator_error"}`. Stopping Ollama while `bridge_on` leaves the
 bots without chat until it runs again.
@@ -324,11 +330,15 @@ The website runs as the ServiceAccount `forever-web` (`k8s/rbac.yaml`), bound by
 | apps | deployments/scale | worldserver, bnetserver | get, patch |
 | (core) | pods | all in the namespace | get, list |
 | apps | deployments, deployments/scale | bot-chat, llama-gpu | get, patch |
+| apps | statefulsets, statefulsets/scale | worldserver, bnetserver, bot-chat, llama-gpu | get, patch |
+| (core) | pods | worldserver-1, bnetserver-1, bot-chat-1, llama-gpu-1 | delete |
 | (core) | configmaps | forever-env, overrides | get, patch |
 
 The website calls `https://kubernetes.default.svc` with the projected token and CA under
 `/var/run/secrets/kubernetes.io/serviceaccount` (read on every call, as the token rotates); no kubectl and no
-Kubernetes client library. It cannot touch mysql, Secrets, any other ConfigMap or Deployment, or itself.
+Kubernetes client library. It cannot touch mysql, Secrets, any other ConfigMap, Deployment or StatefulSet, or
+itself. The pods it may delete are named: the one pod of each StatefulSet kind-compose runs (it numbers them from
+1), deleted to restart an OnDelete StatefulSet; a deployment that runs more replicas needs their names added.
 
 ## Tests
 

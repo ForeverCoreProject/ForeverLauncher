@@ -348,3 +348,80 @@ def test_console_logs_redacted(client, soap, caplog):
 ])
 def test_redact(command, logged):
     assert admin.redact(command) == logged
+
+
+# ---------------- kind-compose: StatefulSets ----------------
+
+class FakeStatefulSets:
+    """The Kubernetes API of a realm that kind-compose deployed: no Deployments, one OnDelete StatefulSet per service,
+    pods labelled kind-compose/service=<name>."""
+
+    def __init__(self, strategy='OnDelete'):
+        self.calls, self.strategy = [], strategy
+
+    def __call__(self, request: httpx.Request):
+        body = json.loads(request.content) if request.content else None
+        self.calls.append((request.method, request.url.path, body, dict(request.url.params)))
+        path = request.url.path
+        if '/deployments/' in path:
+            return httpx.Response(404, json={})
+        if request.method == 'GET' and path.endswith('/pods'):
+            name = request.url.params['labelSelector'].split('kind-compose/service=')[1]
+            return httpx.Response(200, json={'items': [{'metadata': {'name': f'{name}-1'}, 'status': {
+                'containerStatuses': [{'name': name, 'restartCount': 1,
+                                       'state': {'running': {'startedAt': '2026-12-14T20:00:00Z'}}}]}}]})
+        if request.method == 'GET' and '/statefulsets/' in path:
+            name = path.rsplit('/', 1)[1]
+            return httpx.Response(200, json={
+                'spec': {'replicas': 1, 'updateStrategy': {'type': self.strategy},
+                         'selector': {'matchLabels': {'kind-compose/project': 'forever',
+                                                      'kind-compose/service': name}},
+                         'template': {'spec': {'containers': [{'name': name, 'image': f'img:{name}'}]}}},
+                # OnDelete: updatedReplicas stays behind until the pod is recreated, the realm is still up
+                'status': {'readyReplicas': 1, 'updatedReplicas': 0}})
+        return httpx.Response(200, json={})
+
+
+@pytest.fixture
+def sts(monkeypatch):
+    fake = FakeStatefulSets()
+    monkeypatch.setenv('KUBERNETES_SERVICE_HOST', '10.96.0.1')
+    monkeypatch.setattr(admin, 'k8s_transport', httpx.MockTransport(fake))
+    monkeypatch.setattr(admin, 'k8s_namespace', lambda: 'forever')
+    monkeypatch.setattr(admin, 'online_players', lambda: ([], 0))
+    return fake
+
+
+def test_status_reads_statefulsets_when_there_is_no_deployment(client, sts):
+    body = client.get('/api/admin/status', headers=auth()).json()
+    world = body['components'][0]
+    assert world == {'name': 'worldserver', 'state': 'running', 'ready': True, 'replicas': 1,
+                     'image': 'img:worldserver', 'restarts': 1, 'since': '2026-12-14T20:00:00Z'}
+    assert body['components'][1]['state'] == 'running'
+    # the pods are found with the StatefulSet's own selector, not app=<name>
+    assert ('GET', '/api/v1/namespaces/forever/pods', None,
+            {'labelSelector': 'kind-compose/project=forever,kind-compose/service=worldserver'}) in sts.calls
+
+
+def test_stop_scales_the_statefulset(client, sts):
+    r = client.post('/api/admin/server', headers=auth(), json={'action': 'stop', 'component': 'bnetserver'})
+    assert r.status_code == 202
+    assert [(c[1], c[2]) for c in sts.calls if c[0] == 'PATCH'] == [
+        ('/apis/apps/v1/namespaces/forever/statefulsets/bnetserver/scale', {'spec': {'replicas': 0}})]
+
+
+def test_restart_of_an_ondelete_statefulset_deletes_its_pods(client, sts):
+    r = client.post('/api/admin/server', headers=auth(), json={'action': 'restart', 'component': 'worldserver'})
+    assert r.status_code == 202
+    assert [c[1] for c in sts.calls if c[0] == 'DELETE'] == ['/api/v1/namespaces/forever/pods/worldserver-1']
+    assert not [c for c in sts.calls if c[0] == 'PATCH'], 'a template annotation would not restart OnDelete pods'
+
+
+def test_restart_of_a_rolling_statefulset_patches_restarted_at(client, sts):
+    sts.strategy = 'RollingUpdate'
+    r = client.post('/api/admin/server', headers=auth(), json={'action': 'restart', 'component': 'worldserver'})
+    assert r.status_code == 202
+    [(path, body)] = [(c[1], c[2]) for c in sts.calls if c[0] == 'PATCH']
+    assert path == '/apis/apps/v1/namespaces/forever/statefulsets/worldserver'
+    assert 'kubectl.kubernetes.io/restartedAt' in body['spec']['template']['metadata']['annotations']
+    assert not [c for c in sts.calls if c[0] == 'DELETE']

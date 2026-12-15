@@ -1,5 +1,6 @@
 # The launcher's admin API (docs/ADMIN_API.md) starts, stops and restarts the server through the Kubernetes API
-# with this ServiceAccount: only the worldserver and bnetserver Deployments, and reading their pods. Its settings
+# with this ServiceAccount: only the worldserver and bnetserver Deployments (or StatefulSets, as kind-compose runs them),
+# reading their pods, and deleting those services' own pods (by name) to restart an OnDelete StatefulSet. Its settings
 # (GET/PUT /api/admin/settings) read and merge-patch the server's forever-env and overrides ConfigMaps, nothing else.
 # The bots' chat model (/api/admin/bots/...) reads the bot-chat Deployment (Ollama), scales it (and llama-gpu, the GPU server) to
 # 1 or 0, and restarts llama-gpu when the model changes.
@@ -23,9 +24,20 @@ rules:
     resources: ["deployments", "deployments/scale"]
     resourceNames: ["bot-chat", "llama-gpu"]
     verbs: ["get", "patch"]
+  # the same services when kind-compose runs them as StatefulSets (admin.k8s_workload)
+  - apiGroups: ["apps"]
+    resources: ["statefulsets", "statefulsets/scale"]
+    resourceNames: ["worldserver", "bnetserver", "bot-chat", "llama-gpu"]
+    verbs: ["get", "patch"]
   - apiGroups: [""]
     resources: ["pods"]
     verbs: ["get", "list"]
+  # restarting an OnDelete StatefulSet means deleting its pod (admin.k8s_act). kind-compose runs one replica and
+  # numbers pods from 1, so these are the only pods it may delete: never mysql's, nor its own
+  - apiGroups: [""]
+    resources: ["pods"]
+    resourceNames: ["worldserver-1", "bnetserver-1", "bot-chat-1", "llama-gpu-1"]
+    verbs: ["delete"]
   - apiGroups: [""]
     resources: ["configmaps"]
     resourceNames: ["forever-env", "overrides"]
