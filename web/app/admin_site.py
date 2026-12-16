@@ -7,8 +7,10 @@ rights from it. What it does:
   authenticator is refused, and so is one without SecurityLevel 3 on all realms (RealmID -1). No launcher token is made.
 - **Reads** the realm groups (ADMIN_GROUPS: their world servers, who is online), the Argo CD applications and the Kargo
   stages and freight.
-- **Acts at run time only:** restart a world server, announce on a realm, promote a freight through Kargo (a Promotion
-  object, which commits to git). It never applies manifests, so nothing it does is undone by Argo CD.
+- **Acts at run time only:** start, stop and restart a world server (at once, or with a countdown players see),
+  announce, kick, ban and unban, find, create and level accounts, run a console command, and promote a freight through
+  Kargo (a Promotion object, which commits to git). It never applies manifests, and Argo CD ignores replica counts
+  here, so nothing it does is undone by a sync.
 - **Audits** every action and every sign-in, with the account, on the log `forever-admin.audit` (one JSON line each).
 """
 import asyncio
@@ -30,7 +32,8 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import admin
+from . import accounts, admin
+from . import admin_orders as orders
 from . import main as core
 
 log = logging.getLogger('forever-admin')
@@ -51,7 +54,10 @@ PENDING_SECONDS = 300
 COOKIE, PENDING_COOKIE = 'forever_admin', 'forever_admin_pending'
 NAME_RE = re.compile(r'^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?\Z')
 CODE_RE = re.compile(r'^\d{6}\Z')
-ANNOUNCE_MAX = 255
+CONSOLE_MAX = 1000
+CONSOLE_KEPT = 20
+# a session's administrator level is read again this often, and before every action
+RECHECK_SECONDS = 60
 # tests swap this for an httpx.MockTransport
 bnet_transport: httpx.AsyncBaseTransport | None = None
 
@@ -66,6 +72,8 @@ class Session:
     created: float
     seen: float
     flash: tuple[str, str] | None = None    # ('ok' | 'ko', text): what the last action did, shown once
+    checked: float = 0    # when its level was last read
+    console: deque = field(default_factory=lambda: deque(maxlen=CONSOLE_KEPT))    # this session's commands and answers
 
 
 @dataclass
@@ -79,6 +87,7 @@ class Pending:
 _sessions: dict[str, Session] = {}
 _pending: dict[str, Pending] = {}
 _failures: dict[str, deque] = {}
+countdowns: dict[tuple[str, str], float] = {}    # (group, world server) -> when its announced restart happens
 recent: deque = deque(maxlen=200)    # the audit lines this process wrote, newest last, shown on the page
 
 
@@ -97,6 +106,25 @@ def session_of(request: Request) -> Session | None:
         _sessions.pop(sid, None)
         return None
     found.seen = now
+    return found
+
+
+async def signed_in(request: Request, acting: bool = False) -> Session | None:
+    """The request's session while its account is still an administrator: one who lost the level is out within a minute,
+    and before their next action. A database that cannot be reached signs nobody out: it is when a restart is needed."""
+    found = session_of(request)
+    if not found or (not acting and time.time() - found.checked < RECHECK_SECONDS):
+        return found
+    try:
+        levels = await asyncio.to_thread(admin.game_accounts, found.bnet_id)
+    except pymysql.MySQLError as ex:
+        log.warning('level of %s not read: %s', found.bnet_id, ex.__class__.__name__)
+        return found
+    if max((a['security'] for a in levels), default=0) < admin.ADMIN_LEVEL:
+        _sessions.pop(request.cookies.get(COOKIE, ''), None)
+        audit(found.email, 'signed out', result='refused', reason='no longer an administrator')
+        return None
+    found.checked = time.time()
     return found
 
 
@@ -383,9 +411,18 @@ def view(request: Request, name: str, tab: str, session: Session, **ctx) -> HTML
     return page(request, name, tab=tab, session=session, flash=flash, **ctx)
 
 
+def countdown(realm: dict) -> int | None:
+    """Minutes until the restart announced from this page, or None."""
+    at = countdowns.get((realm['group'], realm['name']))
+    if at is None or at < time.time():
+        countdowns.pop((realm['group'], realm['name']), None)
+        return None
+    return max(1, round((at - time.time()) / 60))
+
+
 @app.get('/', response_class=HTMLResponse)
 async def realms_page(request: Request, realm: str = ''):
-    found = session_of(request)
+    found = await signed_in(request)
     if not found:
         return RedirectResponse('/sign-in', status_code=303)
     all_realms = await realms()
@@ -396,12 +433,13 @@ async def realms_page(request: Request, realm: str = ''):
         r['scene'] = SCENES.get(r['ruleset'], 'kingdom')
     # no realm named: all of them, as cards
     chosen = next((r for r in all_realms if r['key'] == realm), None)
-    return view(request, 'realms.html', 'realms', found, realms=all_realms, realm=chosen)
+    return view(request, 'realms.html', 'realms', found, realms=all_realms, realm=chosen,
+                restarting=countdown(chosen) if chosen else None, countdowns=orders.COUNTDOWNS, durations=orders.DURATIONS)
 
 
 @app.get('/releases', response_class=HTMLResponse)
 async def releases_page(request: Request):
-    found = session_of(request)
+    found = await signed_in(request)
     if not found:
         return RedirectResponse('/sign-in', status_code=303)
     apps, kargo = await asyncio.gather(applications(), releases())
@@ -410,17 +448,17 @@ async def releases_page(request: Request):
 
 @app.get('/activity', response_class=HTMLResponse)
 async def activity_page(request: Request):
-    found = session_of(request)
+    found = await signed_in(request)
     if not found:
         return RedirectResponse('/sign-in', status_code=303)
     return view(request, 'activity.html', 'activity', found, recent=list(reversed(recent)))
 
 
-def acting(request: Request, csrf: str) -> Session | None:
+async def acting(request: Request, csrf: str) -> Session | None:
     found = session_of(request)
-    if not found or not secrets.compare_digest(csrf, found.csrf):
+    if not found or not secrets.compare_digest(csrf.encode(), found.csrf.encode()):
         return None
-    return found
+    return await signed_in(request, acting=True)
 
 
 def valid_realm(group: str, name: str) -> bool:
@@ -435,52 +473,366 @@ async def realm_players(group: str, name: str) -> list[str] | None:
     return None
 
 
+async def players_allow(found: Session, group: str, name: str, confirm: str, action: str) -> tuple[list[str], str]:
+    """(who is online, '') when a world server may go away at once, else why not: with players online, or when that
+    cannot be told, its name has to be typed."""
+    players = await realm_players(group, name)
+    if confirm == name or players == []:
+        return players or [], ''
+    if players is None:
+        audit(found.email, action, f'{group}/{name}', 'refused', reason='players unknown')
+        return [], f'Who is online on {name} is unknown: type its name to {action} anyway.'
+    audit(found.email, action, f'{group}/{name}', 'refused', players=players)
+    return [], f'{len(players)} player(s) online on {name} ({", ".join(players[:10])}): type its name to {action} anyway.'
+
+
+async def tell(group: str, name: str, command: str) -> str:
+    return await core.soap_command(command, url=f'http://{name}.{group}:7878/')
+
+
+async def order(found: Session, action: str, group: str, name: str, command: str, done: str, to: str, **extra) -> RedirectResponse:
+    """Gives a world server one of our own commands, audits it and says how it went."""
+    target = f'{group}/{name}'
+    try:
+        await tell(group, name, command)
+    except core.SoapError as ex:
+        audit(found.email, action, target, 'failed', reason=str(ex), **extra)
+        return back(found, to=to, error=f'Not done: {ex}')
+    audit(found.email, action, target, **extra)
+    return back(found, to=to, message=done)
+
+
 @app.post('/realms/{group}/{name}/restart')
-async def restart(request: Request, group: str, name: str, csrf: str = Form(''), confirm: str = Form('')):
-    found = acting(request, csrf)
+async def restart(request: Request, group: str, name: str, csrf: str = Form(''), confirm: str = Form(''),
+                  minutes: int = Form(0), reason: str = Form('')):
+    found = await acting(request, csrf)
     if not found:
         return RedirectResponse('/sign-in', status_code=303)
     if not valid_realm(group, name):
         return back(found, error='No such realm.')
-    players = await realm_players(group, name)
-    if players is None and confirm != name:
-        return back(found, to=realm_url(group, name), error=f'Who is online on {name} is unknown: type its name to restart anyway.')
-    if players and confirm != name:
-        audit(found.email, 'restart', f'{group}/{name}', 'refused', players=players)
-        return back(found, to=realm_url(group, name), error=f'{len(players)} player(s) online on {name} ({", ".join(players[:10])}): type its name to restart anyway.')
+    to = realm_url(group, name)
+    if minutes:
+        try:
+            command = orders.restart(minutes, reason)
+        except orders.Refused as ex:
+            return back(found, to=to, error=str(ex))
+        answer = await order(found, 'restart', group, name, command, f'{name} restarts in {minutes} minutes: players see the countdown.',
+                             to, minutes=minutes, text=reason.strip())
+        if found.flash and found.flash[0] == 'ok':
+            countdowns[(group, name)] = time.time() + minutes * 60
+        return answer
+    players, why_not = await players_allow(found, group, name, confirm, 'restart')
+    if why_not:
+        return back(found, to=to, error=why_not)
     stamp = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
+    return await patch_world(found, 'restart', group, name, players, f'{name} is restarting.',
+                             {'spec': {'template': {'metadata': {'annotations': {'kubectl.kubernetes.io/restartedAt': stamp}}}}})
+
+
+async def patch_world(found: Session, action: str, group: str, name: str, players: list[str], done: str, body: dict) -> RedirectResponse:
+    to = realm_url(group, name)
     try:
-        await admin.k8s('PATCH', f'/apis/apps/v1/namespaces/{group}/deployments/{name}',
-                        json={'spec': {'template': {'metadata': {'annotations': {'kubectl.kubernetes.io/restartedAt': stamp}}}}})
+        await admin.k8s('PATCH', f'/apis/apps/v1/namespaces/{group}/deployments/{name}', json=body)
     except admin.K8sError as ex:
-        audit(found.email, 'restart', f'{group}/{name}', 'failed', reason=str(ex))
-        return back(found, to=realm_url(group, name), error=f'Restart failed: {ex}')
-    audit(found.email, 'restart', f'{group}/{name}', players=players or [])
-    return back(found, to=realm_url(group, name), message=f'{name} in {group} is restarting.')
+        audit(found.email, action, f'{group}/{name}', 'failed', reason=str(ex))
+        return back(found, to=to, error=f'Not done: {ex}')
+    countdowns.pop((group, name), None)
+    audit(found.email, action, f'{group}/{name}', players=players)
+    return back(found, to=to, message=done)
+
+
+@app.post('/realms/{group}/{name}/cancel-restart')
+async def cancel_restart(request: Request, group: str, name: str, csrf: str = Form('')):
+    found = await acting(request, csrf)
+    if not found:
+        return RedirectResponse('/sign-in', status_code=303)
+    if not valid_realm(group, name):
+        return back(found, error='No such realm.')
+    answer = await order(found, 'cancel restart', group, name, orders.CANCEL_RESTART, f'The restart of {name} is cancelled.', realm_url(group, name))
+    if found.flash and found.flash[0] == 'ok':
+        countdowns.pop((group, name), None)
+    return answer
+
+
+@app.post('/realms/{group}/{name}/stop')
+async def stop(request: Request, group: str, name: str, csrf: str = Form(''), confirm: str = Form('')):
+    found = await acting(request, csrf)
+    if not found:
+        return RedirectResponse('/sign-in', status_code=303)
+    if not valid_realm(group, name):
+        return back(found, error='No such realm.')
+    players, why_not = await players_allow(found, group, name, confirm, 'stop')
+    if why_not:
+        return back(found, to=realm_url(group, name), error=why_not)
+    return await patch_world(found, 'stop', group, name, players, f'{name} is stopping. It stays off until you start it.', {'spec': {'replicas': 0}})
+
+
+@app.post('/realms/{group}/{name}/start')
+async def start(request: Request, group: str, name: str, csrf: str = Form('')):
+    found = await acting(request, csrf)
+    if not found:
+        return RedirectResponse('/sign-in', status_code=303)
+    if not valid_realm(group, name):
+        return back(found, error='No such realm.')
+    return await patch_world(found, 'start', group, name, [], f'{name} is starting: it takes a few minutes.', {'spec': {'replicas': 1}})
 
 
 @app.post('/realms/{group}/{name}/announce')
 async def announce(request: Request, group: str, name: str, csrf: str = Form(''), text: str = Form('')):
-    found = acting(request, csrf)
+    found = await acting(request, csrf)
     if not found:
         return RedirectResponse('/sign-in', status_code=303)
     if not valid_realm(group, name):
         return back(found, error='No such realm.')
-    text = ' '.join(text.split())
-    if not text or len(text) > ANNOUNCE_MAX or any(c in text for c in '|<>&'):
-        return back(found, to=realm_url(group, name), error=f'An announcement is 1 to {ANNOUNCE_MAX} characters, without | < > &.')
     try:
-        await core.soap_command(f'announce {text}', url=f'http://{name}.{group}:7878/')
+        command = orders.announce(text)
+    except orders.Refused as ex:
+        return back(found, to=realm_url(group, name), error=str(ex))
+    return await order(found, 'announce', group, name, command, f'Announced on {name}.', realm_url(group, name), text=text.strip())
+
+
+# ---------------- players ----------------
+
+def players_url(q: str = '') -> str:
+    return '/players' + (('?' + str(httpx.QueryParams({'q': q}))) if q else '')
+
+
+@app.get('/players', response_class=HTMLResponse)
+async def players_page(request: Request, q: str = ''):
+    found = await signed_in(request)
+    if not found:
+        return RedirectResponse('/sign-in', status_code=303)
+    q = q.strip()[:accounts.MAX_QUERY]
+    all_realms = await realms()
+    characters, unknown = [], []
+    for r in all_realms:
+        try:
+            rows = await asyncio.to_thread(orders.find_characters, r['characters_db'], q, not q)
+        except (pymysql.MySQLError, orders.Refused) as ex:
+            log.warning('characters of %s/%s: %s', r['group'], r['name'], ex.__class__.__name__)
+            unknown.append(r['realm'])
+            continue
+        characters += [{**c, 'realm': r['realm'], 'key': f"{r['group']}/{r['name']}"} for c in rows]
+    try:
+        banned = await asyncio.to_thread(orders.bans)
+    except pymysql.MySQLError as ex:
+        log.warning('bans: %s', ex.__class__.__name__)
+        banned = None
+    running = [f"{r['group']}/{r['name']}" for r in all_realms if r['state'] == 'running']
+    return view(request, 'players.html', 'players', found, q=q, characters=characters, unknown=unknown, banned=banned,
+                durations=orders.DURATIONS, unban_on=running[0] if running else '')
+
+
+async def player_target(realm: str, player: str) -> tuple[str, str, str, int, int]:
+    """(group, world server, the character's exact name, Battle.net account, its level) of a form's realm and player."""
+    group, _, name = realm.partition('/')
+    if not valid_realm(group, name):
+        raise orders.Refused('No such realm.')
+    orders.character(player)
+    world = next((r for r in await realms() if r['group'] == group and r['name'] == name), None)
+    if not world:
+        raise orders.Refused('No such realm.')
+    try:
+        owner = await asyncio.to_thread(orders.owner, world['characters_db'], player)
+    except pymysql.MySQLError as ex:
+        raise orders.Refused('The database cannot be reached.') from ex
+    if not owner:
+        raise orders.Refused(f'No character is called {player} on {world["realm"]}.')
+    return (group, name, *owner)
+
+
+@app.post('/players/kick')
+async def kick(request: Request, csrf: str = Form(''), realm: str = Form(''), player: str = Form(''), reason: str = Form(''), to: str = Form('')):
+    found = await acting(request, csrf)
+    if not found:
+        return RedirectResponse('/sign-in', status_code=303)
+    try:
+        group, name, exact, _, _ = await player_target(realm, player.strip())
+        command = orders.kick(exact, reason)
+    except orders.Refused as ex:
+        return back(found, to='/players', error=str(ex))
+    return await order(found, 'kick', group, name, command, f'{exact} was kicked.', realm_url(group, name) if to == 'realm' else '/players',
+                       player=exact, text=reason.strip())
+
+
+@app.post('/players/ban')
+async def ban(request: Request, csrf: str = Form(''), realm: str = Form(''), player: str = Form(''), duration: str = Form(''),
+              reason: str = Form(''), to: str = Form('')):
+    found = await acting(request, csrf)
+    if not found:
+        return RedirectResponse('/sign-in', status_code=303)
+    try:
+        group, name, exact, bnet_id, level = await player_target(realm, player.strip())
+        if bnet_id == found.bnet_id:
+            raise orders.Refused('That is your own account.')
+        if level >= admin.ADMIN_LEVEL:
+            raise orders.Refused(f'{exact} is an administrator: take the level away first (Accounts).')
+        command = orders.ban(exact, duration, reason)
+    except orders.Refused as ex:
+        return back(found, to='/players', error=str(ex))
+    return await order(found, 'ban', group, name, command, f'The account of {exact} is banned ({orders.DURATIONS[duration].lower()}).',
+                       realm_url(group, name) if to == 'realm' else '/players', player=exact, duration=duration, text=reason.strip())
+
+
+@app.post('/players/unban')
+async def unban(request: Request, csrf: str = Form(''), account: str = Form(''), realm: str = Form('')):
+    """Bans are on the login's accounts, so any running world server lifts one."""
+    found = await acting(request, csrf)
+    if not found:
+        return RedirectResponse('/sign-in', status_code=303)
+    group, _, name = realm.partition('/')
+    if not valid_realm(group, name):
+        return back(found, to='/players', error='A ban is lifted by a world server, and none is running.')
+    try:
+        command = orders.unban(account)
+    except orders.Refused as ex:
+        return back(found, to='/players', error=str(ex))
+    answer = await order(found, 'unban', group, name, command, f'{account} is no longer banned.', '/players', account=account)
+    # the server answers a ban it could not lift as a success, with the reason as text
+    try:
+        if found.flash and found.flash[0] == 'ok' and any(b['account'] == account for b in await asyncio.to_thread(orders.bans)):
+            found.flash = ('ko', f'{account} is still banned.')
+    except pymysql.MySQLError:
+        pass
+    return answer
+
+
+# ---------------- accounts ----------------
+
+async def a_world() -> tuple[str, str]:
+    """A running world server: accounts are the login's, and any of them has the commands."""
+    for r in await realms():
+        if r['state'] == 'running':
+            return r['group'], r['name']
+    raise orders.Refused('Accounts are changed by a world server, and none is running.')
+
+
+def accounts_url(q: str = '') -> str:
+    return '/accounts' + (('?' + str(httpx.QueryParams({'q': q}))) if q else '')
+
+
+@app.get('/accounts', response_class=HTMLResponse)
+async def accounts_page(request: Request, q: str = ''):
+    found = await signed_in(request)
+    if not found:
+        return RedirectResponse('/sign-in', status_code=303)
+    q = q.strip()[:accounts.MAX_QUERY]
+    try:
+        (rows, more), known = await asyncio.gather(asyncio.to_thread(accounts.find_accounts, q), asyncio.to_thread(accounts.realms))
+    except pymysql.MySQLError as ex:
+        log.warning('accounts: %s', ex.__class__.__name__)
+        rows, more, known = None, False, []
+    names = {r['id']: r['name'] for r in known}
+    for a in rows or []:
+        for g in a['gameAccounts']:
+            g['shown'] = [{'level': orders.LEVELS.get(lv['security'], str(lv['security'])), 'security': lv['security'],
+                           'realm': 'all realms' if lv['realm'] == accounts.ALL_REALMS else names.get(lv['realm'], f"realm {lv['realm']}")}
+                          for lv in g['levels'] if lv['security'] > 0]
+    return view(request, 'accounts.html', 'accounts', found, q=q, accounts=rows, more=more, known=known, levels=orders.LEVELS)
+
+
+@app.post('/accounts/create')
+async def create_account(request: Request, csrf: str = Form(''), email: str = Form(''), password: str = Form(''), battletag: str = Form('')):
+    found = await acting(request, csrf)
+    if not found:
+        return RedirectResponse('/sign-in', status_code=303)
+    email, battletag = email.strip(), battletag.strip()
+    try:
+        if not core.EMAIL_RE.match(email):
+            raise orders.Refused('That is not an e-mail address.')
+        if not core.PASSWORD_RE.match(password):
+            raise orders.Refused('A password is 8 to 64 letters, digits or signs, without spaces.')
+        if battletag and not core.BATTLETAG_NAME_RE.match(battletag):
+            raise orders.Refused('A name is 2 to 12 letters or digits and starts with a letter.')
+        group, name = await a_world()
+        result = await tell(group, name, f'bnetaccount create {email} {password}')
+        if 'created' not in result.lower():
+            raise orders.Refused(f'Not created: {result or "no answer"}')
+    except orders.Refused as ex:
+        audit(found.email, 'create account', email[:320], 'failed', reason=str(ex))
+        return back(found, to='/accounts', error=str(ex))
     except core.SoapError as ex:
-        audit(found.email, 'announce', f'{group}/{name}', 'failed', text=text, reason=str(ex))
-        return back(found, to=realm_url(group, name), error=f'Not announced: {ex}')
-    audit(found.email, 'announce', f'{group}/{name}', text=text)
-    return back(found, to=realm_url(group, name), message=f'Announced on {name}.')
+        audit(found.email, 'create account', email, 'failed', reason=str(ex))
+        return back(found, to='/accounts', error=f'Not created: {ex}')
+    audit(found.email, 'create account', email)
+    message = f'{email} can log in now.'
+    if battletag:
+        try:
+            await tell(group, name, f'bnetaccount set battletag {email} {battletag}')
+        except core.SoapError as ex:
+            message += f' Its name was not set: {ex}'
+    return back(found, to=accounts_url(email), message=message)
+
+
+@app.post('/accounts/level')
+async def account_level(request: Request, csrf: str = Form(''), account: int = Form(0), security: int = Form(-1), realm: int = Form(-2),
+                        confirm: str = Form(''), q: str = Form('')):
+    found = await acting(request, csrf)
+    if not found:
+        return RedirectResponse('/sign-in', status_code=303)
+    target = str(account)
+    try:
+        if security not in orders.LEVELS:
+            raise orders.Refused('Choose a level.')
+        try:
+            known, row = await asyncio.gather(asyncio.to_thread(accounts.realms), asyncio.to_thread(accounts.game_account, account))
+        except pymysql.MySQLError as ex:
+            raise orders.Refused('The database cannot be reached.') from ex
+        if realm != accounts.ALL_REALMS and realm not in {r['id'] for r in known}:
+            raise orders.Refused('Choose the realms.')
+        if not row:
+            raise orders.Refused('No such account.')
+        target = orders.game_account(row[0])
+        if row[1] == found.bnet_id:
+            raise orders.Refused('Your own level is not changed here: you could lock yourself out.')
+        if security >= admin.ADMIN_LEVEL and confirm != orders.LEVELS[security].lower():
+            raise orders.Refused(f'Type "{orders.LEVELS[security].lower()}" to give someone full control.')
+        group, name = await a_world()
+        await tell(group, name, f'account set gmlevel {target} {security} {realm}')
+    except (orders.Refused, core.SoapError) as ex:
+        audit(found.email, 'set level', target, 'failed', level=security, realm=realm, reason=str(ex))
+        return back(found, to=accounts_url(q), error=str(ex))
+    audit(found.email, 'set level', target, level=security, realm=realm)
+    return back(found, to=accounts_url(q), message=f'{target} is now: {orders.LEVELS[security].lower()}.')
+
+
+# ---------------- console ----------------
+
+@app.get('/console', response_class=HTMLResponse)
+async def console_page(request: Request, realm: str = ''):
+    found = await signed_in(request)
+    if not found:
+        return RedirectResponse('/sign-in', status_code=303)
+    all_realms = [{**r, 'key': f"{r['group']}/{r['name']}"} for r in await realms()]
+    return view(request, 'console.html', 'console', found, realms=all_realms, chosen=realm, entries=list(found.console))
+
+
+@app.post('/console')
+async def console(request: Request, csrf: str = Form(''), realm: str = Form(''), command: str = Form('')):
+    """Any command, as typed: the one place where that is allowed. Passwords in it are not logged or kept."""
+    found = await acting(request, csrf)
+    if not found:
+        return RedirectResponse('/sign-in', status_code=303)
+    group, _, name = realm.partition('/')
+    to = '/console?' + str(httpx.QueryParams({'realm': realm}))
+    if not valid_realm(group, name):
+        return back(found, to='/console', error='No such realm.')
+    command = command.strip()
+    if not command or len(command) > CONSOLE_MAX or not command.isprintable():
+        return back(found, to=to, error=f'A command is one line of up to {CONSOLE_MAX} characters.')
+    shown = admin.redact(command)
+    try:
+        output, result = await tell(group, name, command), 'ok'
+    except core.SoapError as ex:
+        output, result = str(ex), 'failed'
+    audit(found.email, 'console', realm, result, text=shown)
+    found.console.append({'realm': realm, 'command': shown, 'output': output.replace('\r', ''), 'ok': result == 'ok'})
+    return RedirectResponse(to, status_code=303)
 
 
 @app.post('/promote')
 async def promote(request: Request, csrf: str = Form(''), stage: str = Form(''), freight: str = Form(''), confirm: str = Form('')):
-    found = acting(request, csrf)
+    found = await acting(request, csrf)
     if not found:
         return RedirectResponse('/sign-in', status_code=303)
     if not NAME_RE.match(stage) or not re.fullmatch(r'[0-9a-f]{40}', freight):

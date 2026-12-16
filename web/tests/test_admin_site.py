@@ -307,3 +307,147 @@ def test_sign_out_ends_the_session(client):
     client.post('/sign-out', data={'csrf': csrf(client)})
     assert client.get('/', follow_redirects=False).status_code == 303
     assert not site._sessions
+
+
+# ---------------- players, accounts, servers, console ----------------
+
+@pytest.fixture
+def world(fakes, monkeypatch):
+    """Characters and bans in the database, and every command the world servers were given."""
+    chars = {'Arthas': (5, 1, '5#1', 'ARTHAS@EXAMPLE.COM', 0), 'Boss': (1, 1, '1#1', ADMIN, 3), 'Gm': (9, 1, '9#1', 'GM@EXAMPLE.COM', 3)}
+    monkeypatch.setattr(site.orders, 'find_characters', lambda db, q, online: [
+        {'name': n, 'level': 60, 'online': bool(o), 'account': acc, 'email': e} for n, (_, o, acc, e, _) in chars.items() if q.lower() in n.lower()])
+    monkeypatch.setattr(site.orders, 'owner', lambda db, p: (p, chars[p][0], chars[p][4]) if p in chars else None)
+    fakes.banned = []
+    monkeypatch.setattr(site.orders, 'bans', lambda: list(fakes.banned))
+    return chars
+
+
+def sent(fakes):
+    return [c for c, _ in fakes.soap]
+
+
+@pytest.mark.parametrize('form, command', [
+    ({'player': 'Arthas', 'reason': 'stuck'}, 'kick Arthas stuck'),
+])
+def test_a_kick_is_the_servers_own_command(client, fakes, world, form, command):
+    sign_in(client)
+    r = client.post('/players/kick', data={'csrf': csrf(client), 'realm': 'wow-forever-live/world-normal', **form})
+    assert sent(fakes) == [command] and 'was kicked' in r.text
+    assert fakes.soap[0][1] == 'http://world-normal.wow-forever-live:7878/'
+
+
+@pytest.mark.parametrize('player, reason', [('Arthas x', 'r'), ('Arthas', ''), ('Arthas', 'a\nserver shutdown 1'), ('Arthas', '|cffff0000red'), ('Nobody', 'r')])
+def test_nothing_else_gets_into_a_kick(client, fakes, world, player, reason):
+    sign_in(client)
+    client.post('/players/kick', data={'csrf': csrf(client), 'realm': 'wow-forever-live/world-normal', 'player': player, 'reason': reason})
+    assert sent(fakes) == []
+
+
+def test_a_ban_names_its_duration_and_spares_administrators(client, fakes, world):
+    sign_in(client)
+    token = csrf(client)
+    ban = lambda p, d='7d': client.post('/players/ban', data={'csrf': token, 'realm': 'wow-forever-live/world-normal', 'player': p, 'duration': d, 'reason': 'gold selling'})
+    ban('Arthas')
+    assert sent(fakes) == ['ban playeraccount Arthas 7d gold selling']
+    assert 'your own account' in ban('Boss').text and 'is an administrator' in ban('Gm').text
+    ban('Arthas', '0')
+    ban('Arthas', '7d; server shutdown')
+    assert len(sent(fakes)) == 1
+
+
+def test_an_unban_that_did_not_lift_the_ban_says_so(client, fakes, world):
+    sign_in(client)
+    fakes.banned = [{'account': '5#1', 'email': 'A', 'reason': 'r', 'days': 3}]
+    r = client.post('/players/unban', data={'csrf': csrf(client), 'account': '5#1', 'realm': 'wow-forever-live/world-normal'})
+    assert sent(fakes) == ['unban account 5#1'] and 'still banned' in r.text
+    client.post('/players/unban', data={'csrf': csrf(client), 'account': '5#1 x', 'realm': 'wow-forever-live/world-normal'})
+    assert len(sent(fakes)) == 1
+
+
+def test_a_countdown_restart_is_announced_and_can_be_cancelled(client, fakes):
+    sign_in(client)
+    fakes.players['characters'] = ['Arthas']
+    token = csrf(client)
+    r = client.post('/realms/wow-forever-live/world-normal/restart', data={'csrf': token, 'minutes': 5, 'reason': 'New version'})
+    assert sent(fakes) == ['server restart 300 New version'] and 'Restarting in about 5 minutes' in r.text
+    assert not [c for c in fakes.k8s_calls if c[0] == 'PATCH'], 'a countdown needs no typed name and no Kubernetes'
+    r = client.post('/realms/wow-forever-live/world-normal/cancel-restart', data={'csrf': token})
+    assert sent(fakes)[-1] == 'server restart cancel' and 'Restarting in about' not in r.text
+    for bad in ({'minutes': 7, 'reason': 'x'}, {'minutes': 5, 'reason': '0 x'}, {'minutes': 5, 'reason': ''}):
+        client.post('/realms/wow-forever-live/world-normal/restart', data={'csrf': token, **bad})
+    assert len(sent(fakes)) == 2
+
+
+def test_stop_needs_the_name_with_players_online_and_start_does_not(client, fakes):
+    sign_in(client)
+    fakes.players['characters'] = ['Arthas']
+    token = csrf(client)
+    client.post('/realms/wow-forever-live/world-normal/stop', data={'csrf': token})
+    assert not [c for c in fakes.k8s_calls if c[0] == 'PATCH']
+    client.post('/realms/wow-forever-live/world-normal/stop', data={'csrf': token, 'confirm': 'world-normal'})
+    client.post('/realms/wow-forever-live/world-normal/start', data={'csrf': token})
+    patches = [json.loads(c[2]) for c in fakes.k8s_calls if c[0] == 'PATCH']
+    assert patches == [{'spec': {'replicas': 0}}, {'spec': {'replicas': 1}}]
+    assert [a['action'] for a in site.recent][-2:] == ['stop', 'start']
+
+
+def test_an_account_is_created_with_its_name_and_the_password_is_never_kept(client, fakes, monkeypatch):
+    sign_in(client)
+
+    async def soap(command, url=None):
+        fakes.soap.append((command, url))
+        return 'Battle.net account created: NEW@EXAMPLE.COM with game account 12#1' if 'create' in command else 'ok'
+    monkeypatch.setattr(core, 'soap_command', soap)
+    r = client.post('/accounts/create', data={'csrf': csrf(client), 'email': 'new@example.com', 'password': 'Secret-pass1', 'battletag': 'Newbie'})
+    assert sent(fakes) == ['bnetaccount create new@example.com Secret-pass1', 'bnetaccount set battletag new@example.com Newbie']
+    assert 'can log in now' in r.text and 'Secret-pass1' not in json.dumps(list(site.recent))
+    client.post('/accounts/create', data={'csrf': csrf(client), 'email': 'x@example.com', 'password': 'two words!'})
+    assert len(sent(fakes)) == 2
+
+
+def test_levels_name_the_realm_need_typing_for_administrator_and_never_touch_your_own(client, fakes, monkeypatch):
+    sign_in(client)
+    monkeypatch.setattr(site.accounts, 'realms', lambda: [{'id': 70, 'name': 'Forever'}])
+    monkeypatch.setattr(site.accounts, 'game_account', lambda i: {9: ('9#1', 9), 2: ('2#1', 1)}.get(i))
+    token = csrf(client)
+    level = lambda **f: client.post('/accounts/level', data={'csrf': token, **f})
+    level(account=9, security=2, realm=70)
+    assert sent(fakes) == ['account set gmlevel 9#1 2 70']
+    assert 'Type &#34;administrator&#34;' in level(account=9, security=3, realm=-1).text
+    level(account=9, security=3, realm=-1, confirm='administrator')
+    assert sent(fakes)[-1] == 'account set gmlevel 9#1 3 -1'
+    assert 'Your own level' in level(account=2, security=0, realm=-1).text
+    level(account=9, security=4, realm=-1)
+    level(account=9, security=1, realm=99)
+    assert len(sent(fakes)) == 2
+
+
+def test_the_console_runs_what_is_typed_and_hides_passwords(client, fakes):
+    sign_in(client)
+    token = csrf(client)
+    r = client.post('/console', data={'csrf': token, 'realm': 'wow-forever-ptr/world-normal', 'command': 'server info'})
+    assert fakes.soap == [('server info', 'http://world-normal.wow-forever-ptr:7878/')] and '<pre>ok</pre>' in r.text
+    r = client.post('/console', data={'csrf': token, 'realm': 'wow-forever-ptr/world-normal', 'command': 'bnetacc cre a@b.c Hunter22x'})
+    assert 'Hunter22x' not in r.text and 'Hunter22x' not in json.dumps(list(site.recent))
+    client.post('/console', data={'csrf': token, 'realm': 'kube-system/world-normal', 'command': 'server info'})
+    client.post('/console', data={'csrf': token, 'realm': 'wow-forever-ptr/world-normal', 'command': 'a\nb'})
+    assert len(fakes.soap) == 2
+
+
+def test_someone_who_lost_the_level_is_signed_out_before_acting(client, fakes, monkeypatch):
+    sign_in(client)
+    token = csrf(client)
+    monkeypatch.setattr(admin, 'game_accounts', lambda bnet_id: [{'id': 2, 'name': 'WoW1', 'security': 0}])
+    r = client.post('/console', data={'csrf': token, 'realm': 'wow-forever-ptr/world-normal', 'command': 'server info'}, follow_redirects=False)
+    assert r.headers['location'] == '/sign-in' and fakes.soap == [] and not site._sessions
+
+
+@pytest.mark.parametrize('path', ['/players', '/accounts', '/console'])
+def test_the_new_tabs_need_a_session_and_render(client, world, monkeypatch, path):
+    assert client.get(path, follow_redirects=False).headers['location'] == '/sign-in'
+    sign_in(client)
+    monkeypatch.setattr(site.accounts, 'find_accounts', lambda q: ([{'id': 7, 'email': 'P@X.COM', 'battleTag': 'P#1', 'gameAccounts': [{'id': 9, 'name': 'WoW1', 'levels': [{'realm': -1, 'security': 3}]}]}], False))
+    monkeypatch.setattr(site.accounts, 'realms', lambda: [{'id': 70, 'name': 'Forever'}])
+    text = client.get(path).text
+    assert ' style=' not in text and not re.search(r' on[a-z]+=', text)

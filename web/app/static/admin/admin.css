@@ -27,12 +27,12 @@ code { font: 12.5px ui-monospace, monospace; color: var(--text); background: rgb
 .scene-winter { background-image: url(scene-winter.svg); }
 
 /* top bar */
-.topbar { position: sticky; top: 0; z-index: 5; height: 64px; display: flex; align-items: center; gap: 34px; padding: 0 24px; background: #0f1116; }
+.topbar { position: sticky; top: 0; z-index: 5; height: 64px; display: flex; align-items: center; gap: 30px; padding: 0 24px; background: #0f1116; }
 .brand { display: flex; align-items: center; gap: 10px; color: #fff; }
 .brand img { width: 34px; height: 34px; }
 .brand strong { font-size: 18px; font-weight: 800; letter-spacing: 0.06em; }
 .brand span { font-size: 10.5px; font-weight: 700; letter-spacing: 0.1em; color: #1b1405; background: var(--gold); padding: 2px 6px; border-radius: 3px; }
-.tabs { display: flex; gap: 26px; align-self: stretch; }
+.tabs { display: flex; gap: 22px; overflow-x: auto; align-self: stretch; }
 .tab { display: flex; align-items: center; font-size: 14px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); border-bottom: 2px solid transparent; border-top: 2px solid transparent; }
 .tab:hover { color: var(--text); }
 .tab.on { color: #fff; border-bottom-color: var(--blue); }
@@ -125,12 +125,38 @@ input:focus, select:focus { outline: none; border-color: var(--blue); box-shadow
 .grid tr:last-child td { border-bottom: 0; }
 .grid tbody tr:hover { background: rgba(255, 255, 255, 0.03); }
 
+/* players, accounts, console */
+.with-search { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.with-search h1 { margin-right: auto; }
+.search { width: 300px; max-width: 100%; }
+.card.flush > h2 { padding: 18px 18px 0; }
+.card.flush > .empty { padding: 4px 18px 18px; }
+.person-cell { display: flex; align-items: center; gap: 12px; }
+.person { width: 100%; display: flex; align-items: center; gap: 12px; padding: 0; font: inherit; color: inherit; text-align: left; background: none; border: 0; cursor: pointer; }
+.end { text-align: right; white-space: nowrap; }
+.end form { display: inline; }
+.badge { display: inline-block; font-size: 11.5px; font-weight: 700; padding: 2px 8px; border-radius: 3px; background: var(--slate-3); }
+.badge.gold { color: #1b1405; background: var(--gold); }
+.badge.bad { color: #fff; background: #b93a3a; }
+.notice { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 18px; background: #3a2f16; border-left: 3px solid var(--gold); border-radius: var(--radius); }
+.console-form { display: grid; grid-template-columns: 190px minmax(0, 1fr) auto; gap: 12px; align-items: end; }
+.mono, pre { font-family: ui-monospace, "JetBrains Mono", "Cascadia Mono", monospace; }
+pre { margin: 10px 0 0; font-size: 12.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; color: #c9cede; max-height: 420px; overflow: auto; }
+
 /* dialogs and the result of an action */
 dialog { width: min(440px, calc(100vw - 32px)); padding: 24px; color: var(--text); background: var(--slate-2); border: 1px solid var(--line-2); border-radius: 8px; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6); }
 dialog::backdrop { background: rgba(8, 9, 12, 0.7); }
 dialog form { display: grid; gap: 14px; }
 dialog h2 { font-size: 20px; }
 dialog p { color: var(--muted); }
+dialog hr { margin: 20px 0; border: 0; border-top: 1px solid var(--line); }
+dialog h2 + form { margin-top: 12px; }
+dialog .quiet { margin-top: 14px; text-align: right; }
+.pair { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 12px; }
+.choices { display: flex; gap: 8px; margin-top: 18px; }
+.choices .ghost { margin-left: auto; }
+.link { font: 13px var(--font); color: #8cc8ff; background: none; border: 0; padding: 0; cursor: pointer; }
+.link:hover { text-decoration: underline; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
 .toast { position: fixed; right: 24px; bottom: 24px; z-index: 9; max-width: 440px; padding: 14px 18px; background: var(--slate-3); border: 1px solid var(--line-2); border-left: 3px solid var(--ok); border-radius: 4px; box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5); font-weight: 600; }
 .toast.ko { border-left-color: var(--ko); }
@@ -162,5 +188,7 @@ body.login { min-height: 100vh; display: grid; place-items: center; padding: 32p
   .side { padding: 10px 0; }
   .main { padding: 16px; }
   .hero h1 { font-size: 34px; }
+  .console-form, .pair { grid-template-columns: minmax(0, 1fr); }
+  .card.flush { overflow-x: auto; }
   .login-box { padding: 36px 24px 28px; }
 }
