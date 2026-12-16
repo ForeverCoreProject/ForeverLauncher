@@ -104,7 +104,8 @@ ServiceAccount token.
 
 The realm and the bots' chat model may run in namespaces of their own: set `REALM_NAMESPACE` (the world server's, with
 its `forever-env` and `overrides`), `WORLD_WORKLOAD` (its Deployment or StatefulSet, when not named `worldserver`) and
-`BOTS_NAMESPACE` (`bot-chat`, `llama-gpu`) on the website, and give its ServiceAccount the same Role in each of those
+`BOTS_NAMESPACE` (`bot-chat`, `llama-gpu`) on the website (and `REALM_ENV_CONFIGMAP`, `REALM_OVERRIDES_CONFIGMAP` when the
+realm's settings are not named `forever-env` and `overrides`), and give its ServiceAccount the same Role in each of those
 namespaces, bound to `forever-web` of the website's own. Unset, they are the website's namespace.
 
 ## The Addons tab

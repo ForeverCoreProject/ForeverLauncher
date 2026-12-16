@@ -15,6 +15,7 @@ See docs/ADMIN_API.md.
 """
 import logging
 import math
+import os
 import re
 from dataclasses import dataclass
 
@@ -26,8 +27,9 @@ log = logging.getLogger('forever-web.settings')
 
 router = APIRouter(prefix='/api/admin')
 
-ENV_CONFIGMAP = 'forever-env'
-OVERRIDES_CONFIGMAP = 'overrides'
+# the realm's settings ConfigMaps; a realm of several in one namespace has them suffixed (forever-env-normal)
+ENV_CONFIGMAP = os.environ.get('REALM_ENV_CONFIGMAP', '') or 'forever-env'
+OVERRIDES_CONFIGMAP = os.environ.get('REALM_OVERRIDES_CONFIGMAP', '') or 'overrides'
 OVERRIDES_KEY = 'worldserver.conf'
 # a 409 from the API means someone else changed the ConfigMap between our read and our patch: read again
 PATCH_ATTEMPTS = 3
