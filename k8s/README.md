@@ -50,7 +50,8 @@ confirmation while players are online). It never applies manifests, so Argo CD h
 
 Its Roles name your namespaces, so your kustomization adds them (ForeverDeploy's `k8s/admin` does):
 `get`/`list`/`patch` deployments, `get`/`list` pods and `get` configmaps in each realm group; `get`/`list` applications
-in `argocd`; `get`/`list` stages and freights and `create` promotions in the Kargo project.
+in `argocd`; `get`/`list` stages and freights, `promote` stages (Kargo's own
+right, which its webhook checks) and `create` promotions in the Kargo project.
 
 There is no Ingress yet: a password and an authenticator code must not cross the internet without HTTPS. Reach it with
 `kubectl port-forward -n <login namespace> svc/forever-admin 8001` and open http://localhost:8001. With a domain and

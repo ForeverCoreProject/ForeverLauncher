@@ -213,6 +213,24 @@ def test_promoting_to_live_with_players_online_needs_confirmation(client, fakes)
     assert body['metadata']['annotations']['forever.game/requested-by'] == ADMIN
 
 
+@pytest.mark.parametrize('broken', ['database', 'cluster'])
+def test_promoting_to_live_needs_confirmation_when_who_is_online_is_unknown(client, fakes, monkeypatch, broken):
+    sign_in(client)
+    token = csrf(client)
+    if broken == 'database':
+        def down(_db):
+            raise site.pymysql.err.OperationalError(2003, 'down')
+        monkeypatch.setattr(site, 'players_on', down)
+    else:
+        async def nothing(path, params=None):
+            return {}
+        monkeypatch.setattr(site, 'k8s_get', nothing)
+    r = client.post('/promote', data={'csrf': token, 'stage': 'live', 'freight': FREIGHT})
+    assert 'unknown' in r.text and not [c for c in fakes.k8s_calls if c[0] == 'POST']
+    client.post('/promote', data={'csrf': token, 'stage': 'live', 'freight': FREIGHT, 'confirm': 'live'})
+    assert [c for c in fakes.k8s_calls if c[0] == 'POST']
+
+
 def test_a_ptr_player_does_not_hold_a_live_promotion(client, fakes):
     sign_in(client)
     fakes.players['characters_ptr'] = ['Tester']

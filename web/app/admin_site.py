@@ -32,7 +32,6 @@ from fastapi.templating import Jinja2Templates
 
 from . import admin
 from . import main as core
-from .logsafe import clean
 
 log = logging.getLogger('forever-admin')
 audit_log = logging.getLogger('forever-admin.audit')
@@ -447,7 +446,11 @@ async def promote(request: Request, csrf: str = Form(''), stage: str = Form(''),
     if not NAME_RE.match(stage) or not re.fullmatch(r'[0-9a-f]{40}', freight):
         return back(error='Choose a stage and a release.')
     if stage == LIVE_STAGE and confirm != stage:
-        online = [p for r in await realms() if not r['group'].endswith('-ptr') for p in r['players']]
+        live = [r for r in await realms() if not r['group'].endswith('-ptr')]
+        online = [p for r in live for p in r['players']]
+        if not live or not all(r['players_known'] for r in live):
+            audit(found.email, 'promote', f'{stage}:{freight[:7]}', 'refused', reason='players unknown')
+            return back(error=f'Who is online on live is unknown: type "{stage}" to promote anyway.')
         if online:
             audit(found.email, 'promote', f'{stage}:{freight[:7]}', 'refused', players=online)
             return back(error=f'{len(online)} player(s) online on live ({", ".join(online[:10])}): type "{stage}" to promote anyway.')
