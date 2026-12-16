@@ -245,6 +245,24 @@ def test_restart_patches_restarted_at(client, k8s):
     assert stamp.endswith('Z') and 'T' in stamp
 
 
+def test_realm_in_its_own_namespace_under_another_name(client, k8s, monkeypatch):
+    monkeypatch.setenv('REALM_NAMESPACE', 'realm-forever')
+    monkeypatch.setattr(admin, 'WORLD_WORKLOAD', 'world-normal')
+    r = client.post('/api/admin/server', headers=auth(), json={'action': 'stop', 'component': 'all', 'force': True})
+    assert r.status_code == 202
+    assert patches(k8s) == [
+        ('/apis/apps/v1/namespaces/realm-forever/deployments/world-normal/scale', {'spec': {'replicas': 0}}),
+        ('/apis/apps/v1/namespaces/forever/deployments/bnetserver/scale', {'spec': {'replicas': 0}})]
+
+
+def test_bots_in_their_own_namespace(monkeypatch):
+    monkeypatch.setattr(admin, 'k8s_namespace', lambda: 'forever')
+    monkeypatch.setenv('BOTS_NAMESPACE', 'bots')
+    assert admin.workload_path('deployments', 'bot-chat', '/scale') == '/apis/apps/v1/namespaces/bots/deployments/bot-chat/scale'
+    assert admin.pods_path('llama-gpu') == '/api/v1/namespaces/bots/pods'
+    assert admin.namespace_of('bnetserver') == 'forever'
+
+
 def test_k8s_failure_is_502(client, monkeypatch, k8s):
     monkeypatch.setattr(admin, 'k8s_transport', httpx.MockTransport(lambda r: httpx.Response(403, json={})))
     r = client.post('/api/admin/server', headers=auth(), json={'action': 'restart', 'component': 'bnetserver'})

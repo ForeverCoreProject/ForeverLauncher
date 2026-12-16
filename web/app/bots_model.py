@@ -54,7 +54,7 @@ def bridge_host(bridge_url: str) -> str:
 
 
 def _service_hosts(name: str) -> set[str]:
-    service = f'{name}.{admin.k8s_namespace()}'
+    service = f'{name}.{admin.bots_namespace()}'
     return {name, service, service + '.svc', service + '.svc.cluster.local'}
 
 
