@@ -525,10 +525,11 @@ async def set_battletag(email: str, name: str) -> tuple[str, str]:
 
 
 # the launcher's admin API (/api/admin/...), see docs/ADMIN_API.md; imported last, it uses this module's helpers
-from . import admin, settings  # noqa: E402
+from . import accounts, admin, settings  # noqa: E402
 
 app.include_router(admin.router)
 app.include_router(admin.account_router)
+app.include_router(accounts.router)
 app.include_router(settings.router)
 app.include_router(settings.bots_model.router)
 app.add_exception_handler(admin.ApiError, admin.api_error_handler)
