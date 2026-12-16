@@ -1,4 +1,5 @@
 """The admin page (app.admin_site): sign-in through bnetserver with an authenticator, run-time actions, Kargo promotions."""
+import asyncio
 import json
 import re
 
@@ -88,6 +89,8 @@ def fakes(monkeypatch):
     monkeypatch.setattr(site, 'ticket_account', lambda t: TICKETS.get(t))
     monkeypatch.setattr(admin, 'game_accounts', lambda bnet_id: LEVELS.get(bnet_id, []))
     monkeypatch.setattr(site, 'players_on', lambda db: (list(f.players.get(db, [])), 3))
+
+    f.real_soap = core.soap_command
 
     async def soap(command, url=None):
         f.soap.append((command, url))
@@ -252,6 +255,21 @@ def test_a_cluster_without_argo_cd_and_kargo_says_so(client, monkeypatch):
     monkeypatch.setattr(site, 'k8s_get', nothing)
     page = client.get('/').text
     assert 'No Kargo stages here' in page and 'No Argo CD applications here' in page
+
+
+def test_a_command_that_prints_nothing_is_not_a_failure(fakes, monkeypatch):
+    answers = {'announce hi': (200, '<result/>'), 'server info': (200, '<result>up&#xD;\n</result>'),
+               'nosuch': (500, '<faultstring>does not exist</faultstring>')}
+
+    def world(request):
+        command = re.search(r'<command>(.*?)</command>', request.content.decode()).group(1)
+        return httpx.Response(answers[command][0], text=answers[command][1])
+    real = httpx.AsyncClient
+    monkeypatch.setattr(core.httpx, 'AsyncClient', lambda **kw: real(transport=httpx.MockTransport(world), **kw))
+    assert asyncio.run(fakes.real_soap('announce hi')) == ''
+    assert asyncio.run(fakes.real_soap('server info')) == 'up'
+    with pytest.raises(core.SoapError, match='does not exist'):
+        asyncio.run(fakes.real_soap('nosuch'))
 
 
 def test_sign_out_ends_the_session(client):

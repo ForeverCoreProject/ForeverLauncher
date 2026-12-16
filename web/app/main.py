@@ -187,9 +187,10 @@ async def soap_command(command: str, url: str | None = None) -> str:
     except httpx.HTTPError as ex:
         raise SoapError(f'serveur injoignable ({ex.__class__.__name__})') from ex
     text = html.unescape(r.text)
-    result = re.search(r'<result>(.*?)</result>', text, re.S)
+    # a command that prints nothing (announce) answers with an empty <result/>
+    result = re.search(r'<result\s*/>|<result>(.*?)</result>', text, re.S)
     if r.status_code == 200 and result:
-        return result.group(1).strip()
+        return (result.group(1) or '').strip()
     fault = re.search(r'<faultstring>(.*?)</faultstring>', text, re.S)
     detail = re.search(r'<detail>(.*?)</detail>', text, re.S)
     raise SoapError((detail or fault).group(1).strip() if (detail or fault) else f'HTTP {r.status_code}')
