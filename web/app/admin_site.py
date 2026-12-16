@@ -65,6 +65,7 @@ class Session:
     csrf: str
     created: float
     seen: float
+    flash: tuple[str, str] | None = None    # ('ok' | 'ko', text): what the last action did, shown once
 
 
 @dataclass
@@ -263,10 +264,17 @@ def page(request: Request, name: str, status_code: int = 200, **ctx) -> HTMLResp
     return templates.TemplateResponse(request, name, {'asset': core.ASSET_VERSION, **ctx}, status_code=status_code)
 
 
-def back(message: str = '', error: str = '') -> RedirectResponse:
-    params = {k: v for k, v in (('message', message), ('error', error)) if v}
-    query = '?' + str(httpx.QueryParams(params)) if params else ''
-    return RedirectResponse('/' + query, status_code=303)
+def back(session: Session, message: str = '', error: str = '', to: str = '/') -> RedirectResponse:
+    session.flash = ('ko', error) if error else ('ok', message)
+    return RedirectResponse(to, status_code=303)
+
+
+def realm_url(group: str, name: str) -> str:
+    return '/?' + str(httpx.QueryParams({'realm': f'{group}/{name}'}))
+
+
+# why sign-in starts again: a key in the address, so a link cannot put its own text on the page
+SIGN_IN_AGAIN = {'expired': 'Sign in again.', 'codes': 'Too many wrong codes: sign in again.'}
 
 
 @app.get('/healthz')
@@ -275,8 +283,8 @@ async def healthz():
 
 
 @app.get('/sign-in', response_class=HTMLResponse)
-async def sign_in_page(request: Request, error: str = ''):
-    return page(request, 'sign-in.html', step='password', error=error)
+async def sign_in_page(request: Request, why: str = ''):
+    return page(request, 'sign-in.html', step='password', error=SIGN_IN_AGAIN.get(why, ''))
 
 
 @app.post('/sign-in')
@@ -317,7 +325,7 @@ async def sign_in_code(request: Request, code: str = Form('')):
     pending = _pending.get(pid)
     if not pending or time.time() - pending.created > PENDING_SECONDS or blocked(ip):
         _pending.pop(pid, None)
-        return RedirectResponse('/sign-in?' + str(httpx.QueryParams({'error': 'Sign in again.'})), status_code=303)
+        return RedirectResponse('/sign-in?why=expired', status_code=303)
     code = re.sub(r'\D', '', code)
     if not CODE_RE.match(code):
         return page(request, 'sign-in.html', 400, step='code', email=pending.email, error='The code is six digits.')
@@ -334,7 +342,7 @@ async def sign_in_code(request: Request, code: str = Form('')):
         if answer.get('authentication_state') == 'AUTHENTICATOR':
             return page(request, 'sign-in.html', 401, step='code', email=pending.email, error='Wrong code: try the next one.')
         _pending.pop(pid, None)
-        return RedirectResponse('/sign-in?' + str(httpx.QueryParams({'error': 'Too many wrong codes: sign in again.'})), status_code=303)
+        return RedirectResponse('/sign-in?why=codes', status_code=303)
     _pending.pop(pid, None)
     try:
         account = await asyncio.to_thread(ticket_account, ticket)
@@ -366,14 +374,46 @@ async def sign_out(request: Request, csrf: str = Form('')):
     return response
 
 
+# a realm's artwork, by its ruleset (our own scenes, the launcher's)
+SCENES = {'normal': 'kingdom', 'pvp': 'runegate', 'rp': 'winter'}
+
+
+def view(request: Request, name: str, tab: str, session: Session, **ctx) -> HTMLResponse:
+    flash, session.flash = session.flash, None
+    return page(request, name, tab=tab, session=session, flash=flash, **ctx)
+
+
 @app.get('/', response_class=HTMLResponse)
-async def home(request: Request, message: str = '', error: str = ''):
+async def realms_page(request: Request, realm: str = ''):
     found = session_of(request)
     if not found:
         return RedirectResponse('/sign-in', status_code=303)
-    realm_list, apps, kargo = await asyncio.gather(realms(), applications(), releases())
-    return page(request, 'home.html', session=found, realms=realm_list, apps=apps, kargo=kargo,
-                recent=list(reversed(recent))[:30], message=message, error=error, live_stage=LIVE_STAGE)
+    all_realms = await realms()
+    for r in all_realms:
+        r['key'] = f"{r['group']}/{r['name']}"
+        r['url'] = realm_url(r['group'], r['name'])
+        r['ruleset'] = r['name'].removeprefix('world-')
+        r['scene'] = SCENES.get(r['ruleset'], 'kingdom')
+    # no realm named: all of them, as cards
+    chosen = next((r for r in all_realms if r['key'] == realm), None)
+    return view(request, 'realms.html', 'realms', found, realms=all_realms, realm=chosen)
+
+
+@app.get('/releases', response_class=HTMLResponse)
+async def releases_page(request: Request):
+    found = session_of(request)
+    if not found:
+        return RedirectResponse('/sign-in', status_code=303)
+    apps, kargo = await asyncio.gather(applications(), releases())
+    return view(request, 'releases.html', 'releases', found, apps=apps, stages=kargo['stages'], live_stage=LIVE_STAGE)
+
+
+@app.get('/activity', response_class=HTMLResponse)
+async def activity_page(request: Request):
+    found = session_of(request)
+    if not found:
+        return RedirectResponse('/sign-in', status_code=303)
+    return view(request, 'activity.html', 'activity', found, recent=list(reversed(recent)))
 
 
 def acting(request: Request, csrf: str) -> Session | None:
@@ -401,22 +441,22 @@ async def restart(request: Request, group: str, name: str, csrf: str = Form(''),
     if not found:
         return RedirectResponse('/sign-in', status_code=303)
     if not valid_realm(group, name):
-        return back(error='No such realm.')
+        return back(found, error='No such realm.')
     players = await realm_players(group, name)
     if players is None and confirm != name:
-        return back(error=f'Who is online on {name} is unknown: type its name to restart anyway.')
+        return back(found, to=realm_url(group, name), error=f'Who is online on {name} is unknown: type its name to restart anyway.')
     if players and confirm != name:
         audit(found.email, 'restart', f'{group}/{name}', 'refused', players=players)
-        return back(error=f'{len(players)} player(s) online on {name} ({", ".join(players[:10])}): type its name to restart anyway.')
+        return back(found, to=realm_url(group, name), error=f'{len(players)} player(s) online on {name} ({", ".join(players[:10])}): type its name to restart anyway.')
     stamp = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
     try:
         await admin.k8s('PATCH', f'/apis/apps/v1/namespaces/{group}/deployments/{name}',
                         json={'spec': {'template': {'metadata': {'annotations': {'kubectl.kubernetes.io/restartedAt': stamp}}}}})
     except admin.K8sError as ex:
         audit(found.email, 'restart', f'{group}/{name}', 'failed', reason=str(ex))
-        return back(error=f'Restart failed: {ex}')
+        return back(found, to=realm_url(group, name), error=f'Restart failed: {ex}')
     audit(found.email, 'restart', f'{group}/{name}', players=players or [])
-    return back(message=f'{name} in {group} is restarting.')
+    return back(found, to=realm_url(group, name), message=f'{name} in {group} is restarting.')
 
 
 @app.post('/realms/{group}/{name}/announce')
@@ -425,17 +465,17 @@ async def announce(request: Request, group: str, name: str, csrf: str = Form('')
     if not found:
         return RedirectResponse('/sign-in', status_code=303)
     if not valid_realm(group, name):
-        return back(error='No such realm.')
+        return back(found, error='No such realm.')
     text = ' '.join(text.split())
     if not text or len(text) > ANNOUNCE_MAX or any(c in text for c in '|<>&'):
-        return back(error=f'An announcement is 1 to {ANNOUNCE_MAX} characters, without | < > &.')
+        return back(found, to=realm_url(group, name), error=f'An announcement is 1 to {ANNOUNCE_MAX} characters, without | < > &.')
     try:
         await core.soap_command(f'announce {text}', url=f'http://{name}.{group}:7878/')
     except core.SoapError as ex:
         audit(found.email, 'announce', f'{group}/{name}', 'failed', text=text, reason=str(ex))
-        return back(error=f'Not announced: {ex}')
+        return back(found, to=realm_url(group, name), error=f'Not announced: {ex}')
     audit(found.email, 'announce', f'{group}/{name}', text=text)
-    return back(message=f'Announced on {name}.')
+    return back(found, to=realm_url(group, name), message=f'Announced on {name}.')
 
 
 @app.post('/promote')
@@ -444,16 +484,16 @@ async def promote(request: Request, csrf: str = Form(''), stage: str = Form(''),
     if not found:
         return RedirectResponse('/sign-in', status_code=303)
     if not NAME_RE.match(stage) or not re.fullmatch(r'[0-9a-f]{40}', freight):
-        return back(error='Choose a stage and a release.')
+        return back(found, to='/releases', error='Choose a stage and a release.')
     if stage == LIVE_STAGE and confirm != stage:
         live = [r for r in await realms() if not r['group'].endswith('-ptr')]
         online = [p for r in live for p in r['players']]
         if not live or not all(r['players_known'] for r in live):
             audit(found.email, 'promote', f'{stage}:{freight[:7]}', 'refused', reason='players unknown')
-            return back(error=f'Who is online on live is unknown: type "{stage}" to promote anyway.')
+            return back(found, to='/releases', error=f'Who is online on live is unknown: type "{stage}" to promote anyway.')
         if online:
             audit(found.email, 'promote', f'{stage}:{freight[:7]}', 'refused', players=online)
-            return back(error=f'{len(online)} player(s) online on live ({", ".join(online[:10])}): type "{stage}" to promote anyway.')
+            return back(found, to='/releases', error=f'{len(online)} player(s) online on live ({", ".join(online[:10])}): type "{stage}" to promote anyway.')
     body = {'apiVersion': 'kargo.akuity.io/v1alpha1', 'kind': 'Promotion',
             'metadata': {'generateName': f'{stage}-', 'namespace': KARGO_PROJECT,
                          'annotations': {'forever.game/requested-by': found.email}},
@@ -462,6 +502,6 @@ async def promote(request: Request, csrf: str = Form(''), stage: str = Form(''),
         await admin.k8s('POST', f'/apis/kargo.akuity.io/v1alpha1/namespaces/{KARGO_PROJECT}/promotions', json=body)
     except admin.K8sError as ex:
         audit(found.email, 'promote', f'{stage}:{freight[:7]}', 'failed', reason=str(ex))
-        return back(error=f'Not promoted: {ex}')
+        return back(found, to='/releases', error=f'Not promoted: {ex}')
     audit(found.email, 'promote', f'{stage}:{freight[:7]}')
-    return back(message=f'Promotion to {stage} started: Kargo commits it and Argo CD applies it.')
+    return back(found, to='/releases', message=f'Promotion to {stage} started: Kargo commits it and Argo CD applies it.')

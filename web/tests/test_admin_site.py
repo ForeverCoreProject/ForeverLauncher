@@ -243,7 +243,7 @@ def test_a_ptr_player_does_not_hold_a_live_promotion(client, fakes):
 
 def test_the_page_offers_live_only_what_passed_the_ptr(client):
     sign_in(client)
-    page = client.get('/').text
+    page = client.get('/releases').text
     assert 'Promote to live' in page and 'happy-fox' in page
 
 
@@ -253,7 +253,7 @@ def test_a_cluster_without_argo_cd_and_kargo_says_so(client, monkeypatch):
     async def nothing(path, params=None):
         return {}
     monkeypatch.setattr(site, 'k8s_get', nothing)
-    page = client.get('/').text
+    page = client.get('/releases').text
     assert 'No Kargo stages here' in page and 'No Argo CD applications here' in page
 
 
@@ -270,6 +270,36 @@ def test_a_command_that_prints_nothing_is_not_a_failure(fakes, monkeypatch):
     assert asyncio.run(fakes.real_soap('server info')) == 'up'
     with pytest.raises(core.SoapError, match='does not exist'):
         asyncio.run(fakes.real_soap('nosuch'))
+
+
+def test_each_realm_has_its_page_and_an_action_returns_to_it(client, fakes):
+    sign_in(client)
+    page = client.get('/', params={'realm': 'wow-forever-ptr/world-normal'}).text
+    assert 'v1-wow-forever-ptr' in page and 'v1-wow-forever-live' not in page
+    r = client.post('/realms/wow-forever-ptr/world-normal/announce', data={'csrf': csrf(client), 'text': 'hello'})
+    assert 'Announced on' in r.text and 'v1-wow-forever-ptr' in r.text
+    assert 'Announced on' not in client.get('/').text
+
+
+def test_a_link_cannot_put_its_own_text_on_the_page(client):
+    assert 'call me' not in client.get('/sign-in', params={'why': 'call me', 'error': 'call me'}).text
+    sign_in(client)
+    assert 'call me' not in client.get('/', params={'message': 'call me', 'error': 'call me', 'realm': 'call me'}).text
+
+
+@pytest.mark.parametrize('path', ['/releases', '/activity'])
+def test_every_tab_needs_a_session(client, path):
+    r = client.get(path, follow_redirects=False)
+    assert r.status_code == 303 and r.headers['location'] == '/sign-in'
+    sign_in(client)
+    assert client.get(path).status_code == 200
+
+
+def test_the_pages_have_nothing_their_content_policy_would_block(client):
+    sign_in(client)
+    for path in ('/', '/releases', '/activity'):
+        text = client.get(path).text
+        assert ' style=' not in text and not re.search(r'<script(?![^>]*src=)', text) and not re.search(r' on[a-z]+=', text)
 
 
 def test_sign_out_ends_the_session(client):

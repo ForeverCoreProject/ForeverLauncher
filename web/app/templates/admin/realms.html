@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="stage with-side">
+  <aside class="side" aria-label="Realms">
+    <a class="side-item{% if not realm %} on{% endif %}" href="/"{% if not realm %} aria-current="true"{% endif %}>All realms <span class="count">{{ realms|length }}</span></a>
+    {% for group in realms|groupby('group') %}
+    <h2 class="label">{{ group.grouper|replace('wow-forever-', '')|upper }}</h2>
+    {% for r in group.list %}
+    <a class="side-item{% if realm and r.key == realm.key %} on{% endif %}" href="{{ r.url }}"{% if realm and r.key == realm.key %} aria-current="true"{% endif %}><i class="dot {{ r.state }}"></i>{{ r.realm }} <span class="count" title="Players online">{% if r.players_known %}{{ r.players|length }}{% else %}?{% endif %}</span></a>
+    {% endfor %}
+    {% endfor %}
+  </aside>
+  {% if realm %}
+  <main class="main">
+    <section class="hero scene-{{ realm.scene }}">
+      <div class="hero-text">
+        <span class="label">{{ realm.group }} · realm {{ realm.id }}</span>
+        <h1>{{ realm.realm }}</h1>
+        <span class="pill"><i class="dot {{ realm.state }}"></i>{{ realm.state|capitalize }}</span>
+      </div>
+      <div class="hero-actions">
+        <button class="btn primary large" type="button" data-open="announce">Announce</button>
+        <button class="btn large" type="button" data-open="restart">Restart</button>
+      </div>
+    </section>
+    <section class="tiles">
+      <div class="tile"><span class="label">Players online</span><strong>{% if realm.players_known %}{{ realm.players|length }}{% else %}?{% endif %}</strong></div>
+      <div class="tile"><span class="label">Bots online</span><strong>{% if realm.players_known %}{{ realm.bots }}{% else %}?{% endif %}</strong></div>
+      <div class="tile"><span class="label">Version</span><strong class="text">{{ realm.version }}</strong></div>
+      <div class="tile"><span class="label">Crashes since start</span><strong{% if realm.restarts %} class="warn"{% endif %}>{{ realm.restarts }}</strong></div>
+    </section>
+  </main>
+
+  <dialog id="announce">
+    <form method="post" action="/realms/{{ realm.group }}/{{ realm.name }}/announce">
+      <h2>Announce on {{ realm.realm }}</h2>
+      <p>Everyone in game on this realm sees it.</p>
+      <input type="hidden" name="csrf" value="{{ session.csrf }}">
+      <label>Message <input name="text" maxlength="255" autocomplete="off" required></label>
+      <div class="dialog-actions"><button class="btn ghost" type="button" data-close>Cancel</button><button class="btn primary">Announce</button></div>
+    </form>
+  </dialog>
+  <dialog id="restart">
+    <form method="post" action="/realms/{{ realm.group }}/{{ realm.name }}/restart">
+      <h2>Restart {{ realm.realm }}?</h2>
+      <input type="hidden" name="csrf" value="{{ session.csrf }}">
+      {% if realm.players or not realm.players_known %}
+      <p>{% if realm.players %}{{ realm.players|length }} player{{ 's' if realm.players|length > 1 }} will be disconnected: {{ realm.players[:8]|join(', ') }}{% if realm.players|length > 8 %}…{% endif %}.{% else %}Who is online can't be told right now.{% endif %}</p>
+      <label>Type <code>{{ realm.name }}</code> to restart anyway <input name="confirm" autocomplete="off" required></label>
+      {% else %}<p>Nobody is online. The realm is away for a few minutes.</p>{% endif %}
+      <div class="dialog-actions"><button class="btn ghost" type="button" data-close>Cancel</button><button class="btn danger">Restart</button></div>
+    </form>
+  </dialog>
+  {% else %}
+  <main class="main">
+    <header class="page-head"><h1>Realms</h1></header>
+    {% if not realms %}<section class="card"><p class="empty">No world servers were found in the realm groups.</p></section>{% endif %}
+    <section class="cards">
+      {% for r in realms %}
+      <a class="realm-card" href="{{ r.url }}">
+        <span class="picture scene-{{ r.scene }}"></span>
+        <span class="body">
+          <span class="label">{{ r.group|replace('wow-forever-', '') }} · {{ r.ruleset }}</span>
+          <strong>{{ r.realm }}</strong>
+          <span class="muted"><i class="dot {{ r.state }}"></i>{{ r.state|capitalize }} · {{ r.version }}</span>
+          <span class="muted">{% if r.players_known %}{{ r.players|length }} player{{ '' if r.players|length == 1 else 's' }} online · {{ r.bots }} bot{{ '' if r.bots == 1 else 's' }}{% else %}Players unknown{% endif %}</span>
+        </span>
+      </a>
+      {% endfor %}
+    </section>
+  </main>
+  {% endif %}
+  <aside class="people" aria-label="Who is online">
+    <h2>Online now</h2>
+    {% for r in ([realm] if realm else realms) %}
+    <h3 class="label">{{ r.realm }} <span>{% if r.players_known %}{{ r.players|length }}{% else %}?{% endif %}</span></h3>
+    {% if not r.players_known %}<p class="empty">The database can't be reached.</p>
+    {% elif not r.players %}<p class="empty">Nobody</p>{% endif %}
+    {% if r.players %}<ul>{% for p in r.players %}<li><span class="avatar small" aria-hidden="true">{{ p[:1] }}</span><span>{{ p }}<small><i class="dot running"></i>In game</small></span></li>{% endfor %}</ul>{% endif %}
+    {% endfor %}
+  </aside>
+</div>
+{% endblock %}

@@ -5,25 +5,30 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>Forever Admin</title>
-  <link rel="icon" href="/static/favicon.svg">
-  <link rel="stylesheet" href="/static/style.css?v={{ asset }}">
-  <link rel="stylesheet" href="/static/admin.css?v={{ asset }}">
+  <link rel="icon" href="/static/admin/logo.svg">
+  <link rel="stylesheet" href="/static/admin/admin.css?v={{ asset }}">
+  <script src="/static/admin/admin.js?v={{ asset }}" defer></script>
 </head>
-<body class="admin">
-  <header class="admin-top">
-    <span class="label">Forever Admin</span>
-    {% if session %}
-    <form method="post" action="/sign-out" class="inline">
-      <span class="muted">{{ session.email }}</span>
-      <input type="hidden" name="csrf" value="{{ session.csrf }}">
-      <button class="btn small">Sign out</button>
-    </form>
-    {% endif %}
+<body class="{% block body %}{% endblock %}">
+  {% if session %}
+  <header class="topbar">
+    <a class="brand" href="/"><img src="/static/admin/logo.svg" alt=""><strong>FOREVER</strong><span>ADMIN</span></a>
+    <nav class="tabs" aria-label="Admin">
+      {% for key, url, label in [('realms', '/', 'Realms'), ('releases', '/releases', 'Releases'), ('activity', '/activity', 'Activity')] %}
+      <a class="tab{% if tab == key %} on{% endif %}" href="{{ url }}"{% if tab == key %} aria-current="page"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </nav>
+    <div class="account">
+      <span class="avatar" aria-hidden="true">{{ session.email[:1]|upper }}</span>
+      <span class="who">{{ session.email|lower }}<small>Administrator</small></span>
+      <form method="post" action="/sign-out">
+        <input type="hidden" name="csrf" value="{{ session.csrf }}">
+        <button class="btn ghost small">Log out</button>
+      </form>
+    </div>
   </header>
-  <main class="admin-main">
-    {% if message %}<p class="note ok">{{ message }}</p>{% endif %}
-    {% if error %}<p class="note ko">{{ error }}</p>{% endif %}
-    {% block content %}{% endblock %}
-  </main>
+  {% endif %}
+  {% block content %}{% endblock %}
+  {% if flash %}<p class="toast {{ flash[0] }}" role="status">{{ flash[1] }}</p>{% endif %}
 </body>
 </html>

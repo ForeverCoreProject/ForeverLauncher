@@ -1,20 +1,26 @@
 {% extends "base.html" %}
+{% block body %}login{% endblock %}
 {% block content %}
-<section class="panel narrow">
-  <h1>Sign in</h1>
+<main class="login-box">
+  <div class="login-logo"><img src="/static/admin/logo.svg" alt=""><strong>FOREVER ADMIN</strong></div>
   {% if step == 'code' %}
-  <p class="muted">Enter the six-digit code from the authenticator of {{ email }}.</p>
-  <form method="post" action="/sign-in/code" class="stack">
-    <label>Authenticator code <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required autofocus></label>
-    <button class="btn primary">Continue</button>
+  <h1>Enter your code</h1>
+  <p class="lead">The six digits your authenticator app shows for <b>{{ email }}</b>.</p>
+  <form method="post" action="/sign-in/code">
+    <input class="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000000" aria-label="Authenticator code" required autofocus>
+    {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+    <button class="btn primary big">Continue</button>
   </form>
+  <p class="alt"><a href="/sign-in">Use another account</a></p>
   {% else %}
-  <p class="muted">Your game account. Server administrators only, with an authenticator.</p>
-  <form method="post" action="/sign-in" class="stack">
-    <label>E-mail <input name="email" type="email" autocomplete="username" maxlength="320" required autofocus></label>
-    <label>Password <input name="password" type="password" autocomplete="current-password" maxlength="128" required></label>
-    <button class="btn primary">Continue</button>
+  <h1>Log in</h1>
+  <form method="post" action="/sign-in">
+    <input name="email" type="email" autocomplete="username" maxlength="320" placeholder="Email" aria-label="Email" required autofocus>
+    <input name="password" type="password" autocomplete="current-password" maxlength="128" placeholder="Password" aria-label="Password" required>
+    {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+    <button class="btn primary big">Log in</button>
   </form>
+  <p class="alt">For administrators of this Forever server. An authenticator is required.</p>
   {% endif %}
-</section>
+</main>
 {% endblock %}
