@@ -244,6 +244,16 @@ def test_the_page_offers_live_only_what_passed_the_ptr(client):
     assert 'Promote to live' in page and 'happy-fox' in page
 
 
+def test_a_cluster_without_argo_cd_and_kargo_says_so(client, monkeypatch):
+    sign_in(client)
+
+    async def nothing(path, params=None):
+        return {}
+    monkeypatch.setattr(site, 'k8s_get', nothing)
+    page = client.get('/').text
+    assert 'No Kargo stages here' in page and 'No Argo CD applications here' in page
+
+
 def test_sign_out_ends_the_session(client):
     sign_in(client)
     client.post('/sign-out', data={'csrf': csrf(client)})

@@ -41,6 +41,7 @@
 <section class="panel">
   <h2>Releases</h2>
   <p class="muted">A promotion commits the release to the site repo through Kargo; Argo CD then applies it. New builds reach the PTR by themselves.</p>
+  {% if not kargo.stages %}<p class="muted">No Kargo stages here: this cluster has no Kargo, or the page may not read it.</p>{% endif %}
   {% for s in kargo.stages %}
   <div class="stage">
     <h3>{{ s.name }}</h3>
@@ -64,12 +65,14 @@
 
 <section class="panel">
   <h2>Applications</h2>
+  {% if not apps %}<p class="muted">No Argo CD applications here: this cluster has no Argo CD, or the page may not read it.</p>{% else %}
   <table class="grid">
     <thead><tr><th>Argo CD application</th><th>Sync</th><th>Health</th></tr></thead>
     <tbody>
     {% for a in apps %}<tr><td>{{ a.name }}</td><td><span class="state {{ a.sync|lower }}">{{ a.sync }}</span></td><td><span class="state {{ a.health|lower }}">{{ a.health }}</span></td></tr>{% endfor %}
     </tbody>
   </table>
+  {% endif %}
 </section>
 
 <section class="panel">
