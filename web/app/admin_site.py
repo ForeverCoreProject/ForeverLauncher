@@ -239,6 +239,7 @@ async def realms() -> list[dict]:
 
 async def applications() -> list[dict]:
     items = (await k8s_get(f'/apis/argoproj.io/v1alpha1/namespaces/{ARGOCD_NAMESPACE}/applications')).get('items', [])
+    admin_settings.use_repo_of(items)
     return [{'name': a['metadata']['name'], 'sync': a.get('status', {}).get('sync', {}).get('status', 'Unknown'),
              'health': a.get('status', {}).get('health', {}).get('status', 'Unknown')} for a in items]
 
@@ -821,6 +822,7 @@ async def settings_page(request: Request, realm: str = ''):
     all_realms = [{**r, 'key': f"{r['group']}/{r['name']}"} for r in await realms()]
     chosen = next((r for r in all_realms if r['key'] == realm), all_realms[0] if all_realms else None)
     groups, error = [], ''
+    await applications()    # the site repo is Argo CD's
     if chosen:
         try:
             groups = admin_settings.current(*await realm_configmaps(chosen['group'], chosen['name']))
@@ -842,8 +844,9 @@ async def propose_settings(request: Request):
     to = '/settings?' + str(httpx.QueryParams({'realm': realm}))
     if not valid_realm(group, name):
         return back(found, to='/settings', error='No such realm.')
+    await applications()
     if not admin_settings.enabled():
-        return back(found, to=to, error='Changes need SETTINGS_REPO and GITHUB_TOKEN: see the README.')
+        return back(found, to=to, error='Changing settings needs the forever-admin-github token and Argo CD: see the README.')
     world = next((r for r in await realms() if r['group'] == group and r['name'] == name), None)
     app_name = admin_settings.app_of(group, name)
     try:

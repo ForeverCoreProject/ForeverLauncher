@@ -54,7 +54,7 @@ Its Roles name your namespaces, so your kustomization adds them (ForeverDeploy's
 right, which its webhook checks) and `create` promotions in the Kargo project.
 
 **Settings** are changed through pull requests on the deployment's site repo, never in the cluster: the page reads a
-realm's settings from its ConfigMaps and opens a pull request on `SETTINGS_REPO` (owner/name) that edits
+realm's settings from its ConfigMaps and opens a pull request on the site repo Argo CD deploys from (or `SETTINGS_REPO`, owner/name) that edits
 `settings/<group>-<ruleset>/forever-env.yaml` or `overrides.yaml` (ForeverDeploy's `make gitops` makes them and names
 them in the realm's overlay). It needs the Secret `forever-admin-github` (key `token`): a fine-grained GitHub token for
 that repository alone with Contents and Pull requests read and write. Without it the tab shows the settings and

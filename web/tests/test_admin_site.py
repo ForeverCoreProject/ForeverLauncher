@@ -500,7 +500,7 @@ STUB = 'apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: {n}\n  namespace: wo
 def github(fakes, monkeypatch):
     hub = FakeGitHub({'settings/wow-forever-live-normal/forever-env.yaml': STUB.format(n='forever-env-normal'),
                       'settings/wow-forever-live-normal/overrides.yaml': STUB.format(n='overrides-normal')})
-    monkeypatch.setattr(site.admin_settings, 'REPO', 'blairham/ForeverSite')
+    monkeypatch.setattr(site.admin_settings, 'REPO', '')
     monkeypatch.setattr(site.admin_settings, 'TOKEN', 't')
     monkeypatch.setattr(site.admin_settings, 'transport', httpx.MockTransport(hub))
     real = fakes.k8s
@@ -508,6 +508,8 @@ def github(fakes, monkeypatch):
     def k8s(request):
         if '/configmaps/overrides-normal' in request.url.path:
             return httpx.Response(200, json={'data': {'worldserver.conf': '# kept comment\nRate.XP.Kill = 2\nBots.Size = High\n'}})
+        if request.url.path.endswith('/applications'):
+            return httpx.Response(200, json={'items': [{'metadata': {'name': 'login'}, 'spec': {'source': {'repoURL': 'https://github.com/blairham/ForeverSite.git'}}}]})
         if '/configmaps/forever-env-normal' in request.url.path:
             return httpx.Response(200, json={'data': {'REALM_NAME': 'Forever', 'REALM_ID': '70', 'CHARACTERS_DB': 'characters',
                                                       'BOT_BRIDGE': '1', 'BOT_BRIDGE_MODEL': 'gemma4:12b'}})

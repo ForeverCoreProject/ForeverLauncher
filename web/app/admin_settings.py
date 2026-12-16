@@ -3,11 +3,13 @@ cluster and changed through a pull request on the site repo (ForeverDeploy tools
 forever-env.yaml and overrides.yaml, ConfigMap patches the realm's overlay names). Merged and synced by Argo CD, a
 change takes effect when the realm restarts. Nothing here writes to the cluster.
 
-Needs SETTINGS_REPO (owner/name) and GITHUB_TOKEN, a token that may write contents and open pull requests there; without
-them the tab shows the settings and changes nothing.
+The site repo is the one Argo CD deploys from (an application's spec.source.repoURL on GitHub), or SETTINGS_REPO
+(owner/name). Needs GITHUB_TOKEN, a token that may write contents and open pull requests there; without it the tab
+shows the settings and changes nothing.
 """
 import base64
 import os
+import re
 import time
 
 import httpx
@@ -15,7 +17,7 @@ import yaml
 
 from . import settings as known
 
-REPO = os.environ.get('SETTINGS_REPO', '')
+REPO = os.environ.get('SETTINGS_REPO', '')    # empty: found from Argo CD (use_repo_of)
 BRANCH = os.environ.get('SETTINGS_BRANCH', 'main')
 TOKEN = os.environ.get('GITHUB_TOKEN', '')
 API = 'https://api.github.com'
@@ -29,6 +31,21 @@ class Failed(Exception):
 
 def enabled() -> bool:
     return bool(REPO and TOKEN)
+
+
+GITHUB_URL_RE = re.compile(r'^https://github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?/?\Z')
+
+
+def use_repo_of(applications: list[dict]) -> None:
+    """Takes the site repo from Argo CD's applications when SETTINGS_REPO does not name one."""
+    global REPO
+    if REPO:
+        return
+    for a in applications:
+        found = GITHUB_URL_RE.match(a.get('spec', {}).get('source', {}).get('repoURL', ''))
+        if found:
+            REPO = found.group(1)
+            return
 
 
 def app_of(group: str, world: str) -> str:
