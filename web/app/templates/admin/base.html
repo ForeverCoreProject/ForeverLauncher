@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Forever Admin</title>
+  <link rel="icon" href="/static/favicon.svg">
+  <link rel="stylesheet" href="/static/style.css?v={{ asset }}">
+  <link rel="stylesheet" href="/static/admin.css?v={{ asset }}">
+</head>
+<body class="admin">
+  <header class="admin-top">
+    <span class="label">Forever Admin</span>
+    {% if session %}
+    <form method="post" action="/sign-out" class="inline">
+      <span class="muted">{{ session.email }}</span>
+      <input type="hidden" name="csrf" value="{{ session.csrf }}">
+      <button class="btn small">Sign out</button>
+    </form>
+    {% endif %}
+  </header>
+  <main class="admin-main">
+    {% if message %}<p class="note ok">{{ message }}</p>{% endif %}
+    {% if error %}<p class="note ko">{{ error }}</p>{% endif %}
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

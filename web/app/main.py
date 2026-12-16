@@ -171,7 +171,8 @@ class SoapError(Exception):
     pass
 
 
-async def soap_command(command: str) -> str:
+async def soap_command(command: str, url: str | None = None) -> str:
+    """Runs a console command over SOAP on the website's realm, or on the world server at `url` (the admin page's realms)."""
     body = (
         '<?xml version="1.0" encoding="utf-8"?>'
         '<SOAP-ENV:Envelope xmlns:SOAP-ENV="http://schemas.xmlsoap.org/soap/envelope/" '
@@ -181,7 +182,7 @@ async def soap_command(command: str) -> str:
     )
     try:
         async with httpx.AsyncClient(timeout=15) as client:
-            r = await client.post(SOAP_URL, content=body.encode(), auth=(SOAP_USER, SOAP_PASSWORD),
+            r = await client.post(url or SOAP_URL, content=body.encode(), auth=(SOAP_USER, SOAP_PASSWORD),
                                   headers={'Content-Type': 'text/xml; charset=utf-8'})
     except httpx.HTTPError as ex:
         raise SoapError(f'serveur injoignable ({ex.__class__.__name__})') from ex

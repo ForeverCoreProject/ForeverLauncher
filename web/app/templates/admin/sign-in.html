@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="panel narrow">
+  <h1>Sign in</h1>
+  {% if step == 'code' %}
+  <p class="muted">Enter the six-digit code from the authenticator of {{ email }}.</p>
+  <form method="post" action="/sign-in/code" class="stack">
+    <label>Authenticator code <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required autofocus></label>
+    <button class="btn primary">Continue</button>
+  </form>
+  {% else %}
+  <p class="muted">Your game account. Server administrators only, with an authenticator.</p>
+  <form method="post" action="/sign-in" class="stack">
+    <label>E-mail <input name="email" type="email" autocomplete="username" maxlength="320" required autofocus></label>
+    <label>Password <input name="password" type="password" autocomplete="current-password" maxlength="128" required></label>
+    <button class="btn primary">Continue</button>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

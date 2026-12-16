@@ -11,6 +11,7 @@ terraform creates the ECR repository `forever-web` and installs the AWS Load Bal
 | `rbac.yaml` | The ServiceAccount `forever-web` and its Role for the admin API (below). |
 | `web.yaml` | The Deployment and its Service on port 8000; the CA certificate (players download it) from `forever-certs`. |
 | `ingress.yaml` | An internet-facing ALB, HTTP on port 80, named `forever-web` (terraform's DNS looks it up by that name). |
+| `admin/` | The administrators' page, a separate kustomization ("Admin page" below). |
 
 Nothing here names an account: the registry, the image tag, the launcher download URLs and the addons list belong to
 one deployment, so they go in a kustomization of your own, outside the repository, that uses this directory as a
@@ -34,6 +35,26 @@ patches:
         path: /spec/template/spec/containers/0/env/-
         value: { name: LAUNCHER_MAC_URL, value: "https://<launcher_downloads_domain>/launchers/<file>" }
 ```
+
+## Admin page
+
+`k8s/admin` runs the administrators' web page (`web/app/admin_site.py`) from the same image, as its own Deployment
+(`forever-admin`) with its own ServiceAccount: the public website gets none of its rights. Sign-in is the game login
+(bnetserver's password step, then its authenticator step): an account needs an authenticator and SecurityLevel 3 on all
+realms (`account_access.RealmID` -1). Every sign-in and action is logged as one JSON line on `forever-admin.audit`.
+
+It reads the realm groups named in `ADMIN_GROUPS` (their world servers, who is online), the Argo CD applications and the
+Kargo stages, and acts only at run time: restart a world server (the realm's name to confirm while players are online),
+announce on a realm, and promote a release through Kargo (a `Promotion`, which commits to git; to `live` it asks for
+confirmation while players are online). It never applies manifests, so Argo CD has nothing to undo.
+
+Its Roles name your namespaces, so your kustomization adds them (ForeverDeploy's `k8s/admin` does):
+`get`/`list`/`patch` deployments, `get`/`list` pods and `get` configmaps in each realm group; `get`/`list` applications
+in `argocd`; `get`/`list` stages and freights and `create` promotions in the Kargo project.
+
+There is no Ingress yet: a password and an authenticator code must not cross the internet without HTTPS. Reach it with
+`kubectl port-forward -n <login namespace> svc/forever-admin 8001` and open http://localhost:8001. With a domain and
+its certificate, add an HTTPS Ingress and set `ADMIN_SECURE_COOKIES=1`.
 
 ## Deploying
 
