@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.11.0](https://github.com/blairham/ForeverLauncher/compare/v1.10.0...v1.11.0) (2026-12-16)
+
+
+### Added
+
+* one central login for every realm, and players name their account ([#40](https://github.com/blairham/ForeverLauncher/issues/40)) ([7f09540](https://github.com/blairham/ForeverLauncher/commit/7f095405a1bd6337e1662ee8a0fc22179fa0b2e4))
+
 ## [1.10.0](https://github.com/blairham/ForeverLauncher/compare/v1.9.0...v1.10.0) (2026-12-15)
 
 
