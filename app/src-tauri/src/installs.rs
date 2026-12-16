@@ -72,11 +72,16 @@ fn stamp(settings: &Settings) -> String {
     format!("{version}|{len}|{date}")
 }
 
-/// The realm's own folder, when it has one and it is still beside the game.
+/// The realm's own folder, when it has one and it is still beside the game. With nothing recorded for the realm (another
+/// launcher, or a test build with settings of its own, made it), a folder beside the game marked for that realm is it.
 fn own_dir(settings: &Settings, realm: u32) -> Option<PathBuf> {
-    let dir = PathBuf::from(settings.installs.get(&realm).filter(|d| !d.is_empty())?);
-    let beside = dir.parent().is_some() && dir.parent() == Path::new(&settings.game_dir).parent();
-    (beside && mark(&dir).is_some_and(|m| m.realm == realm)).then_some(dir)
+    let root = Path::new(&settings.game_dir).parent()?;
+    let ours = |dir: &Path| dir.parent() == Some(root) && mark(dir).is_some_and(|m| m.realm == realm);
+    match settings.installs.get(&realm) {
+        Some(d) if d.is_empty() => None,
+        Some(d) => Some(PathBuf::from(d)).filter(|dir| ours(dir)),
+        None => entries(root).ok()?.into_iter().map(|(_, dir)| dir).find(|dir| dir.is_dir() && ours(dir)),
+    }
 }
 
 /// `first`: the login's first realm, which plays from Battle.net's folder and needs no install.
@@ -86,12 +91,11 @@ pub fn status(settings: &Settings, realm: u32, first: u32) -> Status {
     }
     match settings.installs.get(&realm) {
         Some(d) if d.is_empty() => Status::Ready,
-        Some(_) => match own_dir(settings, realm) {
+        _ => match own_dir(settings, realm) {
             Some(dir) if mark(&dir).is_some_and(|m| m.stamp == stamp(settings)) => Status::Ready,
             Some(_) => Status::Update,
             None => Status::Missing,
         },
-        None => Status::Missing,
     }
 }
 
@@ -288,6 +292,20 @@ mod tests {
         }
         assert!(!tmp.path().join("_forever_ltr_.new").exists());
         assert_eq!((suffix(&dir).as_str(), suffix(Path::new(&s.game_dir)).as_str()), ("-forever_ltr", ""));
+    }
+
+    #[test]
+    fn a_folder_another_launcher_made_for_the_realm_is_used() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut s = game(tmp.path(), "1.60.1.1");
+        let dir = go(&mut s, false).unwrap();
+        let fresh = Settings { game_dir: s.game_dir.clone(), ..Settings::default() };
+        assert_eq!(status(&fresh, 74, 70), Status::Ready, "nothing recorded, but the folder is marked for realm 74");
+        assert_eq!(settings_for(&fresh, 74).game_dir, dir.to_string_lossy());
+        assert_eq!(status(&fresh, 75, 70), Status::Missing, "another realm's folder is not this one's");
+        let mut shared = fresh.clone();
+        shared.installs.insert(74, String::new());
+        assert_eq!(settings_for(&shared, 74).game_dir, s.game_dir, "a realm set to share the first folder keeps sharing it");
     }
 
     #[test]
