@@ -6,9 +6,11 @@ const $ = (id) => document.getElementById(id);
 
 let state = null;
 let known = '';   // the account that logged in last: only its password is asked for
+// the LTR's login (lib.rs show_test_login): the test server's own account, over the launcher's window
+const test = new URLSearchParams(location.search).has('test');
 
 function render() {
-  $('title').textContent = t(known ? 'welcomeBack' : 'loginTitle');
+  $('title').textContent = t(test ? 'testLoginTitle' : known ? 'welcomeBack' : 'loginTitle');
   $('who').hidden = !known;
   $('who-email').textContent = known;
   $('email').hidden = !!known;   // still holds the address: password managers and the form use it
@@ -45,7 +47,7 @@ $('form').addEventListener('submit', async (ev) => {
   btn.textContent = t('loggingIn');
   showPassword(false);
   try {
-    await invoke('login', { email: $('email').value, password: $('password').value, keep: $('keep').checked });
+    await invoke('login', { email: $('email').value, password: $('password').value, keep: $('keep').checked, test });
     $('password').value = '';
   } catch (e) {
     $('error').textContent = String(e);
@@ -80,11 +82,11 @@ listen('update', ({ payload }) => {
   state = await invoke('get_state');
   applyLanguage(resolveLanguage(state.settings.language));
   invoke('set_language', { language: lang });
-  known = state.settings.lastEmail || '';
-  $('signup').hidden = !state.settings.server.website;
+  known = test ? '' : state.settings.lastEmail || '';
+  $('signup').hidden = test || !state.settings.server.website;
   showPassword(false);
   render();
-  if (!state.canUpdate) return;
+  if (test || !state.canUpdate) return;
   const found = await invoke('update_check').catch(() => null);
   if (found) {
     $('update-text').textContent = t('updateAvailable', { version: found.version });

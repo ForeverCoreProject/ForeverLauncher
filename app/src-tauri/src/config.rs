@@ -48,6 +48,17 @@ impl Default for Server {
     }
 }
 
+impl Server {
+    /// The LTR's login, for administrators: a test server on this computer (a local kind cluster), where a server build
+    /// is tried before it is released. FOREVER_TEST_LOGIN_ADDRESS, 127.0.0.1 by default. None when the build's own
+    /// server is already there (a launcher built for the LTR itself).
+    pub fn test_login() -> Option<Self> {
+        let own = Self::default();
+        let address = built_in(option_env!("FOREVER_TEST_LOGIN_ADDRESS"), "127.0.0.1");
+        (address != own.address).then(|| Self { name: "LTR".into(), address, website: String::new(), ..own })
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct LinuxSettings {
@@ -96,6 +107,8 @@ pub struct Settings {
     /// The realm Play opens the game on, an id of the login's realms (`Session::realms`); 0: the first. Not named
     /// `realm`: launcher 1.10.0 saved a text under that name.
     pub realm_id: u32,
+    /// The login of that realm (`api::Realm::login`): "" the launcher's own, "ltr" the LTR's.
+    pub realm_login: String,
     /// How each realm after the first is installed (installs.rs): its own game folder, or "" for the first one's. A
     /// realm not listed is not installed yet.
     pub installs: std::collections::BTreeMap<u32, String>,
@@ -115,6 +128,7 @@ impl Default for Settings {
             hide_while_playing: false,
             game_account: String::new(),
             realm_id: 0,
+            realm_login: String::new(),
             installs: Default::default(),
             last_email: String::new(),
         }
@@ -281,9 +295,17 @@ impl Settings {
     }
 }
 
+/// The LTR's login (`Server::test_login`), beside session.json. Not `session-<id>.json`: `forget_realm_files` removes
+/// those (1.10.0's).
+const TEST_SESSION: &str = "test-login.json";
+
 impl Session {
+    fn load_file(name: &str) -> Option<Self> {
+        read_json::<Session>(&config_dir().join(name)).filter(|s| !s.token.is_empty())
+    }
+
     pub fn load() -> Option<Self> {
-        read_json::<Session>(&config_dir().join("session.json")).filter(|s| !s.token.is_empty())
+        Self::load_file("session.json")
     }
 
     pub fn save(&self) -> std::io::Result<()> {
@@ -294,10 +316,26 @@ impl Session {
         let _ = std::fs::remove_file(config_dir().join("session.json"));
     }
 
+    /// The LTR's login, kept apart from the launcher's own: its accounts are the test server's.
+    pub fn load_test() -> Option<Self> {
+        Self::load_file(TEST_SESSION)
+    }
+
+    pub fn save_test(&self) -> std::io::Result<()> {
+        write_private(&config_dir().join(TEST_SESSION), &serde_json::to_vec(self).unwrap())
+    }
+
+    pub fn clear_test() {
+        let _ = std::fs::remove_file(config_dir().join(TEST_SESSION));
+    }
+
     /// Ends a login that was not to be kept: when the launcher quits, and at start after one that could not.
     pub fn clear_unkept() {
         if Self::load().is_some_and(|s| s.until_quit) {
             Self::clear();
+        }
+        if Self::load_test().is_some_and(|s| s.until_quit) {
+            Self::clear_test();
         }
     }
 }
@@ -726,7 +764,7 @@ mod tests {
     fn the_added_realms_logins_and_ca_copies_are_removed_and_the_one_login_stays() {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path();
-        let keep = ["session.json", "settings.json", "bots.json", "forever_root_ca.crt", "session-notes.txt"];
+        let keep = ["session.json", "settings.json", "bots.json", "forever_root_ca.crt", "session-notes.txt", TEST_SESSION];
         let stale = ["session-local.json", "session-local-ptr-2.json", "realm-local_ca.crt", "realm_ca.crt"];
         for name in keep.iter().chain(&stale) {
             std::fs::write(dir.join(name), "x").unwrap();
@@ -742,4 +780,17 @@ mod tests {
         assert!(dir.join("session-dir.json").is_dir(), "only files are removed");
         forget_realm_files(&dir.join("missing"));
     }
+
+    #[test]
+    fn the_ltr_login_is_never_the_builds_own_server() {
+        // a launcher built for 127.0.0.1 (the LTR's own test launcher) has no second login there
+        match Server::test_login() {
+            Some(test) => {
+                assert_ne!(test.address, Server::default().address);
+                assert_eq!((test.portal, test.rest_port), (Server::default().portal, Server::default().rest_port));
+            }
+            None => assert_eq!(Server::default().address, "127.0.0.1"),
+        }
+    }
+
 }
