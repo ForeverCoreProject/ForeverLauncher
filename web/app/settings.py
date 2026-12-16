@@ -200,7 +200,8 @@ def edit_overrides(text: str, changes: dict[str, str | None]) -> str:
 # ---------------- Kubernetes ----------------
 
 def configmap_path(name: str) -> str:
-    return f'/api/v1/namespaces/{admin.k8s_namespace()}/configmaps/{name}'
+    # the settings are the realm's: its forever-env and overrides
+    return f'/api/v1/namespaces/{admin.realm_namespace()}/configmaps/{name}'
 
 
 async def read_configmaps() -> tuple[dict, dict]:

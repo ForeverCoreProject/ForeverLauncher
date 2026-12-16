@@ -218,6 +218,34 @@ def k8s_namespace() -> str:
         return 'forever'
 
 
+# The realm and the bots' chat model can run in namespaces of their own (ForeverDeploy: realm-forever, bots); each
+# defaults to the website's own. The realm's world server may run under another workload name (world-normal); the API
+# still calls it worldserver.
+WORLD_WORKLOAD = os.environ.get('WORLD_WORKLOAD', '') or 'worldserver'
+BOTS_WORKLOADS = ('bot-chat', 'llama-gpu')
+
+
+def realm_namespace() -> str:
+    return os.environ.get('REALM_NAMESPACE', '') or k8s_namespace()
+
+
+def bots_namespace() -> str:
+    return os.environ.get('BOTS_NAMESPACE', '') or k8s_namespace()
+
+
+def workload_name(name: str) -> str:
+    return WORLD_WORKLOAD if name == 'worldserver' else name
+
+
+def namespace_of(name: str) -> str:
+    """The namespace a service the API names runs in."""
+    if name == 'worldserver':
+        return realm_namespace()
+    if name in BOTS_WORKLOADS:
+        return bots_namespace()
+    return k8s_namespace()
+
+
 class K8sError(Exception):
     def __init__(self, message: str, status: int | None = None):
         super().__init__(message)
@@ -247,7 +275,11 @@ async def k8s(method: str, path: str, json: dict | None = None, params: dict | N
 
 
 def workload_path(kind: str, name: str, sub: str = '') -> str:
-    return f'/apis/apps/v1/namespaces/{k8s_namespace()}/{kind}/{name}{sub}'
+    return f'/apis/apps/v1/namespaces/{namespace_of(name)}/{kind}/{workload_name(name)}{sub}'
+
+
+def pods_path(name: str, pod: str = '') -> str:
+    return f'/api/v1/namespaces/{namespace_of(name)}/pods' + (f'/{pod}' if pod else '')
 
 
 async def k8s_workload(name: str) -> tuple[str, dict]:
@@ -284,15 +316,14 @@ async def k8s_component(name: str) -> dict:
               'since': None}
     try:
         kind, dep = await k8s_workload(name)
-        pods = await k8s('GET', f'/api/v1/namespaces/{k8s_namespace()}/pods',
-                         params={'labelSelector': pod_selector(dep, name)})
+        pods = await k8s('GET', pods_path(name), params={'labelSelector': pod_selector(dep, name)})
     except K8sError as ex:
         log.warning('kubernetes status of %s: %s', name, ex)
         return result
     spec = dep.get('spec', {})
     replicas = int(spec.get('replicas', 1) or 0)
     containers = spec.get('template', {}).get('spec', {}).get('containers', [])
-    main = next((c for c in containers if c.get('name') == name), containers[0] if containers else {})
+    main = next((c for c in containers if c.get('name') in (name, workload_name(name))), containers[0] if containers else {})
     ready = workload_ready(kind, dep)
     restarts, since = 0, None
     for pod in pods.get('items', []):
@@ -319,10 +350,9 @@ async def k8s_act(action: str, name: str) -> None:
     strategy = workload.get('spec', {}).get('updateStrategy', {}).get('type')
     if kind == 'statefulsets' and strategy == 'OnDelete':
         # a template change does not restart OnDelete pods: delete them, and the StatefulSet recreates them
-        pods = await k8s('GET', f'/api/v1/namespaces/{k8s_namespace()}/pods',
-                         params={'labelSelector': pod_selector(workload, name)})
+        pods = await k8s('GET', pods_path(name), params={'labelSelector': pod_selector(workload, name)})
         for pod in pods.get('items', []):
-            await k8s('DELETE', f'/api/v1/namespaces/{k8s_namespace()}/pods/{pod["metadata"]["name"]}')
+            await k8s('DELETE', pods_path(name, pod['metadata']['name']))
         return
     stamp = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
     await k8s('PATCH', workload_path(kind, name), json={'spec': {'template': {'metadata': {'annotations': {
