@@ -386,13 +386,16 @@ async function refreshGames() {
 }
 
 // the one game's name as the picker has always shown it for WoW Forever
-const soleGameName = (games) => (games.length === 1 && games[0].id !== 'forever' ? games[0].name : 'WoW: Forever');
 
 // The login's realms are the same game: with several, each is a choice and Play opens the game on the one chosen. Named and
 // ordered as Battle.net does: test realms (a realm called PTR or LTR) first as "PTR (WoW: Forever)", a line, then the
 // others as "WoW: <realm>".
 const isTest = (r) => /^[PL]TR\b/i.test(r.name);
 const realmLabel = (r) => (isTest(r) ? `${r.name} (WoW: Forever)` : `WoW: ${r.name}`);
+// The one choice when there is nothing to pick: another game by its name, else the Forever login's realm. A lone test realm
+// (the LTR, on a test login) keeps its name, so a test launcher never reads as the live one.
+const soleGameName = (games, realms = []) => (games.length === 1 && games[0].id !== 'forever' ? games[0].name
+  : realms.length === 1 && isTest(realms[0]) ? realmLabel(realms[0]) : 'WoW: Forever');
 function realmChoices(realms, chosen) {
   const choice = (r) => ({
     value: { game: 'forever', realm: r.id },
@@ -415,7 +418,7 @@ function renderPickers() {
       return g.id === 'forever' && pickRealm ? realmChoices(realms, on ? realm : 0) : [{ value: { game: g.id }, label: g.name, on }];
     })
     : pickRealm ? realmChoices(realms, realm)
-    : [{ value: {}, label: state.gameFound ? soleGameName(games) : t('noGameFolder'), on: true }];
+    : [{ value: {}, label: state.gameFound ? soleGameName(games, realms) : t('noGameFolder'), on: true }];
   if (games.length > 1 && !state.gameFound) {
     // the chosen game, not found on this computer
     const on = choices.find((c) => c.on);
