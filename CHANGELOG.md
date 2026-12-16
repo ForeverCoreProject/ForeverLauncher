@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.12.0](https://github.com/blairham/ForeverLauncher/compare/v1.11.0...v1.12.0) (2026-12-16)
+
+
+### Added
+
+* **launcher:** administrators also see the LTR, and realm groups that are down are left out ([#49](https://github.com/blairham/ForeverLauncher/issues/49)) ([dfd5419](https://github.com/blairham/ForeverLauncher/commit/dfd5419f149f59c65408bbee218b9f4fa5689d6e))
+* **web:** the admin API finds accounts and sets their levels ([#46](https://github.com/blairham/ForeverLauncher/issues/46)) ([aa25f43](https://github.com/blairham/ForeverLauncher/commit/aa25f43f4cdc5021808257101d76051bf59de84a))
+* **web:** the admin API finds the realm and bot chat in their own namespaces ([#45](https://github.com/blairham/ForeverLauncher/issues/45)) ([4573ea6](https://github.com/blairham/ForeverLauncher/commit/4573ea6fd2ffd76306df4a32e8966a538ae56c74))
+
+
+### Fixed
+
+* **launcher:** a lone test realm keeps its name in the dropdown ([#48](https://github.com/blairham/ForeverLauncher/issues/48)) ([9118e93](https://github.com/blairham/ForeverLauncher/commit/9118e93191ef6abf2384649cec5557f21cec4865))
+* **launcher:** a realm folder another launcher made is used, not installed again ([#43](https://github.com/blairham/ForeverLauncher/issues/43)) ([77f6571](https://github.com/blairham/ForeverLauncher/commit/77f6571674292fcc11cb338e6b07978a3384b1b2))
+
 ## [1.11.0](https://github.com/blairham/ForeverLauncher/compare/v1.10.0...v1.11.0) (2026-12-16)
 
 
