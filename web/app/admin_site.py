@@ -487,7 +487,13 @@ async def players_allow(found: Session, group: str, name: str, confirm: str, act
 
 
 async def tell(group: str, name: str, command: str) -> str:
-    return await core.soap_command(command, url=f'http://{name}.{group}:7878/')
+    try:
+        return await core.soap_command(command, url=f'http://{name}.{group}:7878/')
+    except core.SoapError as ex:
+        # the shared helper's own words are the website's (French) when the server does not answer at all
+        if 'injoignable' in str(ex):
+            raise core.SoapError(f"{name} does not answer: it is stopped or still starting.") from ex
+        raise
 
 
 async def order(found: Session, action: str, group: str, name: str, command: str, done: str, to: str, **extra) -> RedirectResponse:

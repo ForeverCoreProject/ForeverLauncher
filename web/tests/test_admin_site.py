@@ -451,3 +451,13 @@ def test_the_new_tabs_need_a_session_and_render(client, world, monkeypatch, path
     monkeypatch.setattr(site.accounts, 'realms', lambda: [{'id': 70, 'name': 'Forever'}])
     text = client.get(path).text
     assert ' style=' not in text and not re.search(r' on[a-z]+=', text)
+
+
+def test_a_server_that_does_not_answer_is_said_so_in_english(client, fakes, monkeypatch):
+    sign_in(client)
+
+    async def down(command, url=None):
+        raise core.SoapError('serveur injoignable (ConnectError)')
+    monkeypatch.setattr(core, 'soap_command', down)
+    r = client.post('/realms/wow-forever-live/world-normal/announce', data={'csrf': csrf(client), 'text': 'hi'})
+    assert 'does not answer' in r.text and 'injoignable' not in r.text
