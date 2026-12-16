@@ -127,6 +127,43 @@ Answers `{"ok": true, "account": "42#1"}`. Validation uses the sign-up's rules; 
 `Account with this name already exist!`). When the account was created but the GM level failed, the 400 also
 carries `"account"`.
 
+### `GET /api/admin/accounts?q=<text>`
+
+The accounts whose e-mail or BattleTag contains `q` (every account when it is empty), those with the highest level
+first, at most 50 (`more` says there are others); bots are left out. `web/app/accounts.py`.
+
+```json
+{
+  "accounts": [
+    {"id": 7, "email": "PLAYER@EXAMPLE.COM", "battleTag": "Arthas#4821",
+     "gameAccounts": [{"id": 9, "name": "WoW1", "levels": [{"realm": -1, "security": 2}]}]}
+  ],
+  "more": false,
+  "realms": [{"id": 70, "name": "Forever"}]
+}
+```
+
+`levels` are the rows of `auth.account_access`: `realm` -1 is every realm; no row is a player (0). `realms` is
+`auth.realmlist`. `q` over 100 characters: 400 `{"error":"bad_request"}`.
+
+### `PUT /api/admin/accounts/{game account id}/level`
+
+```json
+{"security": 2, "realm": -1}
+```
+
+Runs `account set gmlevel <game account> <security> <realm>` over SOAP: `security` 0 (player) to 3 (administrator),
+`realm` -1 (every realm) or a realm's id. The server keeps one or the other: a level on one realm **removes** the
+account's level on every realm, and a level on every realm removes those on single realms.
+
+| Result | Status | Body |
+|---|---|---|
+| done (the server writes it a moment later) | 200 | `{"ok":true}` |
+| level not 0-3 / unknown realm | 400 | `{"error":"invalid_security"}` / `{"error":"invalid_realm"}` |
+| no such game account, or not one of a Battle.net account | 404 | `{"error":"account_not_found"}` |
+| a game account of the caller | 409 | `{"error":"own_account"}` |
+| the worldserver refused it or is unreachable | 400 | `{"error":"<its message>"}` |
+
 ### `POST /api/admin/console`
 
 ```json
