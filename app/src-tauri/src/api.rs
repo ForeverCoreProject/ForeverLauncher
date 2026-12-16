@@ -37,7 +37,22 @@ pub struct GameAccount {
 pub struct Realm {
     pub id: u32,
     pub name: String,
+    /// One of its realms is up (the login says so since ForeverCore 0.1.43; older ones do not: online). The picker
+    /// leaves out a realm group that is down, such as a PTR that is not running.
+    #[serde(default = "online_by_default")]
+    pub online: bool,
+    /// The login that lists it: "" the launcher's own, `TEST_LOGIN` the LTR's (`Server::test_login`). Never sent by a
+    /// login: the launcher sets it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub login: String,
 }
+
+fn online_by_default() -> bool {
+    true
+}
+
+/// `Realm::login` of the LTR's realms.
+pub const TEST_LOGIN: &str = "ltr";
 
 /// Security level from which a game account is a server administrator.
 pub const ADMIN_SECURITY: u8 = 3;
@@ -379,4 +394,15 @@ mod tests {
         assert!(accounts(&[4]).is_admin());
         assert_eq!(accounts(&[2, 3]).game_accounts[1].security, 3);
     }
+
+    #[test]
+    fn a_realm_group_is_online_unless_the_login_says_otherwise_and_names_no_login() {
+        let realms: Vec<Realm> = serde_json::from_str(r#"[{"id":70,"name":"Forever"},{"id":80,"name":"PTR","online":false}]"#).unwrap();
+        assert_eq!((realms[0].online, realms[1].online), (true, false));
+        assert!(realms.iter().all(|r| r.login.is_empty()));
+        let ltr = Realm { login: TEST_LOGIN.into(), ..realms[0].clone() };
+        assert_eq!(serde_json::to_value(&ltr).unwrap()["login"], "ltr");
+        assert!(serde_json::to_value(&realms[0]).unwrap().get("login").is_none());
+    }
+
 }

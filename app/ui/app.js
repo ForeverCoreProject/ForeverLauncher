@@ -113,7 +113,15 @@ function updatePlayButton() {
   play.textContent = state.playing ? t('inGame') : t({ play: 'play', install: 'install', update: 'installUpdate' }[action]);
 }
 
+// The LTR's login (administrators): whether it runs and knows this launcher. The picker changes when the answer does.
+async function refreshTestLogin() {
+  if (!state || !state.admin) return;
+  const answer = await invoke('test_login_refresh').catch(() => 'off');
+  if (answer !== state.testLogin) await refresh();
+}
+
 async function refreshStatus() {
+  refreshTestLogin();
   const pill = $('status');
   try {
     const s = await invoke('server_status');
@@ -396,26 +404,36 @@ const realmLabel = (r) => (isTest(r) ? `${r.name} (WoW: Forever)` : `WoW: ${r.na
 // (the LTR, on a test login) keeps its name, so a test launcher never reads as the live one.
 const soleGameName = (games, realms = []) => (games.length === 1 && games[0].id !== 'forever' ? games[0].name
   : realms.length === 1 && isTest(realms[0]) ? realmLabel(realms[0]) : 'WoW: Forever');
+// A realm is its id and its login: the LTR's realms (login "ltr", lib.rs all_realms) are another server's, with the same ids.
+const sameRealm = (a, b) => !!a && !!b && a.id === b.id && (a.login || '') === (b.login || '');
+// The realm groups the picker offers: those that are up (a PTR that is not running is left out), all of them when none is.
+function shownRealms() {
+  const realms = state.realms || [];
+  const up = realms.filter((r) => r.online !== false);
+  return up.length ? up : realms;
+}
 function realmChoices(realms, chosen) {
   const choice = (r) => ({
-    value: { game: 'forever', realm: r.id },
+    value: { game: 'forever', realm: r.id, login: r.login || '' },
     label: realmLabel(r),
-    on: r.id === chosen,
+    on: sameRealm(r, chosen),
   });
   const test = realms.filter(isTest).map(choice);
+  // the LTR is running but this launcher has not logged in to it yet (administrators only)
+  if (state.testLogin === 'login') test.push({ value: { testLogin: true }, label: t('testLoginChoice') });
   const live = realms.filter((r) => !isTest(r)).map(choice);
   return test.length && live.length ? [...test, { divider: true }, ...live] : [...test, ...live];
 }
 
 function renderPickers() {
   const games = state.games || [];
-  const realms = state.realms || [];
-  const realm = (realms.find((r) => r.id === state.settings.realmId) || realms[0] || {}).id;
-  const pickRealm = realms.length > 1 && state.gameFound;
+  const realms = shownRealms();
+  const realm = realms.find((r) => sameRealm(r, { id: state.settings.realmId, login: state.settings.realmLogin })) || realms[0];
+  const pickRealm = (realms.length > 1 || state.testLogin === 'login') && state.gameFound;
   const choices = games.length > 1
     ? games.flatMap((g) => {
       const on = g.id === currentGame(games);
-      return g.id === 'forever' && pickRealm ? realmChoices(realms, on ? realm : 0) : [{ value: { game: g.id }, label: g.name, on }];
+      return g.id === 'forever' && pickRealm ? realmChoices(realms, on ? realm : null) : [{ value: { game: g.id }, label: g.name, on }];
     })
     : pickRealm ? realmChoices(realms, realm)
     : [{ value: {}, label: state.gameFound ? soleGameName(games, realms) : t('noGameFolder'), on: true }];
@@ -429,13 +447,18 @@ function renderPickers() {
     { divider: true },
     { label: t('changeGameDir'), action: changeGameFolder },
     // a realm that plays from the first one's install can still get its own
-    ...(state.gameFound && pickRealm && realm !== realms[0].id && state.install === 'ready' && !state.ownInstall
+    ...(state.gameFound && pickRealm && realm && !realm.login && realm.id !== realms[0].id && state.install === 'ready' && !state.ownInstall
       ? [{ label: t('installOwn'), action: () => window.installs.open() }] : []),
-  ], async ({ game, realm: id }) => {
+  ], async ({ game, realm: id, login, testLogin }) => {
     try {
+      if (testLogin) {
+        await invoke('show_test_login');
+        return;
+      }
       if (id) {
-        await invoke('set_realm', { id });
+        await invoke('set_realm', { id, login });
         state.settings.realmId = id;
+        state.settings.realmLogin = login;
       }
       if (games.length > 1 && game !== currentGame(games)) {
         await invoke('set_game', { id: game });
@@ -1651,7 +1674,10 @@ scatterMotes();
   if (state.email) {
     refreshChecks();
     // a remembered session: is this account (still) a server admin? Unreachable server: the last answer stays.
-    invoke('admin_refresh').catch((e) => console.debug('admin:', e)).finally(refresh);
+    invoke('admin_refresh').catch((e) => console.debug('admin:', e)).finally(async () => {
+      await refresh();
+      refreshTestLogin();
+    });
   }
   initBots();   // at every start, admin or not: bot chat left on gets its local Ollama back
   setInterval(refreshStatus, 20000);

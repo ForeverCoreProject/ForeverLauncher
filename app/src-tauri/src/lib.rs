@@ -19,7 +19,7 @@ mod patcher;
 mod system;
 mod update;
 
-use config::{Session, Settings};
+use config::{Server, Session, Settings};
 use i18n::{t, tf};
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -39,21 +39,48 @@ struct AppState {
     stop_install: AtomicBool,
     /// The logged-in account is a server administrator: the Bots and Server tabs are shown.
     admin: AtomicBool,
+    /// The LTR's login (`Server::test_login`) as last asked: "off" (not an administrator, or not running), "login"
+    /// (running, not logged in), "up" (its realms are in the picker).
+    test_login: Mutex<&'static str>,
+}
+
+/// Every realm the picker offers: the launcher's own login's, then the LTR's while it is up (administrators only).
+fn all_realms(test_up: bool) -> Vec<api::Realm> {
+    let mut realms = Session::load().map(|s| s.realms).unwrap_or_default();
+    if test_up {
+        realms.extend(Session::load_test().into_iter().flat_map(|s| s.realms).map(|r| api::Realm { login: api::TEST_LOGIN.into(), ..r }));
+    }
+    realms
+}
+
+fn test_up(state: &AppState) -> bool {
+    *state.test_login.lock().unwrap() == "up"
+}
+
+/// The chosen realm is the LTR's: Play logs in there, with its own session.
+fn plays_test(settings: &Settings, test_up: bool) -> bool {
+    test_up && settings.realm_login == api::TEST_LOGIN && Server::test_login().is_some()
 }
 
 /// The realm Play opens, and the login's first one: the one chosen, if the account may enter it, else the first. None before
 /// the login has said, and for a game other than WoW Forever, which has no realms to choose.
-fn chosen_realm(settings: &Settings) -> Option<(u32, u32)> {
+/// The LTR's realms play from the first realm's game folder: their characters are the test server's, the game is the same.
+fn chosen_realm(settings: &Settings, test_up: bool) -> Option<(u32, u32)> {
     let realms = Session::load()?.realms;
     let first = realms.first()?.id;
-    let chosen = realms.iter().find(|r| r.id == settings.realm_id).map_or(first, |r| r.id);
+    let chosen = if plays_test(settings, test_up) { first } else { realms.iter().find(|r| r.id == settings.realm_id).map_or(first, |r| r.id) };
     (settings.game == games::DEFAULT_ID).then_some((chosen, first))
 }
 
 /// The settings with the game folder of the chosen realm (installs.rs): for what concerns the game as it is played.
+/// With an LTR realm chosen, its login server is the one the game goes to.
 fn play_settings(state: &AppState) -> Settings {
-    let settings = state.settings.lock().unwrap().clone();
-    match chosen_realm(&settings) {
+    let mut settings = state.settings.lock().unwrap().clone();
+    let test = test_up(state);
+    if plays_test(&settings, test) {
+        settings.server = Server::test_login().expect("plays_test");
+    }
+    match chosen_realm(&settings, test) {
         Some((realm, _)) => installs::settings_for(&settings, realm),
         None => settings,
     }
@@ -119,8 +146,10 @@ struct Snapshot {
     games: Vec<games::Game>,
     /// The login's game accounts, for the account picker beside Play.
     game_accounts: Vec<String>,
-    /// The realms the account may enter: with several, each is a choice in the game picker.
+    /// The realms the account may enter: with several, each is a choice in the game picker. The LTR's last, while up.
     realms: Vec<api::Realm>,
+    /// The LTR's login: "off", "login" (running, not logged in: the picker offers to log in), "up".
+    test_login: &'static str,
     playing: bool,
     /// Whether the chosen realm can be played, must be installed first, or updated (installs.rs).
     install: installs::Status,
@@ -175,7 +204,8 @@ fn runners() -> Vec<(String, String)> {
 #[tauri::command]
 fn get_state(app: AppHandle, state: State<AppState>) -> Snapshot {
     let settings = state.settings.lock().unwrap().clone();
-    let realm = chosen_realm(&settings);
+    let test = test_up(&state);
+    let realm = chosen_realm(&settings, test);
     Snapshot {
         install: realm.map_or(installs::Status::Ready, |(realm, first)| installs::status(&settings, realm, first)),
         own_install: realm.is_some_and(|(realm, _)| installs::settings_for(&settings, realm).game_dir != settings.game_dir),
@@ -186,7 +216,8 @@ fn get_state(app: AppHandle, state: State<AppState>) -> Snapshot {
         email: Session::load().map(|s| s.email),
         battle_tag: Session::load().map(|s| s.battle_tag).filter(|t| !t.is_empty()),
         game_accounts: Session::load().map(|s| s.game_accounts).unwrap_or_default(),
-        realms: Session::load().map(|s| s.realms).unwrap_or_default(),
+        realms: all_realms(test),
+        test_login: *state.test_login.lock().unwrap(),
         admin: state.admin.load(Ordering::SeqCst),
         platform: if cfg!(windows) { "windows" } else if cfg!(target_os = "macos") { "macos" } else { "linux" },
         // the version launcher.yml stamps on a release (tauri --config), which Cargo.toml does not carry
@@ -230,9 +261,10 @@ fn set_game_account(state: State<AppState>, account: String) -> Result<(), Strin
 
 /// The game picker, with several realms: the realm the next Play opens the game on.
 #[tauri::command]
-fn set_realm(state: State<AppState>, id: u32) -> Result<(), String> {
+fn set_realm(state: State<AppState>, id: u32, login: Option<String>) -> Result<(), String> {
     let mut settings = state.settings.lock().unwrap();
     settings.realm_id = id;
+    settings.realm_login = login.filter(|l| l == api::TEST_LOGIN).unwrap_or_default();
     settings.save().map_err(|e| e.to_string())
 }
 
@@ -366,12 +398,23 @@ fn set_game(state: State<AppState>, id: String) -> Result<(), String> {
 /// Windows.
 #[tauri::command]
 async fn show_login(app: AppHandle) -> Result<(), String> {
+    open_login(app, false).await
+}
+
+/// The login window for the LTR's login (`Server::test_login`), over the launcher's window, which stays.
+#[tauri::command]
+async fn show_test_login(app: AppHandle) -> Result<(), String> {
+    open_login(app, true).await
+}
+
+async fn open_login(app: AppHandle, test: bool) -> Result<(), String> {
     if let Some(window) = app.get_webview_window("login") {
         let _ = window.set_focus();
         return Ok(());
     }
     let title = app.config().product_name.clone().unwrap_or_else(|| "Forever Launcher".into());
-    let window = tauri::WebviewWindowBuilder::new(&app, "login", tauri::WebviewUrl::App("login.html".into()))
+    let page = if test { "login.html?test=1" } else { "login.html" };
+    let window = tauri::WebviewWindowBuilder::new(&app, "login", tauri::WebviewUrl::App(page.into()))
         .title(title)
         .inner_size(412.0, 685.0)
         .resizable(false)
@@ -387,6 +430,9 @@ async fn show_login(app: AppHandle) -> Result<(), String> {
         Err(_) if app.get_webview_window("login").is_some() => return Ok(()),
         Err(e) => return Err(e.to_string()),
     };
+    if test {
+        return Ok(());
+    }
     if let Some(main) = app.get_webview_window("main") {
         let _ = main.hide();
     }
@@ -416,7 +462,10 @@ fn show_main(app: &AppHandle) {
 
 /// The login window's form. `keep`: stay logged in after the launcher quits.
 #[tauri::command]
-async fn login(app: AppHandle, state: State<'_, AppState>, email: String, password: String, keep: bool) -> Result<String, String> {
+async fn login(app: AppHandle, state: State<'_, AppState>, email: String, password: String, keep: bool, test: Option<bool>) -> Result<String, String> {
+    if test == Some(true) {
+        return test_login(&app, &state, email, password, keep).await;
+    }
     let server = state.settings.lock().unwrap().server.clone();
     let api = api::Api::new(&server).await?;
     let ticket = api.login(email.trim(), &password).await?;
@@ -445,6 +494,69 @@ async fn login(app: AppHandle, state: State<'_, AppState>, email: String, passwo
     Ok(check.email.to_lowercase())
 }
 
+/// Logs in to the LTR's login: its own account (the test server's), kept in its own session file. The launcher's own
+/// login is left as it is.
+async fn test_login(app: &AppHandle, state: &AppState, email: String, password: String, keep: bool) -> Result<String, String> {
+    let server = Server::test_login().ok_or_else(|| t("login_first"))?;
+    let api = api::Api::new(&server).await?;
+    let ticket = api.login(email.trim(), &password).await?;
+    let token = api.remember(&ticket).await?;
+    let check = api.launcher_login(&token.token).await?;
+    let session = Session {
+        email: check.email.clone(),
+        token: token.token,
+        expires: token.expires,
+        admin: check.is_admin(),
+        game_accounts: check.account_names(),
+        realms: check.realms.clone(),
+        battle_tag: String::new(),
+        until_quit: !keep,
+    };
+    session.save_test().map_err(|e| tf("session_save", &[&e]))?;
+    *state.test_login.lock().unwrap() = "up";
+    if let Some(login) = app.get_webview_window("login") {
+        let _ = login.close();
+    }
+    if let Some(main) = app.get_webview_window("main") {
+        let _ = main.emit("logged-in", ());
+    }
+    Ok(check.email.to_lowercase())
+}
+
+/// Asks the LTR's login (`Server::test_login`) whether it is running and still knows this launcher, for administrators
+/// only: "off", "login" or "up" (`AppState::test_login`). Its realms are kept in its session file.
+#[tauri::command]
+async fn test_login_refresh(state: State<'_, AppState>) -> Result<&'static str, String> {
+    let answer = match Server::test_login() {
+        Some(server) if state.admin.load(Ordering::SeqCst) && api::port_open(&server.address, server.rest_port).await => {
+            match Session::load_test() {
+                None => "login",
+                Some(mut session) => match api::Api::new(&server).await {
+                    Err(_) => "off",
+                    Ok(api) => match api.launcher_login(&session.token).await {
+                        Ok(login) => {
+                            if session.realms != login.realms || session.game_accounts != login.account_names() {
+                                session.realms = login.realms.clone();
+                                session.game_accounts = login.account_names();
+                                let _ = session.save_test();
+                            }
+                            "up"
+                        }
+                        Err(e) if e == "expired" => {
+                            Session::clear_test();
+                            "login"
+                        }
+                        Err(_) => "off",
+                    },
+                },
+            }
+        }
+        _ => "off",
+    };
+    *state.test_login.lock().unwrap() = answer;
+    Ok(answer)
+}
+
 #[tauri::command]
 async fn logout(state: State<'_, AppState>) -> Result<(), String> {
     if let Some(s) = Session::load() {
@@ -453,8 +565,15 @@ async fn logout(state: State<'_, AppState>) -> Result<(), String> {
             api.forget(&s.token).await;
         }
     }
+    if let (Some(s), Some(server)) = (Session::load_test(), Server::test_login()) {
+        if let Ok(api) = api::Api::new(&server).await {
+            api.forget(&s.token).await;
+        }
+    }
     Session::clear();
+    Session::clear_test();
     state.admin.store(false, Ordering::SeqCst);
+    *state.test_login.lock().unwrap() = "off";
     Ok(())
 }
 
@@ -639,7 +758,7 @@ async fn play(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> 
         return Err(t("already_running").into());
     }
     let ready = state.settings.lock().unwrap().clone();
-    let ready = chosen_realm(&ready).is_none_or(|(realm, first)| installs::status(&ready, realm, first) == installs::Status::Ready);
+    let ready = chosen_realm(&ready, test_up(&state)).is_none_or(|(realm, first)| installs::status(&ready, realm, first) == installs::Status::Ready);
     if !ready || state.installing.load(Ordering::SeqCst) {
         state.playing.store(false, Ordering::SeqCst);
         return Err(t("not_installed").into());
@@ -655,10 +774,17 @@ async fn start(app: &AppHandle, settings: Settings) -> Result<(), String> {
     if !settings.game_found() {
         return Err(t("game_not_found").into());
     }
-    let session = Session::load().ok_or(t("login_first"))?;
+    // an LTR realm: play_settings put the LTR's login server in settings.server; its session is its own
+    let test = settings.realm_login == api::TEST_LOGIN && Server::test_login().is_some_and(|s| s.address == settings.server.address);
+    let session = if test { Session::load_test() } else { Session::load() }.ok_or(t("login_first"))?;
     emit(app, "step", t("step_connecting"));
     let api = api::Api::new(&settings.server).await?;
     let login = match api.launcher_login(&session.token).await {
+        Err(e) if e == "expired" && test => {
+            Session::clear_test();
+            *app.state::<AppState>().test_login.lock().unwrap() = "login";
+            return Err(t("session_expired").into());
+        }
         Err(e) if e == "expired" => {
             Session::clear();
             app.state::<AppState>().admin.store(false, Ordering::SeqCst);
@@ -666,7 +792,9 @@ async fn start(app: &AppHandle, settings: Settings) -> Result<(), String> {
         }
         other => other?,
     };
-    remember_login(&app.state::<AppState>(), &login);
+    if !test {
+        remember_login(&app.state::<AppState>(), &login);
+    }
 
     emit(app, "step", t("step_preparing"));
     let s = settings.clone();
@@ -814,9 +942,10 @@ pub fn run() {
             installing: AtomicBool::new(false),
             stop_install: AtomicBool::new(false),
             admin: AtomicBool::new(Session::load().is_some_and(|s| s.admin)),
+            test_login: Mutex::new("off"),
         })
         .invoke_handler(tauri::generate_handler![
-            get_state, save_settings, set_language, detect_locale, games, set_game, set_realm, install_info, install_realm, install_stop, find_game, open_battle_net, show_login, login, logout, quit, server_status, news, patch_notes, set_game_account, checks, repair, play,
+            get_state, save_settings, set_language, detect_locale, games, set_game, set_realm, install_info, install_realm, install_stop, find_game, open_battle_net, show_login, show_test_login, test_login_refresh, login, logout, quit, server_status, news, patch_notes, set_game_account, checks, repair, play,
             addons_installed, addons_catalog, addon_install, addon_remove,
             addons_cf_status, addons_cf_search, addons_cf_featured, addons_cf_mod,
             bots::bots_hardware, bots::bots_catalog, bots::bots_status, bots::bots_enable, bots::bots_disable,
