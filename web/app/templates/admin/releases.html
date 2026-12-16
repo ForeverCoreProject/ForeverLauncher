@@ -27,8 +27,8 @@
       <h2>Applications</h2>
       {% if not apps %}<p class="empty">No Argo CD applications here: this cluster has no Argo CD, or the page may not read it.</p>{% else %}
       <table class="grid">
-        <thead><tr><th>Application</th><th>In git</th><th>Health</th></tr></thead>
-        <tbody>{% for a in apps %}<tr><td><b>{{ a.name }}</b></td><td><i class="dot {{ 'running' if a.sync == 'Synced' else 'starting' }}"></i>{{ a.sync }}</td><td><i class="dot {{ 'running' if a.health == 'Healthy' else 'starting' if a.health == 'Progressing' else 'stopped' }}"></i>{{ a.health }}</td></tr>{% endfor %}</tbody>
+        <thead><tr><th>Application</th><th>In git</th><th>Health</th><th></th></tr></thead>
+        <tbody>{% for a in apps %}<tr><td><b>{{ a.name }}</b></td><td><i class="dot {{ 'running' if a.sync == 'Synced' else 'starting' }}"></i>{{ a.sync }}</td><td><i class="dot {{ 'running' if a.health == 'Healthy' else 'starting' if a.health == 'Progressing' else 'stopped' }}"></i>{{ a.health }}</td><td class="end">{% if a.sync != 'Synced' %}<form method="post" action="/releases/sync"><input type="hidden" name="csrf" value="{{ session.csrf }}"><input type="hidden" name="application" value="{{ a.name }}"><button class="btn small primary">Sync</button></form>{% endif %}</td></tr>{% endfor %}</tbody>
       </table>
       {% endif %}
     </section>

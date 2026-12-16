@@ -1,10 +1,12 @@
 """The admin page (app.admin_site): sign-in through bnetserver with an authenticator, run-time actions, Kargo promotions."""
 import asyncio
+import base64
 import json
 import re
 
 import httpx
 import pytest
+import yaml
 from fastapi.testclient import TestClient
 
 from app import admin
@@ -461,3 +463,100 @@ def test_a_server_that_does_not_answer_is_said_so_in_english(client, fakes, monk
     monkeypatch.setattr(core, 'soap_command', down)
     r = client.post('/realms/wow-forever-live/world-normal/announce', data={'csrf': csrf(client), 'text': 'hi'})
     assert 'does not answer' in r.text and 'injoignable' not in r.text
+
+
+# ---------------- settings ----------------
+
+class FakeGitHub:
+    def __init__(self, files):
+        self.files, self.calls, self.pulls = dict(files), [], []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.calls.append((request.method, request.url.path))
+        path = request.url.path.removeprefix('/repos/blairham/ForeverSite')
+        if request.method == 'GET' and path.startswith('/contents/'):
+            text = self.files.get(path.removeprefix('/contents/'))
+            if text is None:
+                return httpx.Response(404, json={'message': 'Not Found'})
+            return httpx.Response(200, json={'content': base64.b64encode(text.encode()).decode(), 'sha': 'blob-' + path[-20:]})
+        if path == '/git/ref/heads/main':
+            return httpx.Response(200, json={'object': {'sha': 'abc'}})
+        if path == '/git/refs':
+            return httpx.Response(201, json={})
+        if request.method == 'PUT':
+            body = json.loads(request.content)
+            self.files[path.removeprefix('/contents/')] = base64.b64decode(body['content']).decode()
+            return httpx.Response(201, json={})
+        if path == '/pulls':
+            self.pulls.append(json.loads(request.content))
+            return httpx.Response(201, json={'html_url': 'https://github.com/blairham/ForeverSite/pull/9'})
+        return httpx.Response(404, json={'message': 'no'})
+
+
+STUB = 'apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: {n}\n  namespace: wow-forever-live\ndata: {{}}\n'
+
+
+@pytest.fixture
+def github(fakes, monkeypatch):
+    hub = FakeGitHub({'settings/wow-forever-live-normal/forever-env.yaml': STUB.format(n='forever-env-normal'),
+                      'settings/wow-forever-live-normal/overrides.yaml': STUB.format(n='overrides-normal')})
+    monkeypatch.setattr(site.admin_settings, 'REPO', 'blairham/ForeverSite')
+    monkeypatch.setattr(site.admin_settings, 'TOKEN', 't')
+    monkeypatch.setattr(site.admin_settings, 'transport', httpx.MockTransport(hub))
+    real = fakes.k8s
+
+    def k8s(request):
+        if '/configmaps/overrides-normal' in request.url.path:
+            return httpx.Response(200, json={'data': {'worldserver.conf': '# kept comment\nRate.XP.Kill = 2\nBots.Size = High\n'}})
+        if '/configmaps/forever-env-normal' in request.url.path:
+            return httpx.Response(200, json={'data': {'REALM_NAME': 'Forever', 'REALM_ID': '70', 'CHARACTERS_DB': 'characters',
+                                                      'BOT_BRIDGE': '1', 'BOT_BRIDGE_MODEL': 'gemma4:12b'}})
+        return real(request)
+    monkeypatch.setattr(admin, 'k8s_transport', httpx.MockTransport(k8s))
+    return hub
+
+
+def test_settings_show_what_runs_now(client, github):
+    sign_in(client)
+    page = client.get('/settings', params={'realm': 'wow-forever-live/world-normal'}).text
+    assert 'value="gemma4:12b"' in page and 'name="Rate.XP.Kill" value="2.0"' in page and 'wow-forever-live-normal' in page
+
+
+def test_a_settings_change_is_a_pull_request_on_the_site_repo_and_nothing_in_the_cluster(client, fakes, github):
+    sign_in(client)
+    form = {'csrf': csrf(client), 'realm': 'wow-forever-live/world-normal', 'Rate.XP.Kill': '3', 'BOT_BRIDGE': 'on',
+            'BOT_BRIDGE_MODEL': 'gemma4:27b', 'Playerbot.World.Enable': 'on', 'AuctionHouseBot.Seller.Enabled': 'on', 'MMAP_PATHFINDING': ''}
+    r = client.post('/settings', data=form)
+    assert 'Pull request opened' in r.text and 'pull/9' in r.text
+    env = yaml.safe_load(github.files['settings/wow-forever-live-normal/forever-env.yaml'])
+    assert env['metadata'] == {'name': 'forever-env-normal', 'namespace': 'wow-forever-live'}
+    assert env['data'] == {'BOT_BRIDGE_MODEL': 'gemma4:27b'}
+    conf = yaml.safe_load(github.files['settings/wow-forever-live-normal/overrides.yaml'])['data']['worldserver.conf']
+    assert conf == '# kept comment\nRate.XP.Kill = 3\nBots.Size = High\n', 'the first change starts from what runs now'
+    assert github.pulls[0]['base'] == 'main' and 'Experience from kills 3' in github.pulls[0]['title']
+    assert not [c for c in fakes.k8s_calls if c[0] != 'GET'] and site.recent[-1]['action'] == 'settings'
+
+
+def test_a_bad_setting_opens_nothing(client, github):
+    sign_in(client)
+    for bad in ({'Rate.XP.Kill': '999'}, {'Rate.XP.Kill': 'lots'}, {'BOT_BRIDGE_MODEL': 'a b'}, {}):
+        client.post('/settings', data={'csrf': csrf(client), 'realm': 'wow-forever-live/world-normal', 'BOT_BRIDGE': 'on',
+                                       'Playerbot.World.Enable': 'on', 'AuctionHouseBot.Seller.Enabled': 'on', **bad})
+    assert not github.pulls
+
+
+def test_without_a_token_settings_are_shown_and_never_changed(client, github, monkeypatch):
+    monkeypatch.setattr(site.admin_settings, 'TOKEN', '')
+    sign_in(client)
+    assert 'not set up here' in client.get('/settings').text
+    client.post('/settings', data={'csrf': csrf(client), 'realm': 'wow-forever-live/world-normal', 'Rate.XP.Kill': '3'})
+    assert not github.calls
+
+
+def test_sync_asks_argo_cd_for_one_application(client, fakes):
+    sign_in(client)
+    client.post('/releases/sync', data={'csrf': csrf(client), 'application': 'wow-forever-live-normal'})
+    client.post('/releases/sync', data={'csrf': csrf(client), 'application': '../x'})
+    patches = [(c[1], json.loads(c[2])) for c in fakes.k8s_calls if c[0] == 'PATCH']
+    assert patches == [('/apis/argoproj.io/v1alpha1/namespaces/argocd/applications/wow-forever-live-normal',
+                        {'operation': {'initiatedBy': {'username': 'admin page: admin@example.com'}, 'sync': {'prune': True}}})]

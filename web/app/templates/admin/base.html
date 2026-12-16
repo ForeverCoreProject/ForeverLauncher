@@ -14,7 +14,7 @@
   <header class="topbar">
     <a class="brand" href="/"><img src="/static/admin/logo.svg" alt=""><strong>FOREVER</strong><span>ADMIN</span></a>
     <nav class="tabs" aria-label="Admin">
-      {% for key, url, label in [('realms', '/', 'Realms'), ('players', '/players', 'Players'), ('accounts', '/accounts', 'Accounts'), ('releases', '/releases', 'Releases'), ('console', '/console', 'Console'), ('activity', '/activity', 'Activity')] %}
+      {% for key, url, label in [('realms', '/', 'Realms'), ('players', '/players', 'Players'), ('accounts', '/accounts', 'Accounts'), ('releases', '/releases', 'Releases'), ('settings', '/settings', 'Settings'), ('console', '/console', 'Console'), ('activity', '/activity', 'Activity')] %}
       <a class="tab{% if tab == key %} on{% endif %}" href="{{ url }}"{% if tab == key %} aria-current="page"{% endif %}>{{ label }}</a>
       {% endfor %}
     </nav>

@@ -42,6 +42,10 @@ spec:
               valueFrom: { secretKeyRef: { name: forever-secrets, key: DB_PASSWORD } }
             - name: SOAP_PASSWORD
               valueFrom: { secretKeyRef: { name: forever-web-secrets, key: SOAP_PASSWORD } }
+            # the Settings tab's pull requests on the site repo (SETTINGS_REPO, set by the deployment); optional: without
+            # it the tab only shows the settings
+            - name: GITHUB_TOKEN
+              valueFrom: { secretKeyRef: { name: forever-admin-github, key: token, optional: true } }
           ports: [{ name: http, containerPort: 8001 }]
           readinessProbe: { httpGet: { path: /healthz, port: http }, periodSeconds: 10 }
           securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }

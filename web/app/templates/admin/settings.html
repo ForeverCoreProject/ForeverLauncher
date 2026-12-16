@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="stage with-side two">
+  <aside class="side" aria-label="Realms">
+    {% for group in realms|groupby('group') %}
+    <h2 class="label">{{ group.grouper|replace('wow-forever-', '')|upper }}</h2>
+    {% for r in group.list %}<a class="side-item{% if realm and r.key == realm.key %} on{% endif %}" href="/settings?realm={{ r.key|urlencode }}">{{ r.realm }}</a>{% endfor %}
+    {% endfor %}
+  </aside>
+  <main class="main">
+    <header class="page-head"><h1>Settings{% if realm %}: {{ realm.realm }}{% endif %}</h1>
+      <p>A change opens a pull request on {{ repo or 'the site repo' }}. Once it is merged, sync <code>{{ app_name }}</code> under Releases and restart the realm.</p></header>
+    {% if session.last_pr %}<section class="notice"><p>Your last change: <a href="{{ session.last_pr }}" target="_blank" rel="noopener noreferrer">its pull request</a>.</p></section>{% endif %}
+    {% if not enabled %}<section class="notice"><p>Changing settings is not set up here: the page needs <code>SETTINGS_REPO</code> and a <code>GITHUB_TOKEN</code>. These are the values running now.</p></section>{% endif %}
+    {% if error %}<section class="card"><p class="empty">{{ error }}</p></section>{% elif realm %}
+    <form method="post" action="/settings" class="settings">
+      <input type="hidden" name="csrf" value="{{ session.csrf }}"><input type="hidden" name="realm" value="{{ realm.key }}">
+      {% for g in groups %}
+      <section class="card">
+        <h2>{{ g.title }}</h2>
+        {% for s in g.settings %}
+        <label class="setting">
+          <span>{{ s.label }}<small>{{ s.key }}{% if not s.set %} · default{% endif %}</small></span>
+          {% if s.type == 'bool' %}<input type="checkbox" name="{{ s.key }}"{% if s.value %} checked{% endif %}{% if not enabled %} disabled{% endif %}>
+          {% elif s.type in ('int', 'float') %}<input type="number" name="{{ s.key }}" value="{{ s.value }}" step="{{ 1 if s.type == 'int' else 0.1 }}"{% if s.min is not none %} min="{{ s.min }}"{% endif %}{% if s.max is not none %} max="{{ s.max }}"{% endif %}{% if not enabled %} disabled{% endif %}>
+          {% else %}<input name="{{ s.key }}" value="{{ s.value }}"{% if not enabled %} disabled{% endif %}>{% endif %}
+        </label>
+        {% endfor %}
+      </section>
+      {% endfor %}
+      {% if enabled %}<div><button class="btn primary">Open a pull request</button></div>{% endif %}
+    </form>
+    {% endif %}
+  </main>
+</div>
+{% endblock %}

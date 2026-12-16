@@ -49,9 +49,17 @@ announce on a realm, and promote a release through Kargo (a `Promotion`, which c
 confirmation while players are online). It never applies manifests, so Argo CD has nothing to undo.
 
 Its Roles name your namespaces, so your kustomization adds them (ForeverDeploy's `k8s/admin` does):
-`get`/`list`/`patch` deployments, `get`/`list` pods and `get` configmaps in each realm group; `get`/`list` applications
-in `argocd`; `get`/`list` stages and freights, `promote` stages (Kargo's own
+`get`/`list`/`patch` deployments, `get`/`list` pods and `get` configmaps in each realm group; `get`/`list`/`patch` applications in `argocd`
+(`patch`: the Sync button); `get`/`list` stages and freights, `promote` stages (Kargo's own
 right, which its webhook checks) and `create` promotions in the Kargo project.
+
+**Settings** are changed through pull requests on the deployment's site repo, never in the cluster: the page reads a
+realm's settings from its ConfigMaps and opens a pull request on `SETTINGS_REPO` (owner/name) that edits
+`settings/<group>-<ruleset>/forever-env.yaml` or `overrides.yaml` (ForeverDeploy's `make gitops` makes them and names
+them in the realm's overlay). It needs the Secret `forever-admin-github` (key `token`): a fine-grained GitHub token for
+that repository alone with Contents and Pull requests read and write. Without it the tab shows the settings and
+changes nothing. The Releases tab's Sync button applies a merged change (Argo CD's own sync), and a restart makes the
+realm read it.
 
 There is no Ingress yet: a password and an authenticator code must not cross the internet without HTTPS. Reach it with
 `kubectl port-forward -n <login namespace> svc/forever-admin 8001` and open http://localhost:8001. With a domain and

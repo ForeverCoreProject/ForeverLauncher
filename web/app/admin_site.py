@@ -34,6 +34,8 @@ from fastapi.templating import Jinja2Templates
 
 from . import accounts, admin
 from . import admin_orders as orders
+from . import admin_settings
+from . import settings as known_settings
 from . import main as core
 
 log = logging.getLogger('forever-admin')
@@ -73,6 +75,7 @@ class Session:
     seen: float
     flash: tuple[str, str] | None = None    # ('ok' | 'ko', text): what the last action did, shown once
     checked: float = 0    # when its level was last read
+    last_pr: str = ''    # the pull request its last settings change opened
     console: deque = field(default_factory=lambda: deque(maxlen=CONSOLE_KEPT))    # this session's commands and answers
 
 
@@ -800,6 +803,82 @@ async def account_level(request: Request, csrf: str = Form(''), account: int = F
         return back(found, to=accounts_url(q), error=str(ex))
     audit(found.email, 'set level', target, level=security, realm=realm)
     return back(found, to=accounts_url(q), message=f'{target} is now: {orders.LEVELS[security].lower()}.')
+
+
+# ---------------- settings ----------------
+
+async def realm_configmaps(group: str, world: str) -> tuple[dict, dict]:
+    ruleset = world.removeprefix('world-')
+    return (await admin.k8s('GET', f'/api/v1/namespaces/{group}/configmaps/forever-env-{ruleset}'),
+            await admin.k8s('GET', f'/api/v1/namespaces/{group}/configmaps/overrides-{ruleset}'))
+
+
+@app.get('/settings', response_class=HTMLResponse)
+async def settings_page(request: Request, realm: str = ''):
+    found = await signed_in(request)
+    if not found:
+        return RedirectResponse('/sign-in', status_code=303)
+    all_realms = [{**r, 'key': f"{r['group']}/{r['name']}"} for r in await realms()]
+    chosen = next((r for r in all_realms if r['key'] == realm), all_realms[0] if all_realms else None)
+    groups, error = [], ''
+    if chosen:
+        try:
+            groups = admin_settings.current(*await realm_configmaps(chosen['group'], chosen['name']))
+        except admin.K8sError as ex:
+            error = f'The settings cannot be read: {ex}'
+    return view(request, 'settings.html', 'settings', found, realms=all_realms, realm=chosen, groups=groups, error=error,
+                enabled=admin_settings.enabled(), repo=admin_settings.REPO,
+                app_name=admin_settings.app_of(chosen['group'], chosen['name']) if chosen else '')
+
+
+@app.post('/settings')
+async def propose_settings(request: Request):
+    form = dict(await request.form())
+    found = await acting(request, str(form.get('csrf', '')))
+    if not found:
+        return RedirectResponse('/sign-in', status_code=303)
+    realm = str(form.get('realm', ''))
+    group, _, name = realm.partition('/')
+    to = '/settings?' + str(httpx.QueryParams({'realm': realm}))
+    if not valid_realm(group, name):
+        return back(found, to='/settings', error='No such realm.')
+    if not admin_settings.enabled():
+        return back(found, to=to, error='Changes need SETTINGS_REPO and GITHUB_TOKEN: see the README.')
+    world = next((r for r in await realms() if r['group'] == group and r['name'] == name), None)
+    app_name = admin_settings.app_of(group, name)
+    try:
+        env_cm, overrides_cm = await realm_configmaps(group, name)
+        changes = admin_settings.wanted({k: str(v) for k, v in form.items()}, admin_settings.current(env_cm, overrides_cm))
+        if not changes:
+            return back(found, to=to, error='Nothing was changed.')
+        url = await admin_settings.propose(app_name, world['realm'] if world else name, found.email, changes,
+                                           (overrides_cm.get('data') or {}).get(known_settings.OVERRIDES_KEY, ''))
+    except known_settings.Invalid as ex:
+        return back(found, to=to, error=f'{admin_settings.LABELS.get(ex.key, ex.key)}: {ex.reason.replace("_", " ")}.')
+    except (admin.K8sError, admin_settings.Failed) as ex:
+        audit(found.email, 'settings', app_name, 'failed', reason=str(ex))
+        return back(found, to=to, error=str(ex))
+    audit(found.email, 'settings', app_name, text=', '.join(f'{k}={v}' for k, v in changes.items()), pull_request=url)
+    found.last_pr = url
+    return back(found, to=to, message='Pull request opened. Merge it, sync the application, then restart the realm.')
+
+
+@app.post('/releases/sync')
+async def sync_application(request: Request, csrf: str = Form(''), application: str = Form('')):
+    """Argo CD applies what is in git for one application: what its own Sync button does."""
+    found = await acting(request, csrf)
+    if not found:
+        return RedirectResponse('/sign-in', status_code=303)
+    if not NAME_RE.match(application):
+        return back(found, to='/releases', error='No such application.')
+    body = {'operation': {'initiatedBy': {'username': f'admin page: {found.email.lower()}'}, 'sync': {'prune': True}}}
+    try:
+        await admin.k8s('PATCH', f'/apis/argoproj.io/v1alpha1/namespaces/{ARGOCD_NAMESPACE}/applications/{application}', json=body)
+    except admin.K8sError as ex:
+        audit(found.email, 'sync', application, 'failed', reason=str(ex))
+        return back(found, to='/releases', error=f'Not synced: {ex}')
+    audit(found.email, 'sync', application)
+    return back(found, to='/releases', message=f'{application} is syncing.')
 
 
 # ---------------- console ----------------

@@ -143,6 +143,12 @@ input:focus, select:focus { outline: none; border-color: var(--blue); box-shadow
 .mono, pre { font-family: ui-monospace, "JetBrains Mono", "Cascadia Mono", monospace; }
 pre { margin: 10px 0 0; font-size: 12.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; color: #c9cede; max-height: 420px; overflow: auto; }
 
+.stage.with-side.two { grid-template-columns: 232px minmax(0, 1fr); }
+.settings { display: grid; gap: 16px; }
+.setting { display: grid; grid-template-columns: minmax(0, 1fr) 180px; align-items: center; gap: 16px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; color: var(--text); }
+.card h2 + .setting { border-top: 0; }
+.setting input[type="checkbox"] { justify-self: end; width: 20px; height: 20px; accent-color: var(--button); }
+
 /* dialogs and the result of an action */
 dialog { width: min(440px, calc(100vw - 32px)); padding: 24px; color: var(--text); background: var(--slate-2); border: 1px solid var(--line-2); border-radius: 8px; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6); }
 dialog::backdrop { background: rgba(8, 9, 12, 0.7); }
