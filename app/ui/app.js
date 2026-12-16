@@ -346,6 +346,8 @@ function dropdown(box, items, onPick) {
     closeDropdowns();
     if (opening) { menu.hidden = false; box.classList.add('open'); }
   });
+  // rebuilt while open (a refresh in the background): it stays open
+  if (box.classList.contains('open')) menu.hidden = false;
   box.replaceChildren(button, menu);
 }
 function closeDropdowns() {
@@ -419,8 +421,8 @@ function realmChoices(realms, chosen) {
     on: sameRealm(r, chosen),
   });
   const test = realms.filter(isTest).map(choice);
-  // the LTR is running but this launcher has not logged in to it yet (administrators only)
-  if (state.testLogin === 'login') test.push({ value: { testLogin: true }, label: t('testLoginChoice') });
+  // the LTR is running but this launcher has not logged in to it yet (administrators only): choosing it opens its login
+  if (state.testLogin === 'login') test.push({ value: { testLogin: true }, label: realmLabel({ name: 'LTR' }) });
   const live = realms.filter((r) => !isTest(r)).map(choice);
   return test.length && live.length ? [...test, { divider: true }, ...live] : [...test, ...live];
 }
