@@ -14,12 +14,15 @@
   --warn: #f0b54a;
   --ko: #ef6b6b;
   --radius: 6px;
+  --titlebar: 0px;
   --font: "Inter", system-ui, -apple-system, "Segoe UI", "Cantarell", "Noto Sans", sans-serif;
   --thumb: rgba(255, 255, 255, 0.18);
   --thumb-hover: rgba(255, 255, 255, 0.32);
   /* dark form controls and scroll bars from the webview itself (WebView2, WebKit) */
   color-scheme: dark;
 }
+/* macOS: the window's buttons sit on the page, above the top bar (app.js, tauri.conf.json titleBarStyle) */
+:root.mac { --titlebar: 26px; }
 * { box-sizing: border-box; }
 
 /* Scroll bars: a thin rounded thumb on a clear track, instead of the system's light bar with arrow buttons.
@@ -86,21 +89,15 @@ a:hover { text-decoration: underline; }
 
 /* ------------------------------------------------------------------ top bar */
 .topbar {
-  position: fixed; top: 0; left: 0; right: 0; height: 64px; z-index: 5;
+  position: fixed; top: 0; left: 0; right: 0; height: calc(64px + var(--titlebar)); z-index: 5;
   display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
-  padding: 0 22px;
+  padding: var(--titlebar) 22px 0;
 }
 .topbar > .top-left { grid-column: 1; justify-self: start; display: flex; align-items: center; gap: 26px; }
 .tabs { display: flex; gap: 4px; padding: 3px; border-radius: 999px; background: rgba(0, 0, 0, 0.45); border: 1px solid var(--line); backdrop-filter: blur(8px); }
 .tab { white-space: nowrap; font: 600 12.5px var(--font); color: var(--muted); background: transparent; border: 0; border-radius: 999px; padding: 5px 14px; cursor: pointer; transition: background 0.15s, color 0.15s; }
 .tab:hover { color: var(--text); }
 .tab.on { color: #fff; background: var(--blue); }
-.top-logo { display: grid; line-height: 1; text-decoration: none; filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.6)); }
-.top-logo strong {
-  font: 700 30px/1 Georgia, "Times New Roman", serif; letter-spacing: 0.12em;
-  background: linear-gradient(180deg, #fff3cf, #f1c45b 55%, #b8822a); -webkit-background-clip: text; background-clip: text; color: transparent;
-}
-.top-logo small { white-space: nowrap; margin-top: 5px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.22em; text-transform: uppercase; color: rgba(255, 255, 255, 0.7); }
 .status {
   grid-column: 2; white-space: nowrap;
   display: inline-flex; align-items: center; gap: 8px;
@@ -113,19 +110,15 @@ a:hover { text-decoration: underline; }
 .status[data-state="partial"] .dot { background: var(--warn); box-shadow: 0 0 10px var(--warn); }
 .status[data-state="offline"] .dot { background: var(--ko); }
 .top-actions { grid-column: 3; justify-self: end; display: flex; align-items: center; gap: 10px; }
-.account { display: flex; align-items: center; gap: 10px; }
 .avatar {
   width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
   font-weight: 700; color: #fff; background: linear-gradient(160deg, var(--teal), #123245);
   border: 2px solid rgba(241, 196, 91, 0.7);
 }
-.account-text { display: grid; line-height: 1.2; }
-.account-text strong { font-size: 13px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.account-text .online { font-size: 11.5px; color: var(--ok); font-weight: 600; }
 
 /* ------------------------------------------------------------------ setup banner */
 .banner {
-  position: fixed; top: 72px; left: 50%; transform: translateX(-50%); z-index: 4;
+  position: fixed; top: calc(72px + var(--titlebar)); left: 50%; transform: translateX(-50%); z-index: 4;
   width: min(640px, calc(100% - 440px));
   display: flex; align-items: center; gap: 14px; padding: 12px 16px;
   border-radius: var(--radius);
@@ -143,11 +136,9 @@ a:hover { text-decoration: underline; }
 #update-now[hidden] { display: none; }
 
 /* ------------------------------------------------------------------ stage */
-.stage { position: fixed; inset: 64px 0 0 0; }
+.stage { position: fixed; inset: calc(64px + var(--titlebar)) 0 0 0; }
 .view { position: absolute; inset: 0; padding: 0 48px 40px; animation: fade 0.35s ease; }
 @keyframes fade { from { opacity: 0; transform: translateY(6px); } }
-/* login: glass card on the right */
-.view-login { display: flex; align-items: center; justify-content: flex-end; padding-bottom: 48px; }
 .card {
   width: 380px; padding: 28px 28px 22px;
   background: var(--glass); border: 1px solid var(--line); border-radius: 10px;
@@ -403,17 +394,11 @@ legend { padding: 0; margin-bottom: 6px; font-size: 11px; font-weight: 700; colo
 .check[data-ok="false"] .ico { background: var(--warn); box-shadow: 0 0 8px var(--warn); }
 .check p { margin: 0; color: var(--muted); }
 #repair { justify-self: start; }
-.advanced { margin-top: 20px; }
-.advanced summary { cursor: pointer; color: var(--muted); margin-bottom: 10px; font-size: 13px; }
-.advanced label { margin-bottom: 10px; }
 #game-dir-state { margin: -4px 0 0; }
 #game-dir-state.ok { color: var(--ok); }
 #game-dir-state.ko { color: var(--warn); }
 
 .toast { position: fixed; z-index: 20; left: 50%; top: 76px; transform: translateX(-50%); max-width: 80%; padding: 10px 16px; border-radius: 6px; background: rgba(18, 24, 46, 0.95); border: 1px solid var(--line-2); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); animation: fade 0.2s; font-weight: 500; }
-
-#logout { white-space: nowrap; }
-@media (max-width: 1240px) { .account-text { display: none; } }
 
 /* short windows: the news thumbnails and the crest make room */
 @media (max-height: 720px) {
@@ -428,13 +413,10 @@ legend { padding: 0; margin-bottom: 6px; font-size: 11px; font-weight: 700; colo
   .view { padding: 0 24px 28px; }
   .news-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .news-card:nth-child(n + 3) { display: none; }
-  .account-text { display: none; }
   .tiers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .srv-controls, .srv-grid { grid-template-columns: 1fr; }
   .srv-set-field { grid-template-columns: minmax(0, 1fr) 160px auto; }
-  .top-logo small { display: none; }
-  .top-logo strong { font-size: 24px; }
-}
+  }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
 /* ------------------------------------------------------------------ addons (a table, CurseForge-like) */
@@ -821,3 +803,65 @@ body { background: var(--slate); }
 /* nothing to list: the empty message takes the whole width */
 .patch-body:has(.patch-index:empty) { grid-template-columns: 1fr; }
 .patch-body:has(.patch-index:empty) .patch-index { display: none; }
+
+/* Battle.net's two top-bar menus: the launcher's on its logo, the account's on the avatar */
+.dropdown.bar-menu { width: auto; }
+.bar-menu .dropdown-button { width: auto; gap: 10px; height: 46px; padding: 5px 10px 5px 12px; background: transparent; }
+.bar-menu .avatar { flex: none; overflow: visible; }
+.bar-menu.open .dropdown-button { border-color: transparent; }
+.bar-menu .dropdown-button:hover, .bar-menu.open .dropdown-button { background: rgba(255, 255, 255, 0.08); }
+.bar-menu .dropdown-menu { right: auto; top: calc(100% + 6px); bottom: auto; width: 250px; max-height: none; padding: 6px; background: #1b1d23; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 4px; }
+/* the account's opens to the left, from the window's right edge */
+.bar-menu.account .dropdown-menu { left: auto; right: 0; }
+#launcher-menu { margin-left: -12px; }
+#launcher-menu img { width: 32px; height: 32px; }
+.bar-menu hr { margin: 6px 2px; border: 0; border-top: 1px solid rgba(255, 255, 255, 0.14); }
+.account-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 4px 6px 12px; }
+.account-head > div { display: grid; gap: 4px; min-width: 0; }
+.account-head strong { font-size: 15px; font-weight: 600; color: #9fd0ff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-head .tag { font-weight: 400; color: #e6e7ea; }
+.account-head small { font-size: 12px; color: var(--muted); }
+.bar-menu .dropdown-item { display: flex; align-items: center; gap: 12px; padding: 9px 12px; }
+.bar-menu .dropdown-item svg { flex: none; color: #c3c7d1; }
+.bar-menu .dropdown-item .out { margin-left: auto; color: var(--muted); }
+.bar-menu .dropdown-item[hidden] { display: none; }
+
+/* Battle.net's tick box and information mark (login and install windows) */
+.keep input, .tick input {
+  appearance: none; width: 20px; height: 20px; margin: 0; flex: none; cursor: pointer;
+  border: 1.5px solid rgba(255, 255, 255, 0.5); border-radius: 4px; background: transparent center / 14px no-repeat;
+}
+.keep input:checked, .tick input:checked { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3.2 3.2L13 4.8' fill='none' stroke='%233d8bfd' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+.keep input:focus-visible, .tick input:focus-visible { outline: 2px solid #3d8bfd; outline-offset: 2px; }
+.info { width: 18px; height: 18px; display: grid; place-items: center; border: 1.5px solid rgba(255, 255, 255, 0.6); border-radius: 50%; font: 700 11px/1 Georgia, serif; color: rgba(255, 255, 255, 0.8); cursor: help; }
+
+/* installing the game for a realm, as Battle.net's window: the scene on the left, the choices on the right */
+.install-back { position: fixed; inset: 0; z-index: 9; display: grid; place-items: center; background: rgba(8, 9, 13, 0.6); }
+.install-back[hidden] { display: none; }
+.install { width: min(824px, calc(100vw - 48px)); height: min(503px, calc(100vh - 60px)); display: grid; grid-template-columns: 244px minmax(0, 1fr); overflow: hidden; background: #15181f; border-radius: 10px; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.12); }
+.install-art { background: url("art/scene-kingdom.svg") 62% center / cover; text-align: center; padding-top: 22px; }
+.install-art img { width: 150px; filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.6)); }
+.install-body { position: relative; display: flex; flex-direction: column; padding: 32px 30px 22px; font-size: 14px; color: #c9ccd4; overflow-y: auto; }
+.install-body > .icon-btn { position: absolute; top: 10px; right: 10px; }
+.install h2 { margin: 0 24px 22px 0; font-size: 23px; font-weight: 800; color: #fff; }
+.install h3 { margin: 0 0 8px; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #fff; }
+.install-dir { margin: 0; padding: 8px 11px; font-size: 13.5px; background: #24262e; border-radius: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text; }
+.install-shared { display: flex; align-items: center; gap: 9px; margin: 9px 0 20px; color: #6fe01f; }
+.install select { width: 260px; margin-bottom: 18px; }
+.tick { display: flex; flex-direction: row; align-items: center; gap: 10px; margin: 0 0 10px; font-size: 14px; font-weight: 400; color: #e6e7ea; cursor: pointer; }
+.tick:has(input:disabled) { opacity: 0.45; cursor: default; }
+.install-choices { display: flex; gap: 10px; margin-top: 18px; }
+#i-none p { margin: 0; line-height: 1.5; }
+.install-error { margin: 12px 0 0; color: #ffb4b4; }
+.install footer { margin-top: auto; padding-top: 16px; display: flex; align-items: center; justify-content: space-between; border-top: 1px solid rgba(255, 255, 255, 0.14); }
+.install footer:not(:has(> :not([hidden]))) { display: none; }
+.install footer .btn { margin-left: auto; min-width: 120px; height: 34px; padding: 0 22px; }
+.install footer strong { color: #e6e7ea; }
+
+/* the bar under Play while it runs */
+.install-progress { width: 100%; display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 4px 8px; margin-top: 8px; font-size: 13px; color: #c9ccd4; }
+.install-progress[hidden] { display: none; }
+.install-progress .bar { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
+.install-progress .bar span { display: block; height: 100%; width: 0; background: #3d8bfd; }
+.install-progress .icon-btn { padding: 4px; font-size: 12px; }
+.install-progress p { grid-column: 1 / -1; margin: 0; font-size: 12.5px; color: #9aa0b3; }

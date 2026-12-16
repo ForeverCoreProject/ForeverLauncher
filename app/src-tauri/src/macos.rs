@@ -63,7 +63,7 @@ pub fn prepare_copy(settings: &Settings, mut progress: impl FnMut(&str)) -> Resu
     let dir = Path::new(&settings.game_dir);
     let copy = dir.join(MAC_COPY_NAME);
     let want = stamp(&original).ok_or_else(|| format!("{} illisible", original.display()))?;
-    let stamp_file = config_dir().join("game-copy.stamp");
+    let stamp_file = config_dir().join(format!("game-copy{}.stamp", crate::installs::suffix(dir)));
     if main_executable(&copy).is_some_and(|e| e.exists()) && std::fs::read_to_string(&stamp_file).ok().as_deref() == Some(want.as_str()) {
         return Ok(copy);
     }
@@ -172,8 +172,8 @@ pub fn spawn(settings: &Settings, copy: &Path) -> Result<(Child, PathBuf), Strin
     let server = &settings.server;
     // the game's Breaking News from the server (keypatch.c overwrites the URL inside the game; empty: Blizzard's)
     let news = crate::patcher::news_url(&server.address).unwrap_or_default();
-    // the realm's IP for the portal name: keypatch.c answers the game's lookups of it, so no hosts entry is needed and
-    // switching realms needs no administrator
+    // the server's IP for the portal name: keypatch.c answers the game's lookups of it, so no hosts entry (and no
+    // administrator) is needed
     let portal_ip = crate::system::server_ip(server)?;
     let child = Command::new("open")
         .args(["-n", "-W"])

@@ -10,6 +10,7 @@ mod dpapi;
 mod game;
 mod games;
 mod i18n;
+mod installs;
 #[cfg(target_os = "macos")]
 mod macos;
 // macOS: no external memory patch (see macos.rs); kept for its tests
@@ -25,7 +26,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 #[cfg(not(target_os = "macos"))]
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 #[cfg(windows)]
 pub use system::admin_setup;
@@ -33,8 +34,29 @@ pub use system::admin_setup;
 struct AppState {
     settings: Mutex<Settings>,
     playing: AtomicBool,
+    /// A realm's install is being made or updated; `stop_install` ends it.
+    installing: AtomicBool,
+    stop_install: AtomicBool,
     /// The logged-in account is a server administrator: the Bots and Server tabs are shown.
     admin: AtomicBool,
+}
+
+/// The realm Play opens, and the login's first one: the one chosen, if the account may enter it, else the first. None before
+/// the login has said, and for a game other than WoW Forever, which has no realms to choose.
+fn chosen_realm(settings: &Settings) -> Option<(u32, u32)> {
+    let realms = Session::load()?.realms;
+    let first = realms.first()?.id;
+    let chosen = realms.iter().find(|r| r.id == settings.realm_id).map_or(first, |r| r.id);
+    (settings.game == games::DEFAULT_ID).then_some((chosen, first))
+}
+
+/// The settings with the game folder of the chosen realm (installs.rs): for what concerns the game as it is played.
+fn play_settings(state: &AppState) -> Settings {
+    let settings = state.settings.lock().unwrap().clone();
+    match chosen_realm(&settings) {
+        Some((realm, _)) => installs::settings_for(&settings, realm),
+        None => settings,
+    }
 }
 
 /// Records that the session is (no longer) an administrator's, in session.json too.
@@ -48,16 +70,28 @@ fn set_admin(state: &AppState, admin: bool) {
     }
 }
 
-/// Remembers what the bnetserver said about this login: whether it is an administrator's, and its game accounts
+/// Remembers what the bnetserver said about this login: whether it is an administrator's, and its game accounts and realms
 /// (kept in session.json for the next start).
 fn remember_login(state: &AppState, login: &api::LauncherLogin) {
     let admin = login.is_admin();
     state.admin.store(admin, Ordering::SeqCst);
     if let Some(mut s) = Session::load() {
         let accounts = login.account_names();
-        if s.admin != admin || s.game_accounts != accounts {
+        if s.admin != admin || s.game_accounts != accounts || s.realms != login.realms {
             s.admin = admin;
+            s.realms = login.realms.clone();
             s.game_accounts = accounts;
+            let _ = s.save();
+        }
+    }
+}
+
+/// Asks the website for the account's BattleTag and keeps it in session.json (the account picker and the header show
+/// it). Best effort: when the website cannot say, the last known tag stays.
+async fn refresh_battle_tag(website: &str, token: &str) {
+    if let Some(tag) = api::battle_tag(website, token).await {
+        if let Some(mut s) = Session::load().filter(|s| s.token == token && s.battle_tag != tag) {
+            s.battle_tag = tag;
             let _ = s.save();
         }
     }
@@ -68,10 +102,14 @@ fn remember_login(state: &AppState, login: &api::LauncherLogin) {
 struct Snapshot {
     settings: Settings,
     email: Option<String>,
+    /// The account's BattleTag ("Name#1234"), if the website gave one: the name players chose at sign-up.
+    battle_tag: Option<String>,
     platform: &'static str,
     version: String,
     /// This build can update itself (it carries the server's update signing key).
     can_update: bool,
+    /// The GitHub repository this build is from (GitHub Actions sets it), for feedback and bug reports.
+    repo: &'static str,
     locales: &'static [&'static str],
     runners: Vec<(String, String)>,
     game_found: bool,
@@ -81,7 +119,14 @@ struct Snapshot {
     games: Vec<games::Game>,
     /// The login's game accounts, for the account picker beside Play.
     game_accounts: Vec<String>,
+    /// The realms the account may enter: with several, each is a choice in the game picker.
+    realms: Vec<api::Realm>,
     playing: bool,
+    /// Whether the chosen realm can be played, must be installed first, or updated (installs.rs).
+    install: installs::Status,
+    /// The chosen realm has a game folder of its own.
+    own_install: bool,
+    installing: bool,
     admin: bool,
 }
 
@@ -100,13 +145,13 @@ fn emit(app: &AppHandle, kind: &'static str, message: impl Into<String>) {
 /// "Hide the launcher while playing": hide the window once the game runs, bring it back when the game closes
 /// or fails, so the player is never left without a visible launcher.
 fn follow_game(app: &AppHandle, kind: &str) {
-    use tauri::Manager;
     let Some(window) = app.get_webview_window("main") else { return };
     match kind {
         "running" if app.state::<AppState>().settings.lock().unwrap().hide_while_playing => {
             let _ = window.hide();
         }
-        "closed" | "error" => {
+        // logged out meanwhile: the login window has its place
+        "closed" | "error" if app.get_webview_window("login").is_none() => {
             if !window.is_visible().unwrap_or(true) {
                 let _ = window.show();
                 let _ = window.set_focus();
@@ -130,17 +175,24 @@ fn runners() -> Vec<(String, String)> {
 #[tauri::command]
 fn get_state(app: AppHandle, state: State<AppState>) -> Snapshot {
     let settings = state.settings.lock().unwrap().clone();
+    let realm = chosen_realm(&settings);
     Snapshot {
+        install: realm.map_or(installs::Status::Ready, |(realm, first)| installs::status(&settings, realm, first)),
+        own_install: realm.is_some_and(|(realm, _)| installs::settings_for(&settings, realm).game_dir != settings.game_dir),
+        installing: state.installing.load(Ordering::SeqCst),
         game_found: settings.game_found(),
         game_version: config::installed_version(std::path::Path::new(&settings.game_dir), &settings.client()),
         games: games::known(),
         email: Session::load().map(|s| s.email),
+        battle_tag: Session::load().map(|s| s.battle_tag).filter(|t| !t.is_empty()),
         game_accounts: Session::load().map(|s| s.game_accounts).unwrap_or_default(),
+        realms: Session::load().map(|s| s.realms).unwrap_or_default(),
         admin: state.admin.load(Ordering::SeqCst),
         platform: if cfg!(windows) { "windows" } else if cfg!(target_os = "macos") { "macos" } else { "linux" },
         // the version launcher.yml stamps on a release (tauri --config), which Cargo.toml does not carry
         version: app.package_info().version.to_string(),
         can_update: update::pubkey().is_some(),
+        repo: option_env!("GITHUB_REPOSITORY").filter(|r| !r.is_empty()).unwrap_or("blairham/ForeverLauncher"),
         locales: config::LOCALES,
         runners: runners(),
         playing: state.playing.load(Ordering::SeqCst),
@@ -155,54 +207,17 @@ fn save_settings(state: State<AppState>, settings: Settings) -> Result<(), Strin
         settings.game = games::DEFAULT_ID.into();
     }
     settings.game_dir = config::resolve_game_dir(&settings.game_dir, &settings.client());
-    if settings.server.portal.is_empty() {
-        settings.server.portal = settings.client().portal;
-    }
-    for realm in std::iter::once(&settings.server).chain(&settings.realms) {
-        if !realm.ca_cert.trim().is_empty() && config::pem_der(&realm.ca_cert).is_none() {
-            return Err(tf("bad_ca", &[&realm.name]));
-        }
-    }
-    let before = state.settings.lock().unwrap().clone();
-    if before.server.id != settings.server.id && state.playing.load(Ordering::SeqCst) {
-        return Err(t("realm_playing").into());
-    }
-    settings.normalize();
-    // a realm removed in the drawer: its login goes with it
-    for gone in before.realms.iter().filter(|r| !settings.realms.iter().any(|x| x.id == r.id)) {
-        Session::clear_realm(&gone.id);
-    }
+    settings.follow_portal();
+    settings.installs = state.settings.lock().unwrap().installs.clone(); // made meanwhile, not the window's to change
     settings.save().map_err(|e| e.to_string())?;
     *state.settings.lock().unwrap() = settings;
-    state.admin.store(Session::load().is_some_and(|s| s.admin), Ordering::SeqCst);
     Ok(())
 }
 
-/// The realm picker (Battle.net's game version list): plays on realm `id` from now on, with its own login, website,
-/// Server and Bots tabs. Refused while the game runs.
+/// Exit in the launcher's menu: as closing its window does (the Exit event below cleans up); a running game goes on.
 #[tauri::command]
-fn set_realm(state: State<AppState>, id: String) -> Result<(), String> {
-    if state.playing.load(Ordering::SeqCst) {
-        return Err(t("realm_playing").into());
-    }
-    let mut settings = state.settings.lock().unwrap();
-    if !settings.select_realm(&id) {
-        return Err(tf("unknown_realm", &[&id]));
-    }
-    settings.save().map_err(|e| e.to_string())?;
-    state.admin.store(Session::load().is_some_and(|s| s.admin), Ordering::SeqCst);
-    Ok(())
-}
-
-/// A realm CA chosen as a file in Settings: its PEM text, refused when it holds no certificate. Never a key: a file
-/// with a private key in it is refused too, so it cannot end up in settings.json.
-#[tauri::command]
-fn read_ca_file(path: String) -> Result<String, String> {
-    let text = std::fs::read_to_string(&path).map_err(|e| format!("{path} : {e}"))?;
-    if text.contains("PRIVATE KEY") || config::pem_der(&text).is_none() {
-        return Err(tf("bad_ca", &[&path]));
-    }
-    Ok(text.trim().to_string() + "\n")
+fn quit(app: AppHandle) {
+    app.exit(0);
 }
 
 /// The account picker beside Play: the game account the next Play logs in with.
@@ -210,6 +225,14 @@ fn read_ca_file(path: String) -> Result<String, String> {
 fn set_game_account(state: State<AppState>, account: String) -> Result<(), String> {
     let mut settings = state.settings.lock().unwrap();
     settings.game_account = account;
+    settings.save().map_err(|e| e.to_string())
+}
+
+/// The game picker, with several realms: the realm the next Play opens the game on.
+#[tauri::command]
+fn set_realm(state: State<AppState>, id: u32) -> Result<(), String> {
+    let mut settings = state.settings.lock().unwrap();
+    settings.realm_id = id;
     settings.save().map_err(|e| e.to_string())
 }
 
@@ -226,6 +249,90 @@ fn detect_locale(state: State<AppState>, game_dir: String) -> Option<String> {
     config::installed_locale(std::path::Path::new(&config::resolve_game_dir(&game_dir, &client)), &client)
 }
 
+#[derive(Clone, Serialize)]
+struct InstallProgress {
+    done: u64,
+    total: u64,
+}
+
+/// The realm `id` of this login, for its name.
+fn login_realm(id: u32) -> Result<api::Realm, String> {
+    Session::load().and_then(|s| s.realms.into_iter().find(|r| r.id == id)).ok_or_else(|| t("login_first").into())
+}
+
+/// The install window's facts: where the realm's own folder goes and what it takes.
+#[tauri::command]
+async fn install_info(state: State<'_, AppState>, realm: u32) -> Result<installs::Info, String> {
+    let settings = state.settings.lock().unwrap().clone();
+    let name = login_realm(realm)?.name;
+    tokio::task::spawn_blocking(move || installs::info(&settings, realm, &name)).await.map_err(|e| e.to_string())?
+}
+
+/// Installs the realm, or updates its install. `separate`: with a game folder of its own, else it plays from the first
+/// realm's; `players`: a new folder starts with the addons and settings of that one.
+#[tauri::command]
+async fn install_realm(app: AppHandle, state: State<'_, AppState>, realm: u32, separate: bool, players: bool) -> Result<(), String> {
+    let name = login_realm(realm)?.name;
+    if state.playing.load(Ordering::SeqCst) {
+        return Err(t("install_playing").into());
+    }
+    if state.installing.swap(true, Ordering::SeqCst) {
+        return Err(t("install_busy").into());
+    }
+    state.stop_install.store(false, Ordering::SeqCst);
+    let settings = state.settings.lock().unwrap().clone();
+    let result = if separate {
+        let base = std::path::PathBuf::from(&settings.game_dir);
+        tokio::task::spawn_blocking(move || {
+            let mut shown = std::time::Instant::now() - std::time::Duration::from_secs(1);
+            let dir = installs::install(&settings, realm, &name, players, &app.state::<AppState>().stop_install, |done, total| {
+                if done == total || shown.elapsed().as_millis() > 100 {
+                    shown = std::time::Instant::now();
+                    let _ = app.emit("install", InstallProgress { done, total });
+                }
+            })?;
+            if players && !addons::Manifest::exists(&dir) {
+                let _ = addons::Manifest::load(&base).save(&dir);
+            }
+            Ok(dir.to_string_lossy().into_owned())
+        })
+        .await
+        .unwrap_or_else(|e| Err(e.to_string()))
+    } else {
+        Ok(String::new())
+    };
+    state.installing.store(false, Ordering::SeqCst);
+    let dir = result?;
+    let mut settings = state.settings.lock().unwrap();
+    settings.installs.insert(realm, dir);
+    settings.save().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn install_stop(state: State<AppState>) {
+    state.stop_install.store(true, Ordering::SeqCst);
+}
+
+/// Looks for the game again, for the player who has just installed it with Battle.net.
+#[tauri::command]
+fn find_game(state: State<AppState>) -> bool {
+    let mut settings = state.settings.lock().unwrap();
+    if !settings.game_found() {
+        settings.find_game();
+        if settings.game_found() {
+            let _ = settings.save();
+        }
+    }
+    settings.game_found()
+}
+
+/// Opens the Battle.net app, if it is installed: the game comes from there, with the player's own Blizzard account.
+#[tauri::command]
+fn open_battle_net(app: AppHandle) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    app.opener().open_url("battlenet://", None::<&str>).map_err(|_| t("no_battle_net").into())
+}
+
 /// The website's games (only the enabled ones; WoW Forever alone without a website or on an error). When the chosen
 /// game's definition came with this list, its folder is looked for again.
 #[tauri::command]
@@ -237,6 +344,7 @@ async fn games(state: State<'_, AppState>) -> Result<Vec<games::Game>, String> {
     let list = games::fetch(&website).await;
     let mut settings = state.settings.lock().unwrap();
     if settings.game_def() != before {
+        settings.follow_portal();
         settings.find_game();
     }
     Ok(list)
@@ -253,18 +361,87 @@ fn set_game(state: State<AppState>, id: String) -> Result<(), String> {
     settings.save().map_err(|e| e.to_string())
 }
 
+/// Opens the login window in place of the launcher's (at start without a login, after logging out, when the session has
+/// ended). Closing it without logging in quits the launcher. Async: a window made in a synchronous command deadlocks on
+/// Windows.
 #[tauri::command]
-async fn login(state: State<'_, AppState>, email: String, password: String) -> Result<String, String> {
+async fn show_login(app: AppHandle) -> Result<(), String> {
+    if let Some(window) = app.get_webview_window("login") {
+        let _ = window.set_focus();
+        return Ok(());
+    }
+    let title = app.config().product_name.clone().unwrap_or_else(|| "Forever Launcher".into());
+    let window = tauri::WebviewWindowBuilder::new(&app, "login", tauri::WebviewUrl::App("login.html".into()))
+        .title(title)
+        .inner_size(412.0, 685.0)
+        .resizable(false)
+        .maximizable(false)
+        .theme(Some(tauri::Theme::Dark))
+        .center();
+    // the page goes up to the top, under the window's buttons
+    #[cfg(target_os = "macos")]
+    let window = window.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
+    let window = match window.build() {
+        Ok(w) => w,
+        // asked twice at once (the start and the main page's first refresh): the other call made it
+        Err(_) if app.get_webview_window("login").is_some() => return Ok(()),
+        Err(e) => return Err(e.to_string()),
+    };
+    if let Some(main) = app.get_webview_window("main") {
+        let _ = main.hide();
+    }
+    let handle = app.clone();
+    window.on_window_event(move |event| {
+        if let tauri::WindowEvent::Destroyed = event {
+            // closed by the player; after a login the launcher's window is there
+            if !handle.get_webview_window("main").is_some_and(|m| m.is_visible().unwrap_or(false)) {
+                handle.exit(0);
+            }
+        }
+    });
+    Ok(())
+}
+
+/// Shows the launcher's window and, after a login, closes the login window.
+fn show_main(app: &AppHandle) {
+    if let Some(main) = app.get_webview_window("main") {
+        let _ = main.show();
+        let _ = main.set_focus();
+        let _ = main.emit("logged-in", ());
+    }
+    if let Some(login) = app.get_webview_window("login") {
+        let _ = login.close();
+    }
+}
+
+/// The login window's form. `keep`: stay logged in after the launcher quits.
+#[tauri::command]
+async fn login(app: AppHandle, state: State<'_, AppState>, email: String, password: String, keep: bool) -> Result<String, String> {
     let server = state.settings.lock().unwrap().server.clone();
     let api = api::Api::new(&server).await?;
     let ticket = api.login(email.trim(), &password).await?;
     let token = api.remember(&ticket).await?;
     let check = api.launcher_login(&token.token).await?;
     let admin = check.is_admin();
-    Session { email: check.email.clone(), token: token.token, expires: token.expires, admin, game_accounts: check.account_names() }
-        .save()
-        .map_err(|e| tf("session_save", &[&e]))?;
+    let session = Session {
+        email: check.email.clone(),
+        token: token.token,
+        expires: token.expires,
+        admin,
+        game_accounts: check.account_names(),
+        realms: check.realms.clone(),
+        battle_tag: String::new(),
+        until_quit: !keep,
+    };
+    session.save().map_err(|e| tf("session_save", &[&e]))?;
     state.admin.store(admin, Ordering::SeqCst);
+    refresh_battle_tag(&server.website, &session.token).await;
+    {
+        let mut settings = state.settings.lock().unwrap();
+        settings.last_email = check.email.to_lowercase();
+        let _ = settings.save();
+    }
+    show_main(&app);
     Ok(check.email.to_lowercase())
 }
 
@@ -294,6 +471,7 @@ async fn admin_refresh(state: State<'_, AppState>) -> Result<bool, String> {
     match api.launcher_login(&session.token).await {
         Ok(login) => {
             remember_login(&state, &login);
+            refresh_battle_tag(&server.website, &session.token).await;
             Ok(login.is_admin())
         }
         Err(e) if e == "expired" => {
@@ -348,15 +526,15 @@ struct AddonsState {
 
 #[tauri::command]
 async fn addons_installed(state: State<'_, AppState>) -> Result<AddonsState, String> {
-    let settings = state.settings.lock().unwrap().clone();
+    let settings = play_settings(&state);
     let dir = addons::addons_dir(std::path::Path::new(&settings.game_dir));
     let installed = tokio::task::spawn_blocking(move || addons::scan_installed(&dir)).await.map_err(|e| e.to_string())?;
-    Ok(AddonsState { game_found: settings.game_found(), installed, managed: addons::Manifest::load().installed })
+    Ok(AddonsState { game_found: settings.game_found(), installed, managed: addons::Manifest::load(std::path::Path::new(&settings.game_dir)).installed })
 }
 
 #[tauri::command]
 async fn addons_catalog(state: State<'_, AppState>) -> Result<Vec<addons::CatalogEntry>, String> {
-    let settings = state.settings.lock().unwrap().clone();
+    let settings = play_settings(&state);
     let catalog = addons::fetch_catalog(&settings.server.website).await?;
     if !settings.game_found() {
         return Ok(catalog);
@@ -371,7 +549,7 @@ async fn addons_catalog(state: State<'_, AppState>) -> Result<Vec<addons::Catalo
 
 /// The catalog entry `id`, read fresh so the checksum is the server's current one.
 async fn catalog_entry(state: &State<'_, AppState>, id: &str) -> Result<(addons::CatalogEntry, std::path::PathBuf), String> {
-    let settings = state.settings.lock().unwrap().clone();
+    let settings = play_settings(&state);
     if !settings.game_found() {
         return Err(t("addons_no_game").into());
     }
@@ -416,23 +594,25 @@ async fn addons_cf_mod(state: State<'_, AppState>, id: String) -> Result<addons:
 #[tauri::command]
 async fn addon_install(state: State<'_, AppState>, id: String) -> Result<String, String> {
     let (entry, dir) = catalog_entry(&state, &id).await?;
+    let game_dir = std::path::PathBuf::from(play_settings(&state).game_dir);
     let zip = addons::download(&entry).await?;
     let e = entry.clone();
     tokio::task::spawn_blocking(move || addons::install_zip(&zip, &e, &dir)).await.map_err(|e| e.to_string())??;
-    let mut manifest = addons::Manifest::load();
+    let mut manifest = addons::Manifest::load(&game_dir);
     manifest.installed.insert(entry.id.clone(), entry.version.clone());
-    let _ = manifest.save();
+    let _ = manifest.save(&game_dir);
     Ok(entry.version)
 }
 
 #[tauri::command]
 async fn addon_remove(state: State<'_, AppState>, id: String) -> Result<(), String> {
     let (entry, dir) = catalog_entry(&state, &id).await?;
+    let game_dir = std::path::PathBuf::from(play_settings(&state).game_dir);
     let e = entry.clone();
     tokio::task::spawn_blocking(move || addons::remove(&e, &dir)).await.map_err(|e| e.to_string())??;
-    let mut manifest = addons::Manifest::load();
+    let mut manifest = addons::Manifest::load(&game_dir);
     manifest.installed.remove(&entry.id);
-    let _ = manifest.save();
+    let _ = manifest.save(&game_dir);
     Ok(())
 }
 
@@ -458,8 +638,13 @@ async fn play(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> 
     if state.playing.swap(true, Ordering::SeqCst) {
         return Err(t("already_running").into());
     }
-    let settings = state.settings.lock().unwrap().clone();
-    let result = start(&app, settings).await;
+    let ready = state.settings.lock().unwrap().clone();
+    let ready = chosen_realm(&ready).is_none_or(|(realm, first)| installs::status(&ready, realm, first) == installs::Status::Ready);
+    if !ready || state.installing.load(Ordering::SeqCst) {
+        state.playing.store(false, Ordering::SeqCst);
+        return Err(t("not_installed").into());
+    }
+    let result = start(&app, play_settings(&state)).await;
     if result.is_err() {
         state.playing.store(false, Ordering::SeqCst);
     }
@@ -491,10 +676,11 @@ async fn start(app: &AppHandle, settings: Settings) -> Result<(), String> {
         system::install_ca_in_prefix(&s)?;
         let account = api::choose_account(&login.account_names(), &s.game_account);
         let portal = format!("{}:{}", s.server.portal, s.server.bnet_port);
+        let ticket = login.ticket_for(s.realm_id);
         #[cfg(not(target_os = "macos"))]
-        game::write_launch_options(&s, &portal, &login.login_ticket, &account)?;
+        game::write_launch_options(&s, &portal, &ticket, &account)?;
         #[cfg(target_os = "macos")]
-        macos::write_launch_options(&portal, &login.login_ticket, &account)?;
+        macos::write_launch_options(&portal, &ticket, &account)?;
         Ok(())
     })
     .await
@@ -563,7 +749,6 @@ async fn launch(app: &AppHandle, settings: Settings) -> Result<(), String> {
     Ok(())
 }
 
-use tauri::Manager;
 
 #[cfg(not(target_os = "macos"))]
 fn other_pid(m: &patcher::ProcessMemory) -> u32 {
@@ -595,8 +780,7 @@ fn wait_for_client(child_pid: u32) -> Option<patcher::ProcessMemory> {
 /// A newer launcher on the server's website, if there is one (None also when this build cannot update itself).
 #[tauri::command]
 async fn update_check(app: AppHandle, state: State<'_, AppState>) -> Result<Option<update::Available>, String> {
-    // the built-in realm's website decides which launcher is installed: a test realm never does
-    let website = state.settings.lock().unwrap().builtin_realm().website;
+    let website = state.settings.lock().unwrap().server.website.clone();
     update::check(&app, &website).await
 }
 
@@ -612,6 +796,7 @@ async fn update_install(app: AppHandle, state: State<'_, AppState>) -> Result<()
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    Session::clear_unkept();
     let mut builder = tauri::Builder::default().plugin(tauri_plugin_dialog::init()).plugin(tauri_plugin_opener::init());
     // Only a build that carries the server's update signing key can update itself (update.rs).
     if let Some(key) = update::pubkey() {
@@ -626,10 +811,12 @@ pub fn run() {
                 Settings::load()
             }),
             playing: AtomicBool::new(false),
+            installing: AtomicBool::new(false),
+            stop_install: AtomicBool::new(false),
             admin: AtomicBool::new(Session::load().is_some_and(|s| s.admin)),
         })
         .invoke_handler(tauri::generate_handler![
-            get_state, save_settings, set_realm, read_ca_file, set_language, detect_locale, games, set_game, login, logout, server_status, news, patch_notes, set_game_account, checks, repair, play,
+            get_state, save_settings, set_language, detect_locale, games, set_game, set_realm, install_info, install_realm, install_stop, find_game, open_battle_net, show_login, login, logout, quit, server_status, news, patch_notes, set_game_account, checks, repair, play,
             addons_installed, addons_catalog, addon_install, addon_remove,
             addons_cf_status, addons_cf_search, addons_cf_featured, addons_cf_mod,
             bots::bots_hardware, bots::bots_catalog, bots::bots_status, bots::bots_enable, bots::bots_disable,
@@ -639,6 +826,22 @@ pub fn run() {
             admin::admin_bots_model_delete, admin::admin_bots_model_power, admin::admin_bots_model_select,
             bots::bots_set_mode, update_check, update_install
         ])
+        .setup(|app| {
+            // the launcher's window is made hidden (tauri.conf.json): it shows at once with a login; without one its page
+            // asks for the login window (app.js refresh)
+            if let Some(session) = Session::load() {
+                let state = app.state::<AppState>();
+                let mut settings = state.settings.lock().unwrap();
+                if settings.last_email.is_empty() {
+                    settings.last_email = session.email.to_lowercase();
+                    let _ = settings.save();
+                }
+                if let Some(main) = app.get_webview_window("main") {
+                    let _ = main.show();
+                }
+            }
+            Ok(())
+        })
         .build(tauri::generate_context!())
         .expect("error while building Forever Launcher")
         .run(|_app, event| {
@@ -646,6 +849,7 @@ pub fn run() {
             // could outlive a launcher restart, which left a model server running in the background after every quit.
             if let tauri::RunEvent::Exit = event {
                 bots::stop_on_exit();
+                Session::clear_unkept();
             }
         });
 }

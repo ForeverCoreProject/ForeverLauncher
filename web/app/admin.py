@@ -43,6 +43,8 @@ core = _Core()
 log = logging.getLogger('forever-web.admin')
 
 router = APIRouter(prefix='/api/admin')
+# what any logged-in player's launcher may ask about its own account (the same launcher-token authentication)
+account_router = APIRouter(prefix='/api/account')
 
 ADMIN_LEVEL = 3
 COMPONENTS = ('worldserver', 'bnetserver')
@@ -107,13 +109,22 @@ def lookup_token(token_hash: str) -> tuple[int, str, str] | None:
 
 
 def game_accounts(bnet_id: int) -> list[dict]:
-    """Game accounts of a Battle.net account with their highest SecurityLevel on any realm."""
+    """Game accounts of a Battle.net account with their SecurityLevel on every realm (RealmID -1), as bnetserver counts it for
+    the realm list: a level on one realm only (an administrator of a test realm on the same login) is not the server's."""
     with core.db() as conn, conn.cursor() as cur:
         cur.execute('SELECT a.id, a.username, COALESCE(MAX(aa.SecurityLevel), 0) FROM auth.account a '
-                    'LEFT JOIN auth.account_access aa ON aa.AccountID = a.id '
+                    'LEFT JOIN auth.account_access aa ON aa.AccountID = a.id AND aa.RealmID = -1 '
                     'WHERE a.battlenet_account = %s GROUP BY a.id, a.username ORDER BY a.id', (bnet_id,))
         rows = cur.fetchall()
     return [{'id': int(r[0]), 'name': display_name(str(r[1])), 'security': int(r[2])} for r in rows]
+
+
+def battle_tag(bnet_id: int) -> str:
+    """The Battle.net account's BattleTag ("Name#1234"), or '' when it has none."""
+    with core.db() as conn, conn.cursor() as cur:
+        cur.execute('SELECT battle_tag FROM auth.battlenet_accounts WHERE id = %s', (bnet_id,))
+        row = cur.fetchone()
+    return str(row[0]) if row and row[0] else ''
 
 
 def _auth_blocked(ip: str) -> bool:
@@ -129,7 +140,8 @@ def _auth_failed(ip: str, status: int, code: str, reason: str) -> ApiError:
     return error(status, code)
 
 
-async def authenticate(request: Request) -> Admin:
+async def authenticate_player(request: Request) -> tuple[int, str]:
+    """(Battle.net account id, e-mail) behind the request's launcher token, whatever the account's level."""
     ip = core.client_ip(request)
     if _auth_blocked(ip):
         raise error(429, 'rate_limited')
@@ -144,13 +156,21 @@ async def authenticate(request: Request) -> Admin:
         # the lookup is by hash (no secret to leak through timing), the comparison is constant-time anyway
         if not found or not hmac.compare_digest(found[2].upper(), token_hash):
             raise _auth_failed(ip, 401, 'unauthorized', 'unknown or expired token')
-        bnet_id, email, _ = found
+    except pymysql.MySQLError as ex:
+        log.warning('admin auth: database error %s', ex.__class__.__name__)
+        raise error(503, 'database_unavailable') from ex
+    return found[0], found[1]
+
+
+async def authenticate(request: Request) -> Admin:
+    bnet_id, email = await authenticate_player(request)
+    try:
         accounts = await asyncio.to_thread(game_accounts, bnet_id)
     except pymysql.MySQLError as ex:
         log.warning('admin auth: database error %s', ex.__class__.__name__)
         raise error(503, 'database_unavailable') from ex
     if max((a['security'] for a in accounts), default=0) < ADMIN_LEVEL:
-        raise _auth_failed(ip, 403, 'forbidden', f'{email} (bnet {bnet_id}) is not an administrator')
+        raise _auth_failed(core.client_ip(request), 403, 'forbidden', f'{email} (bnet {bnet_id}) is not an administrator')
     return Admin(bnet_id, email, accounts)
 
 
@@ -355,6 +375,18 @@ def redact(command: str) -> str:
 async def me(request: Request):
     admin = await authenticate(request)
     return {'admin': True, 'accounts': admin.accounts}
+
+
+@account_router.get('/me')
+async def account_me(request: Request):
+    """The caller's own account, for the launcher to name it: its BattleTag, '' when it has none."""
+    bnet_id, _ = await authenticate_player(request)
+    try:
+        tag = await asyncio.to_thread(battle_tag, bnet_id)
+    except pymysql.MySQLError as ex:
+        log.warning('account: database error %s', ex.__class__.__name__)
+        raise error(503, 'database_unavailable') from ex
+    return {'battleTag': tag}
 
 
 @router.get('/status')

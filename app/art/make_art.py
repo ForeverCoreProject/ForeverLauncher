@@ -1,11 +1,12 @@
-"""Draws the launcher's artwork as SVG into app/ui/art/: three backdrops, the game-logo emblem and the
-patch notes vignette.
+"""Draws the launcher's artwork as SVG into app/ui/art/: three backdrops, the launcher's logo, the game-logo
+emblem and the patch notes vignette; and the app's icon (app_icon).
 
 All of it is original, drawn from shapes here (the repository carries no game artwork). Seeded, so a run without
 changes writes the same files. Run: python3 app/art/make_art.py
 """
 import math
 import random
+import sys
 from pathlib import Path
 
 OUT = Path(__file__).resolve().parents[1] / "ui" / "art"
@@ -439,6 +440,48 @@ def emblem():
 CW, CH = 480, 220
 
 
+def knot(size=200, width=0.2, colors=("#a8d4ff", "#4a94ff", "#2458c4")):
+    """The launcher's own mark: a three-cornered knot, for TrinityCore, the open-source server it logs in to (not a game's
+    logo, and not the TrinityCore project's own). Three arcs of equal circles, each over one neighbour and under the other."""
+    dist, r = 1.0, 1.3   # each circle's centre from the middle, and its radius
+    tip = (1 + math.sqrt(4 * r * r - 3)) / 2     # two circles' outer crossing, from the middle
+    cross = (1 - math.sqrt(4 * r * r - 3)) / 2   # and their inner one (negative: on the far side)
+    k = size / (2 * (tip + width))
+    cy = size / 2 + (tip - tip / 2) * k / 2       # the triangle's box, not its middle, in the centre
+    at = lambda deg, d: (size / 2 + k * d * math.cos(math.radians(deg)), cy - k * d * math.sin(math.radians(deg)))
+    dirs = [270, 30, 150]
+    arcs, crossings = [], []
+    for i, deg in enumerate(dirs):
+        (x1, y1), (x2, y2) = at(deg + 60, tip), at(deg - 60, tip)
+        arcs.append(f"M{x1:.2f} {y1:.2f}A{r * k:.2f} {r * k:.2f} 0 0 0 {x2:.2f} {y2:.2f}")
+        crossings.append(at(dirs[(i + 2) % 3] + 180, cross))   # where arc i meets arc i + 1
+    w = width * k
+    masks, strokes = "", ""
+    for i in range(3):
+        x, y = crossings[i]
+        masks += (f'<clipPath id="c{i}"><circle cx="{x:.2f}" cy="{y:.2f}" r="{w * 1.5:.2f}"/></clipPath>'
+                  f'<mask id="m{i}" maskUnits="userSpaceOnUse" x="0" y="0" width="{size}" height="{size}"><rect width="{size}" height="{size}" fill="#fff"/>'
+                  f'<path d="{arcs[(i + 1) % 3]}" fill="none" stroke="#000" stroke-width="{w * 1.7:.2f}" clip-path="url(#c{i})"/></mask>')
+        strokes += f'<g mask="url(#m{i})"><path d="{arcs[i]}" fill="none" stroke="url(#k)" stroke-width="{w:.2f}" stroke-linecap="round"/></g>'
+    a, b, c = colors
+    return (f'<defs><linearGradient id="k" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="{size}"><stop offset="0" stop-color="{a}"/>'
+            f'<stop offset=".5" stop-color="{b}"/><stop offset="1" stop-color="{c}"/></linearGradient>{masks}</defs>{strokes}')
+
+
+def logo():
+    return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">{knot()}</svg>\n'
+
+
+def app_icon():
+    """The app's icon, the mark on a dark tile: `make_art.py icon.svg`, then `npx @tauri-apps/cli icon` makes
+    src-tauri/icons/ from it."""
+    return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><defs><linearGradient id="t" x1="0" y1="0" x2="0" y2="1">'
+            '<stop offset="0" stop-color="#232838"/><stop offset="1" stop-color="#10131c"/></linearGradient></defs>'
+            '<rect x="64" y="64" width="896" height="896" rx="200" fill="url(#t)"/>'
+            '<rect x="70" y="70" width="884" height="884" rx="194" fill="none" stroke="#fff" stroke-opacity=".12" stroke-width="12"/>'
+            f'<g transform="translate(152 152)">{knot(720)}</g></svg>\n')
+
+
 def vignette(bg1, bg2, inner):
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {CW} {CH}" preserveAspectRatio="xMidYMid slice">'
             f'<defs><radialGradient id="bg" cx=".5" cy=".55" r=".75"><stop offset="0" stop-color="{bg1}"/>'
@@ -475,8 +518,11 @@ def card_patchnotes():
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
+    if sys.argv[1:]:   # the icon's SVG, to a file of its own: make_art.py icon.svg
+        Path(sys.argv[1]).write_text(app_icon())
+        return
     files = {
-        "scene-kingdom.svg": scene_kingdom(), "scene-runegate.svg": scene_runegate(), "scene-winter.svg": scene_winter(), "emblem.svg": emblem(),
+        "scene-kingdom.svg": scene_kingdom(), "scene-runegate.svg": scene_runegate(), "scene-winter.svg": scene_winter(), "emblem.svg": emblem(), "logo.svg": logo(),
         "card-patchnotes.svg": card_patchnotes(),
     }
     for name, text in files.items():

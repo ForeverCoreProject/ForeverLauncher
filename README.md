@@ -24,12 +24,32 @@ EKS) from its `eks` branch. The website runs next to it; the launcher is built f
 
 1. **The server** runs in Docker (ForeverCore): MySQL, `worldserver`, `bnetserver` (Battle.net login over TLS). The
    website from this repository runs beside it, on the same Docker network.
-2. **Players create their account on the website** (open sign-up, rate limited per IP). The website asks the
-   worldserver to create it, exactly like the `bnetaccount create` console command.
+2. **Players create their account on the website** (open sign-up, rate limited per IP) and **name it**: the name
+   becomes the account's BattleTag (`Name#1234`, the server adds the number), which the launcher and friends lists
+   show. The website asks the worldserver to create and name it, exactly like the `bnetaccount create` and
+   `bnetaccount set battletag` console commands.
 3. **Players download the launcher** from the website, which offers the right file for their system. On first use
-   the launcher prepares the PC: it adds the server to the hosts file and trusts the server's certificate.
+   the launcher prepares the PC: it trusts the server's certificate and, on Windows and Linux, adds the login
+   server to the hosts file (on macOS the launcher points the game at it from inside the game, no hosts entry).
 4. **They log in once in the launcher and click Play**. The launcher remembers them for 30 days, logs them into
    the game automatically and puts the server's key in the game client (in memory, the game files are not changed).
+
+### One login, every realm
+
+Like Battle.net, a server has **one central login**: one `bnetserver` and one auth database, and every realm's
+worldserver registers in it (`auth.realmlist`), test realms included. The launcher logs in to that one login server
+and keeps one session. The login server tells it which realms the account may enter: with several, the game picker
+above Play lists each one (`WoW: <realm>`; a realm named PTR or LTR as `LTR (WoW: Forever)`, on top), and Play opens the game on the one chosen; **Change Realm** in the game
+works too. Test realms are hidden from players by the login server itself (`realmlist.allowedSecurityLevel`), so only
+administrators see them. Every realm uses the one website. (The picker needs a ForeverCore whose bnetserver lists the
+realms; with an older one the realm is chosen in the game.)
+
+### A launcher build is for one server setup
+
+A launcher build works **only with the server setup it was built for**: its central login (address, port and
+certificate are compiled in from the build variables below) and the realms registered in that login. It is not a
+generic client for other servers. To run your own server, publish your own build (see **Publish the launcher for
+your server**).
 
 The launcher and the website are in English, French, Spanish and Portuguese (Latin America), following the system
 or browser language.
@@ -105,9 +125,10 @@ and certificate, so each server publishes its own build. GitHub does it for you,
    | Variable | Value |
    |---|---|
    | `FOREVER_CA_CERT` | the whole text of the server's `certs/ca/forever_root_ca.crt` (the public certificate, **never** the `.key`) |
-   | `FOREVER_SERVER_ADDRESS` | public IP or DNS name of your server (`PUBLIC_ADDRESS` in `.env`) |
+   | `FOREVER_SERVER_ADDRESS` | public IP or DNS name of your login server, the bnetserver (`PUBLIC_ADDRESS` in `.env`) |
    | `FOREVER_WEBSITE` | optional, `https://...` of your website (sign-up link and news in the launcher) |
-   | `FOREVER_SERVER_NAME` | optional, realm name shown in the launcher (default `Forever`) |
+   | `FOREVER_SERVER_NAME` | optional, the server's name shown in the launcher (default `Forever`) |
+   | `FOREVER_PROFILE` | optional, for a local test build only: its settings and login go in a folder of their own, so it runs beside the installed launcher |
 
 3. **Actions > Launcher > Run workflow**, type a version (e.g. `1.0.0`) and run. About 15 minutes later the
    release **v1.0.0** holds the Windows installer (and a portable `.exe`), the Linux AppImage and the macOS dmg. (Without a version, the
@@ -117,7 +138,13 @@ and certificate, so each server publishes its own build. GitHub does it for you,
    The website then offers each visitor the right file. Other options in `.env.example`; `LAUNCHER_TAG=v1.5.0` pins
    the release offered (downloads, self-update and the launcher's patch notes) instead of following the latest.
 
-Players can still change the server in Settings > Server (advanced).
+**Installing for a test realm**: with several realms, the first plays from the game Battle.net installed, and the others show
+**Install** first. The launcher then makes a second game folder beside it (`_forever_ltr_`) from the player's own install, with its own
+addons and settings; the 50 GB of game data are shared. Or, unticked, the realm plays from the first one's folder. When
+Battle.net updates the game, the launcher updates the copy. It never downloads the game: that stays Battle.net's.
+
+Players have no server to set: the build names the one login server, and that server lists the realms at login. If its
+address ever changes, publish a new launcher.
 
 **Patch notes**: the launcher's Patch Notes tab (and the featured patch on its home page) shows the GitHub release
 notes of your server core and of the launcher, newest first. Set `PATCH_NOTES_REPO=<owner>/<repo>` (the core's

@@ -9,21 +9,11 @@ pub const STOCK_PUBLIC_KEY: &str = "02596F0D0C061A8B30745988FD72C59E29EC367FB0F3
 /// Public certificate of the server's private CA (never the key).
 pub const CA_PEM: &str = include_str!(concat!(env!("OUT_DIR"), "/forever_root_ca.crt"));
 
-/// The id of the realm this launcher was built for (FOREVER_SERVER_ADDRESS...). It is always in the realm list and
-/// cannot be removed; its login is kept in session.json as before realms existed.
-pub const BUILTIN_REALM: &str = "forever";
-
-/// A realm: one server (bnetserver, worldserver, website) the launcher can log in to and play on. The launcher
-/// knows several (Settings::realms) and plays on one at a time (Settings::server), the way a test realm sits beside
-/// the live one: the game reaches the portal through the hosts file and trusts the realm's CA, both of which only
-/// one realm can own at once, so switching realms shows the PC checks again.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Server {
-    /// Stable id: `forever` for the built-in realm, a slug of the name for the others (also names its session file).
-    pub id: String,
     pub name: String,
-    /// Host name the client and the certificate use: the chosen game's portal unless the player changed it.
+    /// Host name the client and the certificate use: the chosen game's portal.
     pub portal: String,
     /// Where that host name really is (IP or DNS name of the server).
     pub address: String,
@@ -33,52 +23,6 @@ pub struct Server {
     pub public_key: String,
     pub region_group: u32,
     pub website: String,
-    /// PEM text of this realm's CA certificate (public, never the key), for a realm whose certificates another CA
-    /// signed (a local cluster with its own gen-certs.sh run); empty: the CA built into the launcher.
-    pub ca_cert: String,
-}
-
-impl Server {
-    /// The CA certificate this realm's bnetserver certificate chains to.
-    pub fn ca_pem(&self) -> &str {
-        if self.ca_cert.trim().is_empty() {
-            CA_PEM
-        } else {
-            &self.ca_cert
-        }
-    }
-
-    /// DER bytes of [`Server::ca_pem`] (empty when it is not a certificate, which every check then reports).
-    pub fn ca_der(&self) -> Vec<u8> {
-        pem_der(self.ca_pem()).unwrap_or_default()
-    }
-}
-
-/// DER bytes of the first certificate in `pem`, or None when there is none or it is not base64 of a DER sequence.
-pub fn pem_der(pem: &str) -> Option<Vec<u8>> {
-    use base64::Engine;
-    let body = pem.split("-----BEGIN CERTIFICATE-----").nth(1)?.split("-----END CERTIFICATE-----").next()?;
-    let b64: String = body.chars().filter(|c| !c.is_whitespace()).collect();
-    let der = base64::engine::general_purpose::STANDARD.decode(b64).ok()?;
-    (der.first() == Some(&0x30) && der.len() > 64).then_some(der)
-}
-
-/// A realm id made from `name`: lowercase ASCII letters, digits and dashes (it names a file), never empty.
-pub fn realm_slug(name: &str) -> String {
-    let mut slug = String::new();
-    for c in name.trim().chars() {
-        if c.is_ascii_alphanumeric() {
-            slug.push(c.to_ascii_lowercase());
-        } else if !slug.ends_with('-') && !slug.is_empty() {
-            slug.push('-');
-        }
-    }
-    let slug = slug.trim_end_matches('-').chars().take(40).collect::<String>();
-    if slug.is_empty() { "realm".into() } else { slug }
-}
-
-fn valid_realm_id(id: &str) -> bool {
-    !id.is_empty() && id.len() <= 40 && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
 /// A build-time setting (FOREVER_SERVER_ADDRESS...), set by GitHub Actions from the repository variables.
@@ -87,11 +31,10 @@ fn built_in(value: Option<&'static str>, default: &str) -> String {
 }
 
 /// Your server, from the FOREVER_SERVER_NAME / FOREVER_SERVER_ADDRESS / FOREVER_WEBSITE variables at build time.
-/// Players can still change them in Settings > Server (advanced).
+/// Not a setting: one launcher build is for one server, which lists its realms at login.
 impl Default for Server {
     fn default() -> Self {
         Self {
-            id: BUILTIN_REALM.into(),
             name: built_in(option_env!("FOREVER_SERVER_NAME"), "Forever"),
             portal: games::forever().client.portal,
             address: built_in(option_env!("FOREVER_SERVER_ADDRESS"), "127.0.0.1"),
@@ -101,7 +44,6 @@ impl Default for Server {
             public_key: STOCK_PUBLIC_KEY.into(),
             region_group: 8,
             website: built_in(option_env!("FOREVER_WEBSITE"), ""),
-            ca_cert: String::new(),
         }
     }
 }
@@ -132,14 +74,10 @@ impl Default for LinuxSettings {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Settings {
-    /// The realm Play, the login, the website tabs and the PC checks use: one of `realms`, by its id.
+    /// The central login server, from the build: never read from settings.json or taken from the window, so a server an
+    /// older launcher saved there is not used. The realms come from its login (`Session::realms`).
+    #[serde(skip_deserializing)]
     pub server: Server,
-    /// Every realm the launcher knows, the built-in one first (see [`Settings::normalize`]).
-    pub realms: Vec<Server>,
-    /// The id of the realm in use, as saved. In settings.json `server` is always the built-in realm, so a launcher
-    /// from before realms, reading the same file, keeps playing on it and can never write a test realm's address
-    /// over it; this field says which realm a realm-aware launcher selects.
-    pub realm: String,
     /// The game Play starts, an id of the website's `/api/games` (games.rs); "forever" by default.
     pub game: String,
     /// The game folder: for WoW Forever `_forever_` (Wow.exe) since client 70790, `_classic_beta_` (WowB.exe)
@@ -155,14 +93,20 @@ pub struct Settings {
     pub hide_while_playing: bool,
     /// The game account Play logs in with (a name from the login's game accounts, e.g. 1#2); empty: the first.
     pub game_account: String,
+    /// The realm Play opens the game on, an id of the login's realms (`Session::realms`); 0: the first. Not named
+    /// `realm`: launcher 1.10.0 saved a text under that name.
+    pub realm_id: u32,
+    /// How each realm after the first is installed (installs.rs): its own game folder, or "" for the first one's. A
+    /// realm not listed is not installed yet.
+    pub installs: std::collections::BTreeMap<u32, String>,
+    /// The e-mail that logged in last, for the login window: it asks only for the password then.
+    pub last_email: String,
 }
 
 impl Default for Settings {
     fn default() -> Self {
         Self {
             server: Server::default(),
-            realms: vec![Server::default()],
-            realm: BUILTIN_REALM.into(),
             game: games::DEFAULT_ID.into(),
             game_dir: String::new(),
             locale: String::new(),
@@ -170,6 +114,35 @@ impl Default for Settings {
             linux: LinuxSettings::default(),
             hide_while_playing: false,
             game_account: String::new(),
+            realm_id: 0,
+            installs: Default::default(),
+            last_email: String::new(),
+        }
+    }
+}
+
+/// settings.json as saved, or the defaults. One server: launcher 1.10.0 also saved `realms` (test realms added in
+/// Settings) and `realm` (the one selected); both are ignored, as is the `server` it saved, and the next save drops them. Every realm now registers with the one central login, which picks the
+/// realm in game.
+fn read_settings(path: &Path) -> Settings {
+    let mut settings: Settings = read_json(path).unwrap_or_default();
+    settings.follow_portal();
+    settings
+}
+
+/// Removes what launcher 1.10.0 kept per added realm: its logins (`session-<id>.json`, a launcher token of another
+/// login server, never used again) and the CA copies it handed to the system (`realm-<id>_ca.crt` on macOS,
+/// `realm_ca.crt` on Windows). session.json, the one login, stays.
+fn forget_realm_files(dir: &Path) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else { continue };
+        let stale = (name.starts_with("session-") && name.ends_with(".json"))
+            || (name.starts_with("realm-") && name.ends_with("_ca.crt"))
+            || name == "realm_ca.crt";
+        if stale && entry.file_type().is_ok_and(|t| t.is_file()) {
+            let _ = std::fs::remove_file(entry.path());
         }
     }
 }
@@ -185,6 +158,13 @@ pub struct Session {
     pub admin: bool,
     /// The login's game accounts (e.g. 1#1, 1#2), as the bnetserver last listed them, for the account picker.
     pub game_accounts: Vec<String>,
+    /// The realms this account may enter, as the bnetserver last listed them, for the game picker.
+    pub realms: Vec<crate::api::Realm>,
+    /// The account's BattleTag ("Name#1234"), as the website last said (`/api/account/me`); empty: none known, the
+    /// launcher then names the account after its e-mail.
+    pub battle_tag: String,
+    /// "Keep me logged in" was off: this login ends when the launcher quits.
+    pub until_quit: bool,
 }
 
 pub const LOCALES: &[&str] = &["frFR", "enUS", "enGB", "deDE", "esES", "esMX", "itIT", "ptBR", "ruRU", "koKR", "zhCN", "zhTW"];
@@ -193,8 +173,20 @@ pub fn home() -> PathBuf {
     dirs::home_dir().unwrap_or_else(|| PathBuf::from("."))
 }
 
+/// The launcher's folder name, under the user's config and data folders. A build with FOREVER_PROFILE=<name> has its own
+/// (settings, login, addon list), so a test build for another server runs beside the installed launcher without
+/// signing it out or changing its settings.
+pub fn app_dir_name() -> String {
+    dir_name(option_env!("FOREVER_PROFILE"))
+}
+
+fn dir_name(profile: Option<&str>) -> String {
+    let profile: String = profile.unwrap_or("").chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').collect();
+    if profile.is_empty() { "forever-launcher-app".into() } else { format!("forever-launcher-app-{profile}") }
+}
+
 pub fn config_dir() -> PathBuf {
-    dirs::config_dir().unwrap_or_else(home).join("forever-launcher-app")
+    dirs::config_dir().unwrap_or_else(home).join(app_dir_name())
 }
 
 fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Option<T> {
@@ -218,11 +210,12 @@ fn write_private(path: &Path, data: &[u8]) -> std::io::Result<()> {
 
 impl Settings {
     pub fn load() -> Self {
-        let mut s: Settings = read_json(&config_dir().join("settings.json")).unwrap_or_default();
+        let dir = config_dir();
+        forget_realm_files(&dir);
+        let mut s = read_settings(&dir.join("settings.json"));
         if s.game.is_empty() {
             s.game = games::DEFAULT_ID.into();
         }
-        s.from_disk();
         s.find_game();
         if s.locale.is_empty() {
             s.locale = installed_locale(Path::new(&s.game_dir), &s.client()).unwrap_or_else(|| "enUS".into());
@@ -240,78 +233,7 @@ impl Settings {
     }
 
     pub fn save(&self) -> std::io::Result<()> {
-        write_private(&config_dir().join("settings.json"), &serde_json::to_vec_pretty(&self.on_disk()).unwrap())
-    }
-
-    /// Settings as read from settings.json made whole: the realm list normalized and the saved realm selected.
-    fn from_disk(&mut self) {
-        // the realm in use, read before normalize() sets `realm` to `server` (the built-in realm on disk)
-        let chosen = std::mem::take(&mut self.realm);
-        self.normalize();
-        if !chosen.is_empty() && chosen != self.server.id {
-            self.select_realm(&chosen);
-        }
-    }
-
-    /// What settings.json holds: `server` is the built-in realm whichever realm is in use (see `realm`).
-    fn on_disk(&self) -> Settings {
-        let mut file = self.clone();
-        file.realm = self.server.id.clone();
-        file.server = self.builtin_realm();
-        file
-    }
-
-    /// Makes the realm list whole: every realm has a unique, file-safe id (a new one, sent with an empty id, gets a
-    /// slug of its name); the active realm (`server`) is in the list as it is now; the built-in realm is there, first.
-    /// It also points the saved login (Session) at the active realm.
-    pub fn normalize(&mut self) {
-        fn unique(realms: &[Server], base: &str) -> String {
-            let mut id = base.to_string();
-            let mut n = 2;
-            while realms.iter().any(|r| r.id == id) {
-                id = format!("{base}-{n}");
-                n += 1;
-            }
-            id
-        }
-        let mut realms: Vec<Server> = Vec::new();
-        for mut r in std::mem::take(&mut self.realms) {
-            if !valid_realm_id(&r.id) || realms.iter().any(|x| x.id == r.id) {
-                r.id = unique(&realms, &realm_slug(&r.name));
-            }
-            realms.push(r);
-        }
-        if !valid_realm_id(&self.server.id) {
-            self.server.id = unique(&realms, &realm_slug(&self.server.name));
-        }
-        match realms.iter_mut().find(|r| r.id == self.server.id) {
-            Some(r) => *r = self.server.clone(),
-            None => realms.push(self.server.clone()),
-        }
-        match realms.iter().position(|r| r.id == BUILTIN_REALM) {
-            Some(0) => {}
-            Some(i) => {
-                let builtin = realms.remove(i);
-                realms.insert(0, builtin);
-            }
-            None => realms.insert(0, Server::default()),
-        }
-        self.realms = realms;
-        self.realm = self.server.id.clone();
-        set_active_realm(&self.server.id);
-    }
-
-    /// The realm the launcher was built for (also the one whose website offers launcher updates).
-    pub fn builtin_realm(&self) -> Server {
-        self.realms.iter().find(|r| r.id == BUILTIN_REALM).cloned().unwrap_or_default()
-    }
-
-    /// Plays on realm `id` from now on; false when there is no such realm.
-    pub fn select_realm(&mut self, id: &str) -> bool {
-        let Some(realm) = self.realms.iter().find(|r| r.id == id).cloned() else { return false };
-        self.server = realm;
-        self.normalize();
-        true
+        write_private(&config_dir().join("settings.json"), &serde_json::to_vec_pretty(self).unwrap())
     }
 
     /// The chosen game, or the default one when the website no longer offers it.
@@ -337,14 +259,15 @@ impl Settings {
         }
     }
 
-    /// Switches to game `id`: its portal unless the player had set their own, and its game folder.
+    /// The portal is the chosen game's; also run once the website's games are known.
+    pub fn follow_portal(&mut self) {
+        self.server.portal = self.client().portal;
+    }
+
+    /// Switches to game `id`: its portal and its game folder.
     pub fn select_game(&mut self, id: &str) {
-        let before = self.game_def();
         self.game = id.to_string();
-        let after = self.game_def();
-        if self.server.portal.is_empty() || self.server.portal == before.client.portal {
-            self.server.portal = after.client.portal.clone();
-        }
+        self.follow_portal();
         self.find_game();
     }
 
@@ -358,48 +281,24 @@ impl Settings {
     }
 }
 
-/// The realm whose login Session reads and writes: each realm's bnetserver issues its own tokens.
-static ACTIVE_REALM: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
-
-/// The id of the realm the launcher plays on now.
-pub fn active_realm() -> String {
-    ACTIVE_REALM.lock().unwrap().clone()
-}
-
-fn set_active_realm(id: &str) {
-    *ACTIVE_REALM.lock().unwrap() = id.to_string();
-}
-
-/// session.json for the built-in realm (where it was before realms), session-<id>.json for the others.
-fn session_file_for(id: &str) -> PathBuf {
-    if id.is_empty() || id == BUILTIN_REALM {
-        config_dir().join("session.json")
-    } else {
-        config_dir().join(format!("session-{id}.json"))
-    }
-}
-
-fn session_file() -> PathBuf {
-    session_file_for(&ACTIVE_REALM.lock().unwrap())
-}
-
 impl Session {
-    /// The active realm's login.
     pub fn load() -> Option<Self> {
-        read_json::<Session>(&session_file()).filter(|s| !s.token.is_empty())
+        read_json::<Session>(&config_dir().join("session.json")).filter(|s| !s.token.is_empty())
     }
 
     pub fn save(&self) -> std::io::Result<()> {
-        write_private(&session_file(), &serde_json::to_vec(self).unwrap())
+        write_private(&config_dir().join("session.json"), &serde_json::to_vec(self).unwrap())
     }
 
     pub fn clear() {
-        let _ = std::fs::remove_file(session_file());
+        let _ = std::fs::remove_file(config_dir().join("session.json"));
     }
 
-    /// Forgets the login of realm `id` (a realm being removed).
-    pub fn clear_realm(id: &str) {
-        let _ = std::fs::remove_file(session_file_for(id));
+    /// Ends a login that was not to be kept: when the launcher quits, and at start after one that could not.
+    pub fn clear_unkept() {
+        if Self::load().is_some_and(|s| s.until_quit) {
+            Self::clear();
+        }
     }
 }
 
@@ -618,6 +517,14 @@ mod tests {
     }
 
     #[test]
+    fn a_profile_build_has_its_own_folder() {
+        assert_eq!(dir_name(None), "forever-launcher-app");
+        assert_eq!(dir_name(Some("  ")), "forever-launcher-app");
+        assert_eq!(dir_name(Some("local")), "forever-launcher-app-local");
+        assert_eq!(dir_name(Some("../x/y")), "forever-launcher-app-xy");
+    }
+
+    #[test]
     fn battle_net_install_location_resolves_to_the_game_folder() {
         let tmp = tempfile::tempdir().unwrap();
         let game = install(tmp.path(), "_forever_");
@@ -762,7 +669,7 @@ mod tests {
     }
 
     #[test]
-    fn a_new_install_plays_forever_and_switching_games_follows_the_portal_unless_set_by_hand() {
+    fn a_new_install_plays_forever_and_switching_games_follows_its_portal() {
         let defaults = Settings::default();
         assert_eq!(defaults.game, "forever");
         assert_eq!(defaults.server.portal, "trinity.actual.battle.net");
@@ -773,97 +680,66 @@ mod tests {
         // a game the launcher does not know (not offered, or not fetched yet) is found as WoW Forever
         let mut s = Settings { game: "not-offered".into(), ..Settings::default() };
         assert_eq!(s.client(), forever());
-        s.server.portal = "my.portal.example".into();
-        s.select_game("forever");
-        assert_eq!(s.server.portal, "my.portal.example", "a portal set by hand stays");
         s.server.portal = String::new();
         s.select_game("forever");
         assert_eq!(s.server.portal, "trinity.actual.battle.net");
     }
 
-    fn realm(id: &str, name: &str, address: &str) -> Server {
-        Server { id: id.into(), name: name.into(), address: address.into(), ..Server::default() }
+    /// settings.json as launcher 1.10.0 wrote it with a test realm added and selected: `server` held the built-in
+    /// realm, `realms` every realm, `realm` the selected one.
+    const SETTINGS_1_10_0: &str = r#"{
+      "server": {"id": "forever", "name": "Forever", "portal": "trinity.actual.battle.net", "address": "203.0.113.7",
+                 "bnetPort": 1119, "restPort": 8081, "worldPort": 8085, "publicKey": "AB", "regionGroup": 8,
+                 "website": "https://play.example", "caCert": ""},
+      "realms": [
+        {"id": "forever", "name": "Forever", "portal": "trinity.actual.battle.net", "address": "203.0.113.7",
+         "restPort": 8081, "website": "https://play.example", "caCert": ""},
+        {"id": "local", "name": "Local", "portal": "trinity.actual.battle.net", "address": "127.0.0.1",
+         "restPort": 18081, "website": "http://localhost:8088", "caCert": "-----BEGIN CERTIFICATE-----"}
+      ],
+      "realm": "local",
+      "game": "forever", "gameDir": "", "locale": "enUS", "language": "fr", "gameAccount": "1#2"
+    }"#;
+
+    #[test]
+    fn settings_from_1_10_0_play_on_the_built_in_server_and_forget_the_added_realms() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("settings.json");
+        std::fs::write(&path, SETTINGS_1_10_0).unwrap();
+        let s = read_settings(&path);
+        let built_in = Server::default();
+        assert_ne!(built_in.address, "203.0.113.7");
+        assert_eq!(s.server.address, built_in.address, "neither the saved server nor the selected test realm is used");
+        assert_eq!((s.server.rest_port, &s.server.website), (built_in.rest_port, &built_in.website));
+        assert_eq!(s.server.portal, "trinity.actual.battle.net");
+        // the rest of the player's settings survive
+        assert_eq!((s.language.as_str(), s.game_account.as_str()), ("fr", "1#2"));
+        // and what is saved next has no realm list left
+        let saved = serde_json::to_value(&s).unwrap();
+        for gone in ["realms", "realm"] {
+            assert!(saved.get(gone).is_none(), "{gone} is still saved");
+        }
+        assert!(saved["server"].get("caCert").is_none() && saved["server"].get("id").is_none());
     }
 
     #[test]
-    fn settings_from_before_realms_keep_their_server_as_the_built_in_realm() {
-        let mut old: Settings = serde_json::from_str(r#"{"server":{"name":"Forever","address":"203.0.113.7","website":"https://play.example"}}"#).unwrap();
-        old.normalize();
-        assert_eq!(old.server.id, BUILTIN_REALM);
-        assert_eq!(old.realms.len(), 1);
-        assert_eq!(old.realms[0].address, "203.0.113.7", "the saved address is the built-in realm's");
-        assert_eq!(session_file_for(&old.server.id), config_dir().join("session.json"), "its login stays where it was");
-    }
-
-    #[test]
-    fn a_new_realm_gets_a_unique_file_safe_id_and_the_built_in_one_stays_first() {
-        let mut s = Settings::default();
-        s.server = realm("", "Local PTR", "127.0.0.1");
-        s.normalize();
-        assert_eq!(s.server.id, "local-ptr");
-        assert_eq!(s.realms.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), [BUILTIN_REALM, "local-ptr"]);
-        // a second realm named like the first, and one named like the built-in realm, do not replace them
-        s.server = realm("", "Local PTR!", "127.0.0.2");
-        s.normalize();
-        s.server = realm("", "Forever", "127.0.0.3");
-        s.normalize();
-        assert_eq!(s.realms.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), [BUILTIN_REALM, "local-ptr", "local-ptr-2", "forever-2"]);
-        assert_eq!(s.builtin_realm().address, Server::default().address);
-        // an id that is not file-safe is replaced, so it can never name a path outside the config folder
-        s.server = realm("../../evil", "x", "127.0.0.1");
-        s.normalize();
-        assert_eq!(s.server.id, "x");
-        assert_eq!(session_file_for(&s.server.id), config_dir().join("session-x.json"));
-    }
-
-    #[test]
-    fn switching_realms_keeps_each_realms_settings() {
-        let mut s = Settings::default();
-        s.server = realm("", "Local", "127.0.0.1");
-        s.normalize();
-        assert!(s.select_realm(BUILTIN_REALM));
-        assert_eq!(s.server.address, Server::default().address);
-        assert!(s.select_realm("local"));
-        assert_eq!(s.server.address, "127.0.0.1");
-        assert!(!s.select_realm("nope"));
-        assert_eq!(s.server.id, "local");
-        // the built-in realm cannot be removed: dropping it from the list brings it back
-        s.realms.retain(|r| r.id != BUILTIN_REALM);
-        s.normalize();
-        assert_eq!(s.realms[0].id, BUILTIN_REALM);
-    }
-
-    #[test]
-    fn a_realm_ca_is_its_own_or_the_built_in_one() {
-        let mut r = Server::default();
-        assert_eq!(r.ca_pem(), CA_PEM);
-        assert!(pem_der(CA_PEM).is_some(), "the built-in CA reads");
-        assert!(pem_der("not a certificate").is_none());
-        assert!(pem_der("-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----").is_none());
-        r.ca_cert = CA_PEM.replace('\n', "\r\n");
-        assert_eq!(r.ca_der(), pem_der(CA_PEM).unwrap(), "CRLF line ends read the same");
-        assert_eq!(realm_slug("  "), "realm");
-        assert_eq!(realm_slug("PTR — Local (kind)"), "ptr-local-kind");
-    }
-
-    #[test]
-    fn settings_json_keeps_the_built_in_realm_as_server_for_older_launchers() {
-        let mut s = Settings::default();
-        s.server = realm("", "Local", "127.0.0.1");
-        s.normalize();
-        let file = s.on_disk();
-        assert_eq!(file.server.id, BUILTIN_REALM, "an older launcher reading `server` plays on the built-in realm");
-        assert_eq!(file.server.address, Server::default().address);
-        assert_eq!(file.realm, "local");
-        // read back as a realm-aware launcher does (Settings::load without the game lookup)
-        let mut back: Settings = serde_json::from_slice(&serde_json::to_vec(&file).unwrap()).unwrap();
-        back.from_disk();
-        assert_eq!((back.server.id.as_str(), back.server.address.as_str()), ("local", "127.0.0.1"));
-        assert_eq!(back.builtin_realm().address, Server::default().address, "the built-in realm is untouched");
-        // what an older launcher writes back (no realms, no realm) reads as the built-in realm, unharmed
-        let mut old: Settings = serde_json::from_value(serde_json::json!({"server": serde_json::to_value(&file.server).unwrap()})).unwrap();
-        old.normalize();
-        assert_eq!(old.server.id, BUILTIN_REALM);
-        assert_eq!(old.server.address, Server::default().address);
+    fn the_added_realms_logins_and_ca_copies_are_removed_and_the_one_login_stays() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let keep = ["session.json", "settings.json", "bots.json", "forever_root_ca.crt", "session-notes.txt"];
+        let stale = ["session-local.json", "session-local-ptr-2.json", "realm-local_ca.crt", "realm_ca.crt"];
+        for name in keep.iter().chain(&stale) {
+            std::fs::write(dir.join(name), "x").unwrap();
+        }
+        std::fs::create_dir(dir.join("session-dir.json")).unwrap();
+        forget_realm_files(dir);
+        for name in keep {
+            assert!(dir.join(name).exists(), "{name} was removed");
+        }
+        for name in stale {
+            assert!(!dir.join(name).exists(), "{name} is still there");
+        }
+        assert!(dir.join("session-dir.json").is_dir(), "only files are removed");
+        forget_realm_files(&dir.join("missing"));
     }
 }

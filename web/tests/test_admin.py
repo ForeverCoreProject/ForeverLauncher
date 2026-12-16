@@ -21,6 +21,7 @@ def hashed(token):
 
 # token hash -> (bnet id, email); EXPIRED_TOKEN is absent, as the expires > UNIX_TIMESTAMP() filter would make it
 TOKENS = {hashed(ADMIN_TOKEN): (1, 'ADMIN@EXAMPLE.COM'), hashed(PLAYER_TOKEN): (7, 'PLAYER@EXAMPLE.COM')}
+BATTLE_TAGS = {7: 'Arthas#4821'}
 GAME_ACCOUNTS = {1: [{'id': 2, 'name': 'WoW1', 'security': 3}], 7: [{'id': 9, 'name': 'WoW1', 'security': 0}]}
 
 
@@ -31,6 +32,7 @@ def fakes(monkeypatch):
     monkeypatch.setattr(admin, 'lookup_token',
                         lambda h: (*TOKENS[h], h) if h in TOKENS else None)
     monkeypatch.setattr(admin, 'game_accounts', lambda bnet: GAME_ACCOUNTS.get(bnet, []))
+    monkeypatch.setattr(admin, 'battle_tag', lambda bnet: BATTLE_TAGS.get(bnet, ''))
     monkeypatch.setattr(admin, 'online_players', lambda: ([], 0))
     monkeypatch.setattr(admin, 'realm_name', lambda: 'Forever')
     monkeypatch.setattr(core, 'world_online', lambda: True)
@@ -67,6 +69,41 @@ def test_admin_me(client):
     r = client.get('/api/admin/me', headers=auth())
     assert r.status_code == 200
     assert r.json() == {'admin': True, 'accounts': [{'id': 2, 'name': 'WoW1', 'security': 3}]}
+
+
+# ---------------- the player's own account ----------------
+
+def test_any_player_reads_their_own_battle_tag(client):
+    r = client.get('/api/account/me', headers=auth(PLAYER_TOKEN))
+    assert r.status_code == 200
+    assert r.json() == {'battleTag': 'Arthas#4821'}
+
+
+def test_an_account_without_a_battle_tag_says_so(client):
+    r = client.get('/api/account/me', headers=auth())
+    assert r.json() == {'battleTag': ''}
+
+
+@pytest.mark.parametrize('headers', [{}, {'Authorization': 'Bearer short'}, auth(EXPIRED_TOKEN)])
+def test_account_me_needs_a_valid_launcher_token(client, headers):
+    r = client.get('/api/account/me', headers=headers)
+    assert r.status_code == 401
+    assert r.json() == {'error': 'unauthorized'}
+
+
+def test_account_me_failures_count_toward_the_same_block(client):
+    for _ in range(admin.AUTH_FAILURES_PER_HOUR):
+        client.get('/api/account/me', headers=auth(EXPIRED_TOKEN))
+    assert client.get('/api/admin/me', headers=auth()).status_code == 429
+
+
+def test_account_me_database_down_is_503(client, monkeypatch):
+    def down(_):
+        raise pymysql.err.OperationalError(2003, 'down')
+    monkeypatch.setattr(admin, 'battle_tag', down)
+    r = client.get('/api/account/me', headers=auth(PLAYER_TOKEN))
+    assert r.status_code == 503
+    assert r.json() == {'error': 'database_unavailable'}
 
 
 def test_token_hash_is_uppercase_sha256_of_token_text(client, monkeypatch):

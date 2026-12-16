@@ -126,6 +126,7 @@ input:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px rg
 .btn.small { font-size: 0.85rem; padding: 7px 14px; }
 .btn.disabled { color: var(--muted); cursor: default; background: rgba(255, 255, 255, 0.05); }
 .hint { color: var(--muted); font-size: 0.8rem; margin: 0; text-align: center; }
+.field-hint { font-weight: 400; font-size: 0.78rem; }
 .alert { background: rgba(239, 107, 107, 0.12); border: 1px solid rgba(239, 107, 107, 0.35); color: #ffc9c9; padding: 10px 14px; border-radius: 4px; margin: 0 0 14px; font-size: 0.92rem; }
 .success { display: grid; gap: 14px; text-align: center; }
 .success p { margin: 0; }

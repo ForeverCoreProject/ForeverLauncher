@@ -18,7 +18,8 @@ checks, in order:
 2. `SHA-256(token)` (of the token text as given, uppercase hex, the way bnetserver stores it) matches a row of
    `auth.battlenet_launcher_tokens` with `expires > UNIX_TIMESTAMP()`;
 3. the Battle.net account of that row (`account_id`) owns a game account (`auth.account.battlenet_account`)
-   whose highest `auth.account_access.SecurityLevel`, on any realm, is at least 3 (administrator).
+   whose `auth.account_access.SecurityLevel` for every realm (`RealmID` -1) is at least 3 (administrator). A level
+   on one realm only does not count: on a login with several realms, a test realm's administrator is not the server's.
 
 | Result | Status | Body |
 |---|---|---|
@@ -36,6 +37,19 @@ Every admin action is logged at INFO with the administrator's e-mail and Battle.
 `bnetaccount create`, `bnetaccount set password`, `bnetaccount password`, `account create`,
 `account set password` and `account password` are logged with their password arguments replaced by `***`.
 
+## The player's own account: `GET /api/account/me`
+
+Outside `/api/admin/`, for **every** logged-in player: the launcher asks it to name the account. Same `Authorization:
+Bearer <launcher token>` and the same checks 1 and 2 above (and the same per-IP failure count), without the
+administrator check.
+
+```json
+{"battleTag": "Arthas#4821"}
+```
+
+`battleTag` is `auth.battlenet_accounts.battle_tag`, `""` when the account has none (made before sign-up asked for a
+name). The launcher then names the account after its e-mail.
+
 ## Endpoints
 
 ### `GET /api/admin/me`
@@ -45,7 +59,7 @@ Every admin action is logged at INFO with the administrator's e-mail and Battle.
 ```
 
 All game accounts of the Battle.net account; `name` is `WoW` + the part after `#` of the username, as bnetserver
-shows it; `security` is the highest SecurityLevel on any realm (0 when none).
+shows it; `security` is the SecurityLevel for every realm, `RealmID` -1 (0 when none).
 
 ### `GET /api/admin/status`
 

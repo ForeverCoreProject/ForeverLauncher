@@ -3,10 +3,13 @@ const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 const $ = (id) => document.getElementById(id);
 
+// macOS: the title bar is part of the page (tauri.conf.json titleBarStyle), so the top bar leaves room for its buttons
+document.documentElement.classList.toggle('mac', /Mac/.test(navigator.platform));
+
 let state = null;      // snapshot from get_state
 let draft = null;      // settings being edited in the drawer
 let toastTimer = 0;
-let tab = 'play';      // play (login or play view), patchnotes, addons, bots or server (the last two for server admins only)
+let tab = 'play';      // play, patchnotes, addons, bots or server (the last two for server admins only)
 
 function toast(text) {
   const t = $('toast');
@@ -47,18 +50,26 @@ async function refresh() {
     ? `${t('gameVersionLine', { version: state.gameVersion })} · ${t('launcherVersionLine', { version: state.version })}`
     : t('launcherVersionLine', { version: state.version });
   renderUpdate();
-  $('signup').hidden = !state.settings.server.website;
   const logged = !!state.email;
+  if (!logged) invoke('show_login');   // logged out, or the session ended: the login window takes this one's place
   showViews();
   $('account').hidden = !logged;
   renderPickers();
   if (logged) {
-    $('account-email').textContent = state.email;
-    $('avatar').textContent = state.email[0].toUpperCase();
+    // the full BattleTag (friends add each other by it); the e-mail stays in the tooltip
+    const number = (state.battleTag || '').split('#')[1];
+    $('account-name').textContent = accountName();
+    $('account-tag').textContent = number ? `#${number}` : '';
+    $('account-name').parentElement.title = state.email;
+    $('account-server').textContent = t('connectedTo', { server: state.settings.server.name });
+    $('copy-tag').hidden = !number;
+    document.querySelectorAll('[data-act="website"]').forEach((b) => { b.hidden = !state.settings.server.website; });
+    $('avatar').textContent = accountName()[0];
   }
   updatePlayButton();
   renderBots();   // texts built in JS follow a language change
   renderServer();
+  if (window.installs) window.installs.follow();
 }
 
 // the Bots and Server tabs (and the bots card) are for server administrators: a game account at security 3, as the
@@ -71,7 +82,6 @@ function showViews() {
   document.querySelectorAll('.admin-only').forEach((el) => (el.hidden = !admin));
   if (!admin && (tab === 'bots' || tab === 'server')) tab = 'play';   // the admin-only tabs
   if (!logged && tab === 'addons') tab = 'play';
-  $('view-login').hidden = tab !== 'play' || logged;
   $('view-play').hidden = tab !== 'play' || !logged;
   $('view-bots').hidden = tab !== 'bots';
   $('view-server').hidden = tab !== 'server';
@@ -96,10 +106,11 @@ document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () 
 
 function updatePlayButton() {
   const play = $('play');
-  play.disabled = state.playing || !state.gameFound;
+  // Play, or what must come first for the chosen realm: installing the game, or bringing its copy up to date (installs.js)
+  const action = window.installs ? window.installs.action() : 'play';
+  play.disabled = state.playing || state.installing;
   play.classList.toggle('running', state.playing);
-  play.textContent = state.playing ? t('inGame') : t('play');
-  if (!state.gameFound && !state.playing) setStep(t('chooseGameDir'), 'err');
+  play.textContent = state.playing ? t('inGame') : t({ play: 'play', install: 'install', update: 'installUpdate' }[action]);
 }
 
 async function refreshStatus() {
@@ -156,39 +167,52 @@ async function repair(btn) {
 }
 
 // ------------------------------------------------------------------------------------------------ login
-$('login-form').addEventListener('submit', async (ev) => {
-  ev.preventDefault();
-  const btn = $('login-btn');
-  const err = $('login-error');
-  err.hidden = true;
-  btn.disabled = true;
-  btn.textContent = t('loggingIn');
-  try {
-    await invoke('login', { email: $('email').value, password: $('password').value });
-    $('password').value = '';
-    await refresh();
-    refreshChecks();
-  } catch (e) {
-    err.textContent = String(e);
-    err.hidden = false;
-  } finally {
-    btn.disabled = false;
-    btn.textContent = t('loginButton');
-  }
-});
-
-$('logout').addEventListener('click', async () => {
-  await invoke('logout');
+// logged in: the login window (login.js) has brought this one to the front
+listen('logged-in', async () => {
+  tab = 'play';
   await refresh();
+  refreshChecks();
 });
 
-$('signup-link').addEventListener('click', (ev) => {
-  ev.preventDefault();
-  window.__TAURI__.opener.openUrl(state.settings.server.website);
+// the top bar's two menus: the launcher's, on the logo, and the account's, on the avatar
+for (const box of document.querySelectorAll('.bar-menu')) {
+  const button = box.querySelector('.dropdown-button');
+  button.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    const opening = !box.classList.contains('open');
+    closeDropdowns();
+    if (!opening) return;
+    box.querySelector('.dropdown-menu').hidden = false;
+    box.classList.add('open');
+    button.setAttribute('aria-expanded', 'true');
+  });
+}
+const MENU = {
+  settings: openSettings,
+  updates: () => {
+    showTab('patchnotes');
+    document.querySelector('#patch-kinds [data-kind="launcher"]').click();
+  },
+  website: () => openLink(state.settings.server.website),
+  feedback: () => openLink(`https://github.com/${state.repo}/issues/new?template=feature_request.yml`),
+  bug: () => openLink(`https://github.com/${state.repo}/issues/new?template=bug_report.yml`),
+  logout: async () => {
+    await invoke('logout');
+    await refresh();
+  },
+  exit: () => invoke('quit'),
+};
+document.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', () => MENU[b.dataset.act]()));
+$('copy-tag').addEventListener('click', async () => {
+  await navigator.clipboard.writeText(state.battleTag);
+  toast(t('tagCopied'));
 });
 
 // ------------------------------------------------------------------------------------------------ play
 $('play').addEventListener('click', async () => {
+  const action = window.installs.action();
+  if (action === 'install') return window.installs.open();
+  if (action === 'update') return window.installs.update();
   $('log').textContent = '';
   state.playing = true;
   updatePlayButton();
@@ -259,88 +283,9 @@ function fillSettings() {
   option(language, '', t('systemLanguage'));
   Object.entries(LANGUAGES).forEach(([code, name]) => option(language, code, name));
   language.value = draft.language || '';
-  fillRealm();
   $('s-hide').checked = !!draft.hideWhilePlaying;
   gameDirState();
 }
-
-// the realm fields of the drawer: the realm being edited is draft.server (the selected one, or one just added)
-function fillRealm() {
-  // which realm the fields below belong to: picking another one keeps what was typed for this one
-  const pick = $('s-realm');
-  pick.replaceChildren();
-  draft.realms.forEach((r) => option(pick, r.id, r.id === BUILTIN_REALM ? `${r.name} · ${t('realmLive')}` : r.name));
-  pick.value = draft.server.id;
-  $('s-realm-name').value = draft.server.name;
-  $('s-address').value = draft.server.address;
-  $('s-website').value = draft.server.website;
-  $('s-portal').value = draft.server.portal;
-  $('s-rest-port').value = draft.server.restPort;
-  $('s-ca').value = draft.server.caCert || '';
-  $('s-realm-remove').disabled = draft.server.id === BUILTIN_REALM;
-}
-
-function readRealm() {
-  draft.server.name = $('s-realm-name').value.trim() || draft.server.name;
-  draft.server.address = $('s-address').value.trim();
-  draft.server.website = $('s-website').value.trim();
-  draft.server.portal = $('s-portal').value.trim();
-  const rest = Number($('s-rest-port').value);
-  draft.server.restPort = Number.isInteger(rest) && rest > 0 && rest < 65536 ? rest : 8081;
-  draft.server.caCert = $('s-ca').value.trim() ? $('s-ca').value.trim() + '\n' : '';
-}
-
-const BUILTIN_REALM = 'forever';
-
-// draft.server back into draft.realms (a realm added in the drawer has no id until Rust gives it one on save)
-function keepRealm() {
-  readRealm();
-  const i = draft.realms.findIndex((r) => r.id === draft.server.id);
-  if (i >= 0) draft.realms[i] = { ...draft.server };
-  else draft.realms.push({ ...draft.server });
-}
-
-$('s-realm').addEventListener('change', () => {
-  keepRealm();
-  draft.server = { ...draft.realms.find((r) => r.id === $('s-realm').value) };
-  fillRealm();
-});
-
-// a new realm starts as a local one: this computer, the website on localhost, its own CA to paste or load; Rust
-// gives it an id from its name when it is saved
-$('s-realm-add').addEventListener('click', () => {
-  keepRealm();
-  if (draft.realms.some((r) => r.id === '')) {
-    // one new realm at a time: it has no id until it is saved
-    draft.server = { ...draft.realms.find((r) => r.id === '') };
-  } else {
-    draft.server = { ...draft.server, id: '', name: t('realmNewName'), address: '127.0.0.1', restPort: 8081,
-      website: 'http://localhost:8088', caCert: '' };
-    draft.realms.push({ ...draft.server });
-  }
-  fillRealm();
-  $('s-realm-name').focus();
-  $('s-realm-name').select();
-});
-
-$('s-realm-remove').addEventListener('click', () => {
-  if (draft.server.id === BUILTIN_REALM) return;
-  draft.realms = draft.realms.filter((r) => r.id !== draft.server.id);
-  // the realm in use if it is still there, else the built-in one (removing the realm in use switches back to it)
-  draft.server = { ...(draft.realms.find((r) => r.id === state.settings.server.id)
-    || draft.realms.find((r) => r.id === BUILTIN_REALM) || draft.realms[0]) };
-  fillRealm();
-});
-
-$('s-ca-file').addEventListener('click', async () => {
-  const path = await window.__TAURI__.dialog.open({ title: t('realmCaFile'), filters: [{ name: 'PEM', extensions: ['crt', 'pem', 'cer'] }] });
-  if (!path) return;
-  try {
-    $('s-ca').value = await invoke('read_ca_file', { path });
-  } catch (e) {
-    toast(String(e));
-  }
-});
 
 function gameDirState() {
   const el = $('game-dir-state');
@@ -390,26 +335,34 @@ function dropdown(box, items, onPick) {
   button.addEventListener('click', (ev) => {
     ev.stopPropagation();
     const opening = menu.hidden;
-    document.querySelectorAll('.dropdown.open').forEach((d) => { d.classList.remove('open'); d.querySelector('.dropdown-menu').hidden = true; });
+    closeDropdowns();
     if (opening) { menu.hidden = false; box.classList.add('open'); }
   });
   box.replaceChildren(button, menu);
 }
-document.addEventListener('click', () => document.querySelectorAll('.dropdown.open').forEach((d) => {
-  d.classList.remove('open');
-  d.querySelector('.dropdown-menu').hidden = true;
-}));
+function closeDropdowns() {
+  document.querySelectorAll('.dropdown.open').forEach((d) => {
+    d.classList.remove('open');
+    d.querySelector('.dropdown-menu').hidden = true;
+  });
+  document.querySelectorAll('.bar-menu .dropdown-button').forEach((b) => b.setAttribute('aria-expanded', 'false'));
+}
+document.addEventListener('click', closeDropdowns);
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') document.querySelectorAll('.dropdown.open .dropdown-button').forEach((b) => b.click());
 });
 
-// The login's name, as Battle.net shows the account (the realm is in the game version picker above). With several
-// game accounts (TrinityCore names them <login id>#<n>, the game WoW<n>), which one is added.
+// The account's name as the player chose it: the name part of its BattleTag ("Name" of Name#1234), as Battle.net names
+// the account; an account without one (made before sign-up asked for a name) goes by its e-mail's local part. The
+// realm is chosen in the game picker or in the game, after the one central login, so it is not part of the name. Shown in capitals; the
+// BattleTag itself keeps the case the player typed.
+const accountName = () => ((state.battleTag || '').split('#')[0] || (state.email || '').split('@')[0] || 'WOW').toUpperCase();
+
+// With several game accounts (TrinityCore names them <login id>#<n>, the game WoW<n>), which one is added.
 const accountLabel = (name, several) => {
-  const login = (state.email || '').split('@')[0].toUpperCase() || 'WOW';
   const n = String(name).match(/#(\d+)$/);
   const which = n ? `WoW${n[1]}` : name;
-  return several ? `${login} · ${which}` : login;
+  return several ? `${accountName()} · ${which}` : accountName();
 };
 
 // the chosen game among those offered; a game no longer offered plays as the default one (games.rs)
@@ -432,56 +385,62 @@ async function refreshGames() {
   }
 }
 
-// Everything that comes from the realm (login, status, PC checks, website news, games, patch notes, the Server and
-// Bots tabs) is read again after the realm changed or its settings were saved.
-async function realmChanged() {
-  await refresh();
-  refreshStatus();
-  refreshChecks();
-  refreshNews();
-  refreshGames();
-  if (window.loadPatchNotes) window.loadPatchNotes(true);
-  if (tab === 'bots' || tab === 'server' || tab === 'addons') showTab(tab);
-}
-
 // the one game's name as the picker has always shown it for WoW Forever
 const soleGameName = (games) => (games.length === 1 && games[0].id !== 'forever' ? games[0].name : 'WoW: Forever');
 
+// The login's realms are the same game: with several, each is a choice and Play opens the game on the one chosen. Named and
+// ordered as Battle.net does: test realms (a realm called PTR or LTR) first as "PTR (WoW: Forever)", a line, then the
+// others as "WoW: <realm>".
+const isTest = (r) => /^[PL]TR\b/i.test(r.name);
+const realmLabel = (r) => (isTest(r) ? `${r.name} (WoW: Forever)` : `WoW: ${r.name}`);
+function realmChoices(realms, chosen) {
+  const choice = (r) => ({
+    value: { game: 'forever', realm: r.id },
+    label: realmLabel(r),
+    on: r.id === chosen,
+  });
+  const test = realms.filter(isTest).map(choice);
+  const live = realms.filter((r) => !isTest(r)).map(choice);
+  return test.length && live.length ? [...test, { divider: true }, ...live] : [...test, ...live];
+}
+
 function renderPickers() {
   const games = state.games || [];
+  const realms = state.realms || [];
+  const realm = (realms.find((r) => r.id === state.settings.realmId) || realms[0] || {}).id;
+  const pickRealm = realms.length > 1 && state.gameFound;
   const choices = games.length > 1
-    ? games.map((g) => ({ value: g.id, label: g.name, on: g.id === currentGame(games) }))
-    : [{ value: 'game', label: state.gameFound ? soleGameName(games) : t('noGameFolder'), on: true }];
+    ? games.flatMap((g) => {
+      const on = g.id === currentGame(games);
+      return g.id === 'forever' && pickRealm ? realmChoices(realms, on ? realm : 0) : [{ value: { game: g.id }, label: g.name, on }];
+    })
+    : pickRealm ? realmChoices(realms, realm)
+    : [{ value: {}, label: state.gameFound ? soleGameName(games) : t('noGameFolder'), on: true }];
   if (games.length > 1 && !state.gameFound) {
     // the chosen game, not found on this computer
     const on = choices.find((c) => c.on);
     if (on) on.label = `${on.label} · ${t('noGameFolder')}`;
   }
-  // the realms, as Battle.net lists a game's versions (live, PTR...): the built-in realm under the game's name, the
-  // others under their own; the realm and the game are picked from one list, so a value says which it is
-  const realms = state.settings.realms || [];
-  const realmChoices = realms.length > 1
-    ? realms.map((r) => ({
-      value: `realm:${r.id}`,
-      label: r.id === BUILTIN_REALM ? choices.find((c) => c.on)?.label || soleGameName(games) : r.name,
-      on: r.id === state.settings.server.id,
-    }))
-    : [];
-  const gameChoices = choices.map((c) => ({ ...c, value: `game:${c.value}` }));
   dropdown($('game-pick'), [
-    ...(realmChoices.length ? realmChoices : gameChoices),
-    ...(realmChoices.length && games.length > 1 ? [{ divider: true }, ...gameChoices] : []),
+    ...choices,
     { divider: true },
     { label: t('changeGameDir'), action: changeGameFolder },
-  ], async (value) => {
+    // a realm that plays from the first one's install can still get its own
+    ...(state.gameFound && pickRealm && realm !== realms[0].id && state.install === 'ready' && !state.ownInstall
+      ? [{ label: t('installOwn'), action: () => window.installs.open() }] : []),
+  ], async ({ game, realm: id }) => {
     try {
-      if (value.startsWith('realm:')) {
-        await invoke('set_realm', { id: value.slice(6) });
-        await realmChanged();
-      } else if (games.length > 1) {
-        await invoke('set_game', { id: value.slice(5) });
+      if (id) {
+        await invoke('set_realm', { id });
+        state.settings.realmId = id;
+      }
+      if (games.length > 1 && game !== currentGame(games)) {
+        await invoke('set_game', { id: game });
         await refresh();
         refreshChecks();
+      } else {
+        setStep('');
+        await refresh();   // the realm's own install, or none yet
       }
     } catch (e) {
       toast(String(e));
@@ -519,7 +478,6 @@ async function pick(input, title) {
   }
 }
 
-$('open-settings').addEventListener('click', openSettings);
 $('play-settings').addEventListener('click', openSettings);
 $('close-settings').addEventListener('click', closeSettings);
 $('cancel-settings').addEventListener('click', closeSettings);
@@ -540,16 +498,16 @@ $('save-settings').addEventListener('click', async () => {
     draft.linux.gamescopeArgs = $('s-gamescope-args').value.trim();
     draft.linux.keyboard = $('s-keyboard').value.trim();
   }
-  keepRealm();
-  // Save never switches realms (the game version picker does): the realm Play uses stays the active one, whichever
-  // realm the drawer showed; a realm added here joins the list (Rust gives it an id) without becoming active
-  const active = draft.realms.find((r) => r.id === state.settings.server.id);
-  if (active) draft.server = { ...active };
   draft.hideWhilePlaying = $('s-hide').checked;
   try {
     await invoke('save_settings', { settings: draft });
     closeSettings();
-    await realmChanged();
+    await refresh();
+    refreshStatus();
+    refreshChecks();
+    refreshNews();
+    refreshGames();
+    if (window.loadPatchNotes) window.loadPatchNotes(true);
     toast(t('saved'));
   } catch (e) {
     toast(t('saveFailed', { e }));

@@ -80,6 +80,9 @@ RATE_PER_HOUR = int(os.environ.get('SIGNUPS_PER_IP_PER_HOUR', '3'))
 EMAIL_RE = re.compile(r'^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}\Z')
 # TrinityCore splits console arguments on spaces; keep passwords to printable ASCII without spaces
 PASSWORD_RE = re.compile(r'^[\x21-\x7E]{8,64}\Z')
+# the name of the account's BattleTag, as the server takes it (Trinity::BattleTag::IsValidName): 2-12 ASCII letters and
+# digits, starting with a letter; the server adds a free number (Name#1234)
+BATTLETAG_NAME_RE = re.compile(r'^[A-Za-z][A-Za-z0-9]{1,11}\Z')
 
 # GruntSRP6 (AccountMgr game accounts): v = g ^ SHA1(salt || SHA1(UPPER(user) ":" UPPER(pass))) mod N, little-endian
 SRP_N = int('894B645E89E1535BBDAD5B8B290650530801B18EBFBF5E8FAB3C82872A3E9BB7', 16)
@@ -466,9 +469,10 @@ async def healthz():
 
 @app.post('/register', response_class=HTMLResponse)
 async def register(request: Request, email: str = Form(''), password: str = Form(''), confirm: str = Form(''),
-                   website: str = Form('')):
+                   battletag: str = Form(''), website: str = Form('')):
     email = email.strip()
-    form = {'email': email}
+    battletag = battletag.strip()
+    form = {'email': email, 'battletag': battletag}
 
     async def fail(message, code=400):
         return await page(request, error=message, form=form, status_code=code, status=None)
@@ -477,6 +481,8 @@ async def register(request: Request, email: str = Form(''), password: str = Form
         return await fail('err_refused')
     if not EMAIL_RE.match(email) or len(email) > 320:
         return await fail('err_email')
+    if not BATTLETAG_NAME_RE.match(battletag):
+        return await fail('err_battletag')
     if not PASSWORD_RE.match(password):
         return await fail('err_password')
     if password != confirm:
@@ -499,13 +505,30 @@ async def register(request: Request, email: str = Form(''), password: str = Form
 
     _signups[ip].append(time.time())
     log.info('account created: %s from %s', clean(email), clean(ip))
-    return await page(request, created=email, status=None)
+    tag, tag_error = await set_battletag(email, battletag)
+    return await page(request, created=email, created_tag=tag, tag_error=tag_error, tag_name=battletag, status=None)
+
+
+async def set_battletag(email: str, name: str) -> tuple[str, str]:
+    """Names the new account (`bnetaccount set battletag`, which adds a free number): (its BattleTag, '') or ('', the
+    error's text key). The account exists either way, so a failure here is reported, never a failed sign-up."""
+    try:
+        result = await soap_command(f'bnetaccount set battletag {email} {name}')
+    except SoapError as ex:
+        result = str(ex)
+    done = re.search(r'is now (\S+?)\.?\s*$', result)
+    if done and '#' in done.group(1):
+        log.info('battletag of %s: %s', clean(email), clean(done.group(1)))
+        return done.group(1), ''
+    log.warning('battletag %s for %s not set: %s', clean(name), clean(email), clean(result))
+    return '', 'tag_full' if 'no free numbers' in result.lower() else 'tag_failed'
 
 
 # the launcher's admin API (/api/admin/...), see docs/ADMIN_API.md; imported last, it uses this module's helpers
 from . import admin, settings  # noqa: E402
 
 app.include_router(admin.router)
+app.include_router(admin.account_router)
 app.include_router(settings.router)
 app.include_router(settings.bots_model.router)
 app.add_exception_handler(admin.ApiError, admin.api_error_handler)

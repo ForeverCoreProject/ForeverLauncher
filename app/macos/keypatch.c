@@ -346,12 +346,12 @@ DYLD_INTERPOSE(my_memmove, memmove)
 DYLD_INTERPOSE(my_memcpy_chk, __memcpy_chk)
 DYLD_INTERPOSE(my_memmove_chk, __memmove_chk)
 
-// --- the portal, resolved to the selected realm -----------------------------------------------------------------
+// --- the portal, resolved to the login server ------------------------------------------------------------------
 // The game connects to a fixed host name (the portal, e.g. trinity.actual.battle.net: the name the server's
-// certificate carries). Rather than a hosts-file entry, which needs an administrator and can point at only one
-// realm, the launcher hands the game the realm's IP (FOREVER_PORTAL_HOST / FOREVER_PORTAL_IP) and the game's own
-// lookups of that one name return it. Every other name resolves as usual; TLS still checks the certificate against
-// the portal name, which the game keeps using. Set by the constructor before any lookup can happen.
+// certificate carries). Rather than a hosts-file entry, which needs an administrator, the launcher hands the game the
+// login server's IP (FOREVER_PORTAL_HOST / FOREVER_PORTAL_IP) and the game's own lookups of that one name return it.
+// Every other name resolves as usual; TLS still checks the certificate against the portal name, which the game keeps
+// using. Set by the constructor before any lookup can happen.
 static char portal_host[256];
 static char portal_ip[INET6_ADDRSTRLEN];
 static volatile int portal_logged;

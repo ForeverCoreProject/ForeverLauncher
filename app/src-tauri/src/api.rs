@@ -3,7 +3,7 @@
 //! The portal host name is resolved to the configured server address here, and only the embedded CA is trusted,
 //! so this works before the hosts file and the system certificate store are set up.
 
-use crate::config::Server;
+use crate::config::{Server, CA_PEM};
 use crate::i18n::{t, tf};
 use base64::Engine;
 use serde::Deserialize;
@@ -32,6 +32,13 @@ pub struct GameAccount {
     pub security: u8,
 }
 
+/// A realm of the central login that this account may enter (a test realm only for its administrators).
+#[derive(Clone, Debug, PartialEq, serde::Serialize, Deserialize)]
+pub struct Realm {
+    pub id: u32,
+    pub name: String,
+}
+
 /// Security level from which a game account is a server administrator.
 pub const ADMIN_SECURITY: u8 = 3;
 
@@ -41,9 +48,22 @@ pub struct LauncherLogin {
     pub email: String,
     #[serde(default)]
     pub game_accounts: Vec<GameAccount>,
+    /// Older servers do not send them: the game then picks the realm itself.
+    #[serde(default)]
+    pub realms: Vec<Realm>,
 }
 
 impl LauncherLogin {
+    /// The ticket the game logs in with: with a realm chosen among several, "<ticket>-<realm id>", and the bnetserver
+    /// opens the game on that realm. Only for a server that listed the realm: an older one refuses such a ticket.
+    pub fn ticket_for(&self, realm: u32) -> String {
+        if self.realms.len() > 1 && self.realms.iter().any(|r| r.id == realm) {
+            format!("{}-{realm}", self.login_ticket)
+        } else {
+            self.login_ticket.clone()
+        }
+    }
+
     /// True when one of the game accounts is a server administrator: the launcher then shows its admin tools.
     pub fn is_admin(&self) -> bool {
         self.game_accounts.iter().any(|a| a.security >= ADMIN_SECURITY)
@@ -80,7 +100,7 @@ fn basic(ticket: &str) -> String {
 impl Api {
     pub async fn new(server: &Server) -> Result<Self> {
         let addr = resolve(&server.address, server.rest_port).await?;
-        let ca = reqwest::Certificate::from_pem(server.ca_pem().as_bytes()).map_err(|e| e.to_string())?;
+        let ca = reqwest::Certificate::from_pem(CA_PEM.as_bytes()).map_err(|e| e.to_string())?;
         let builder = reqwest::Client::builder();
         #[cfg(not(windows))]
         let builder = builder.use_rustls_tls();
@@ -230,6 +250,47 @@ pub async fn patch_notes(website: &str) -> Result<Vec<PatchNote>> {
     res.json().await.map_err(|_| t("unexpected_site").to_string())
 }
 
+/// `GET <website>/api/account/me`: the logged-in account as the website reads it from the auth database.
+#[derive(Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct AccountMe {
+    battle_tag: String,
+}
+
+/// True for a BattleTag the server gives out: a name of 2-12 ASCII letters and digits starting with a letter, `#`,
+/// and its number. Anything else is not shown.
+pub fn valid_battle_tag(tag: &str) -> bool {
+    let Some((name, number)) = tag.split_once('#') else { return false };
+    (2..=12).contains(&name.len())
+        && name.starts_with(|c: char| c.is_ascii_alphabetic())
+        && name.chars().all(|c| c.is_ascii_alphanumeric())
+        && (1..=6).contains(&number.len())
+        && number.chars().all(|c| c.is_ascii_digit())
+}
+
+/// The account's BattleTag from the website's answer: Some("") when it has none, None when the answer says nothing
+/// (an error, or a website from before `/api/account/me`).
+fn parse_battle_tag(status: u16, text: &str) -> Option<String> {
+    if status != 200 {
+        return None;
+    }
+    let me: AccountMe = serde_json::from_str(text).ok()?;
+    Some(if valid_battle_tag(&me.battle_tag) { me.battle_tag } else { String::new() })
+}
+
+/// The BattleTag of the account behind launcher `token`, asked of the website (the bnetserver's launcher login does
+/// not carry it). None when the website cannot say.
+pub async fn battle_tag(website: &str, token: &str) -> Option<String> {
+    let website = website.trim().trim_end_matches('/');
+    if website.is_empty() {
+        return None;
+    }
+    let client = reqwest::Client::builder().timeout(Duration::from_secs(6)).build().ok()?;
+    let res = client.get(format!("{website}/api/account/me")).bearer_auth(token).send().await.ok()?;
+    let status = res.status().as_u16();
+    parse_battle_tag(status, &res.text().await.ok()?)
+}
+
 /// True when something accepts TCP connections on address:port.
 pub async fn port_open(address: &str, port: u16) -> bool {
     let Ok(addr) = resolve(address, port).await else { return false };
@@ -245,6 +306,17 @@ mod tests {
     }
 
     #[test]
+    fn the_chosen_realm_goes_behind_the_ticket() {
+        let two = parse(r#"{"login_ticket":"TC-AB","email":"A@B.C","realms":[{"id":70,"name":"Forever","online":true},{"id":74,"name":"LTR","online":true}]}"#);
+        assert_eq!(two.ticket_for(74), "TC-AB-74");
+        assert_eq!(two.ticket_for(70), "TC-AB-70");
+        assert_eq!(two.ticket_for(0), "TC-AB", "none chosen");
+        assert_eq!(two.ticket_for(99), "TC-AB", "a realm the account no longer has");
+        let older = parse(r#"{"login_ticket":"TC-AB","email":"A@B.C"}"#);
+        assert_eq!(older.ticket_for(74), "TC-AB", "a server without realm choice refuses a longer ticket");
+    }
+
+    #[test]
     fn news_asks_for_the_launchers_language() {
         assert_eq!(news_url("https://play.example.com/", "fr"), "https://play.example.com/api/news?lang=fr");
         assert_eq!(news_url("https://play.example.com", "pt-BR"), "https://play.example.com/api/news?lang=pt");
@@ -253,6 +325,23 @@ mod tests {
         // No language from the UI: the one it last set for the Rust messages (other tests change it concurrently).
         let url = news_url("https://play.example.com", "");
         assert!(["fr", "en", "es", "pt"].iter().any(|c| url == format!("https://play.example.com/api/news?lang={c}")), "{url}");
+    }
+
+    #[test]
+    fn the_battle_tag_is_shown_only_as_the_server_makes_them() {
+        assert_eq!(parse_battle_tag(200, r#"{"battleTag":"Blair#1234"}"#).as_deref(), Some("Blair#1234"));
+        assert_eq!(parse_battle_tag(200, r#"{"battleTag":""}"#).as_deref(), Some(""), "no tag yet");
+        assert_eq!(parse_battle_tag(200, r#"{"battleTag":null}"#), None, "not a string: the answer is not understood");
+        assert_eq!(parse_battle_tag(200, r#"{"battleTag":"<b>x</b>#1"}"#).as_deref(), Some(""));
+        assert_eq!(parse_battle_tag(401, r#"{"error":"unauthorized"}"#), None);
+        assert_eq!(parse_battle_tag(404, "not found"), None, "a website from before /api/account/me");
+        assert_eq!(parse_battle_tag(200, "<html>"), None);
+        for good in ["Ab#1000", "Z9#1", "ABCDEFGHIJKL#9999"] {
+            assert!(valid_battle_tag(good), "{good}");
+        }
+        for bad in ["A#1234", "1ab#1234", "ABCDEFGHIJKLM#1234", "Ab#", "Ab#12a", "Ab", "Ab cd#1234", "Ébc#1234", "Ab#1#2"] {
+            assert!(!valid_battle_tag(bad), "{bad}");
+        }
     }
 
     #[test]

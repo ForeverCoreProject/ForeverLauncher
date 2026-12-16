@@ -17,9 +17,25 @@
     <div class="shade"></div>
   </div>
 
-  <header class="topbar">
-    <div class="top-left">
-      <div class="top-logo"><strong>FOREVER</strong><small>WoW 1.60 private server</small></div>
+  <header class="topbar" data-tauri-drag-region>
+    <div class="top-left" data-tauri-drag-region>
+      <!-- the launcher's menu, on its logo, as Battle.net's (app.js: data-act) -->
+      <div class="dropdown bar-menu" id="launcher-menu">
+        <button class="dropdown-button" type="button" aria-haspopup="menu" aria-expanded="false" data-i18n-title="launcherMenu" title="Launcher menu" aria-label="Launcher menu">
+          <img src="art/logo.svg" alt="">
+        </button>
+        <div class="dropdown-menu" role="menu" hidden>
+          <button class="dropdown-item" type="button" role="menuitem" data-act="settings"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><use href="#gear"/></svg><span data-i18n="settings">Settings</span></button>
+          <button class="dropdown-item" type="button" role="menuitem" data-act="updates"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M6 3h8l5 5v13H6zM9 12h7M9 16h7"/></svg><span data-i18n="launcherUpdates">Launcher updates</span></button>
+          <hr>
+          <button class="dropdown-item" type="button" role="menuitem" data-act="website"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></svg><span data-i18n="website">Website</span><svg class="out" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></svg></button>
+          <button class="dropdown-item" type="button" role="menuitem" data-act="feedback"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9V15h7v-1.100A6 6 0 0 0 12 3z"/></svg><span data-i18n="sendFeedback">Send feedback</span><svg class="out" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></svg></button>
+          <button class="dropdown-item" type="button" role="menuitem" data-act="bug"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M8 10h8v5a4 4 0 0 1-8 0zM9.500 10a2.500 2.500 0 0 1 5 0M8 12H4M20 12h-4M8 16l-3 3M16 16l3 3M8 10L5 7M16 10l3-3M12 10v9"/></svg><span data-i18n="reportBug">Report a bug</span><svg class="out" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></svg></button>
+          <hr>
+          <button class="dropdown-item" type="button" role="menuitem" data-act="logout"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M10 4h10v16H10M14 12H3M7 8l-4 4 4 4"/></svg><span data-i18n="logout">Log out</span></button>
+          <button class="dropdown-item" type="button" role="menuitem" data-act="exit"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M6 6l12 12M18 6L6 18"/></svg><span data-i18n="exit">Exit</span></button>
+        </div>
+      </div>
       <nav class="tabs" aria-label="Launcher">
         <button class="tab on" type="button" data-tab="play" data-i18n="tabPlay">Play</button>
         <button class="tab" type="button" data-tab="patchnotes" data-i18n="tabPatchNotes">Patch Notes</button>
@@ -34,18 +50,26 @@
       <span class="dot"></span><span id="status-text" data-i18n="checking">Checking the server…</span>
     </div>
 
-    <div class="top-actions">
-      <div class="account" id="account" hidden>
-        <div class="avatar" id="avatar">?</div>
-        <div class="account-text">
-          <strong id="account-email"></strong>
-          <span class="online" data-i18n="connected">Logged in</span>
+    <div class="top-actions" data-tauri-drag-region>
+      <!-- the account menu, as Battle.net's; opened and closed with the other dropdowns (app.js) -->
+      <div class="dropdown bar-menu account" id="account" hidden>
+        <button class="dropdown-button" type="button" aria-haspopup="menu" aria-expanded="false">
+          <span class="avatar" id="avatar">?</span>
+        </button>
+        <div class="dropdown-menu" role="menu" hidden>
+          <div class="account-head">
+            <div>
+              <strong><span id="account-name"></span> <span class="tag" id="account-tag"></span></strong>
+              <small id="account-server"></small>
+            </div>
+            <button class="icon-btn" type="button" role="menuitem" id="copy-tag" data-i18n-title="copyTag" title="Copy BattleTag"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M9 9h11v12H9zM5 15H4V3h11v2"/></svg></button>
+          </div>
+          <hr>
+          <button class="dropdown-item" type="button" role="menuitem" data-act="website"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></svg><span data-i18n="website">Website</span><svg class="out" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></svg></button>
+          <hr>
+          <button class="dropdown-item" type="button" role="menuitem" data-act="logout"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M10 4h10v16H10M14 12H3M7 8l-4 4 4 4"/></svg><span data-i18n="logout">Log out</span></button>
         </div>
-        <button class="btn ghost small" id="logout" data-i18n="logout" title="Log out">Log out</button>
       </div>
-      <button class="icon-btn" id="open-settings" data-i18n-title="settings" title="Settings" aria-label="Settings">
-        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><use href="#gear"/></svg>
-      </button>
     </div>
   </header>
 
@@ -65,21 +89,6 @@
   </div>
 
   <main class="stage">
-    <!-- login -->
-    <section class="view view-login" id="view-login" hidden>
-      <div class="card">
-        <h2 data-i18n="loginTitle">Log in</h2>
-        <p class="muted" data-i18n="loginHint">Your server account. The launcher remembers you for 30 days.</p>
-        <form id="login-form" class="form">
-          <label><span data-i18n="email">E-mail address</span><input id="email" type="email" required autocomplete="username"></label>
-          <label><span data-i18n="password">Password</span><input id="password" type="password" required autocomplete="current-password"></label>
-          <p class="error" id="login-error" hidden></p>
-          <button class="btn primary big" type="submit" id="login-btn" data-i18n="loginButton">Log in</button>
-        </form>
-        <p class="muted small" id="signup" hidden><span data-i18n="noAccount">No account?</span> <a href="#" id="signup-link" data-i18n="createAccount">Create one</a></p>
-      </div>
-    </section>
-
     <!-- play -->
     <section class="view view-play" id="view-play" hidden>
       <div class="launch">
@@ -96,6 +105,11 @@
           <button class="btn play-gear" id="play-settings" data-i18n-title="gameSettings" title="Game settings" aria-label="Game settings">
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><use href="#gear"/></svg>
           </button>
+        </div>
+        <div class="install-progress" id="install-progress" hidden>
+          <div class="bar"><span id="install-bar"></span></div><span id="install-percent">0%</span>
+          <button class="icon-btn" id="install-stop" type="button" data-i18n-title="cancel" title="Cancel" aria-label="Cancel">✕</button>
+          <p id="install-bytes"></p>
         </div>
         <p class="step" id="step"></p>
         <p class="version"><span id="version"></span> · <a href="#" id="toggle-log" data-i18n="journal">Log</a></p>
@@ -203,7 +217,7 @@
 
         <!-- Server mode: the cluster's Ollama, managed through the website (/api/admin/bots/...) -->
         <div class="bots-server" id="bots-server" hidden>
-          <p class="small muted" id="bsv-no-website" data-i18n="srvNoWebsite" hidden>No website configured: set it in Settings > Server (advanced) to manage the server from here.</p>
+          <p class="small muted" id="bsv-no-website" data-i18n="srvNoWebsite" hidden>This launcher was built without a website, so it cannot manage the server.</p>
           <p class="small srv-line warn" id="bsv-not-cluster" data-i18n="bsvNotInCluster" hidden>The website does not run in the server's cluster: it cannot manage the bots' model there. Use This Mac instead.</p>
           <div class="srv-set-restart" id="bsv-bridge-off" hidden>
             <span class="small" data-i18n="bsvBridgeOff">Bot chat is off on the server: turn it on in Server > Settings (Bots).</span>
@@ -267,7 +281,7 @@
           </div>
           <div class="bots-state" id="srv-realm" data-state="unknown"><span class="dot"></span><span id="srv-realm-text" data-i18n="srvChecking">Checking…</span></div>
         </header>
-        <p class="small muted" id="srv-no-website" data-i18n="srvNoWebsite" hidden>No website configured: set it in Settings > Server (advanced) to manage the server from here.</p>
+        <p class="small muted" id="srv-no-website" data-i18n="srvNoWebsite" hidden>This launcher was built without a website, so it cannot manage the server.</p>
         <div id="srv-body">
           <div class="srv-box" id="srv-box">
             <div class="srv-components" id="srv-components"></div>
@@ -378,23 +392,6 @@
         <button class="btn small" id="repair" data-i18n="repair">Fix</button>
       </fieldset>
 
-      <details class="advanced">
-        <summary data-i18n="advanced">Server (advanced)</summary>
-        <p class="small muted" data-i18n="realmHelp">These settings are the selected realm's. A test realm (a local cluster, a PTR) has its own login, Server and Bots tabs: nothing done there touches another realm.</p>
-        <label><span data-i18n="realmEditing">Realm</span><select id="s-realm"></select></label>
-        <label><span data-i18n="realmName">Realm name</span><input id="s-realm-name" type="text" spellcheck="false"></label>
-        <label><span data-i18n="serverAddress">Server address</span><input id="s-address" type="text" spellcheck="false"></label>
-        <label><span data-i18n="website">Website</span><input id="s-website" type="url" placeholder="https://…" spellcheck="false"></label>
-        <label><span data-i18n="portal">Portal</span><input id="s-portal" type="text" spellcheck="false"></label>
-        <label><span data-i18n="restPort">Login API port</span><input id="s-rest-port" type="number" min="1" max="65535" placeholder="8081"></label>
-        <label><span data-i18n="realmCa">Realm CA certificate</span>
-          <textarea id="s-ca" rows="3" spellcheck="false" data-i18n-placeholder="realmCaHint" placeholder="Empty: the certificate built into the launcher"></textarea></label>
-        <span class="row">
-          <button class="btn small" type="button" id="s-ca-file" data-i18n="realmCaFile">Load certificate…</button>
-          <button class="btn small" type="button" id="s-realm-add" data-i18n="realmAdd">Add realm</button>
-          <button class="btn small" type="button" id="s-realm-remove" data-i18n="realmRemove">Remove realm</button>
-        </span>
-      </details>
     </div>
     <footer class="drawer-foot">
       <button class="btn ghost" id="cancel-settings" data-i18n="cancel">Cancel</button>
@@ -402,9 +399,42 @@
     </footer>
   </section>
 
+  <!-- installing the game for a realm, as Battle.net's window (installs.js) -->
+  <div class="install-back" id="install" hidden>
+    <section class="install" role="dialog" aria-modal="true" aria-labelledby="i-title">
+      <div class="install-art"><img src="art/emblem.svg" alt=""></div>
+      <div class="install-body">
+        <button class="icon-btn" id="i-close" type="button" data-i18n-title="close" title="Close" aria-label="Close">✕</button>
+        <h2 id="i-title"></h2>
+        <div id="i-realm">
+          <h3 data-i18n="installLocation">Install location</h3>
+          <p class="install-dir" id="i-dir"></p>
+          <p class="install-shared"><span>✓</span> <span data-i18n="installShared">Sharing data</span> <span class="info" tabindex="0" data-i18n-title="installSharedHint">i</span></p>
+          <h3 data-i18n="gameLocale">Game language</h3>
+          <select id="i-locale"></select>
+          <label class="tick"><input type="checkbox" id="i-separate" checked><span data-i18n="installSeparate">Separate addons and settings for this realm</span></label>
+          <label class="tick"><input type="checkbox" id="i-players" checked><span data-i18n="installPlayers">Start with my current addons and settings</span></label>
+        </div>
+        <div id="i-none" hidden>
+          <p data-i18n="installFrom">The game comes from Battle.net, with your own Blizzard account. Install World of Warcraft Forever there, then come back: the launcher finds it by itself.</p>
+          <div class="install-choices">
+            <button class="btn primary" id="i-battle-net" type="button" data-i18n="installBattleNet">Open Battle.net</button>
+            <button class="btn" id="i-locate" type="button" data-i18n="installLocate">I already have it…</button>
+          </div>
+        </div>
+        <p class="install-error" id="i-error"></p>
+        <footer>
+          <span id="i-need"><strong id="i-size"></strong> <span data-i18n="installRequired">required</span></span>
+          <button class="btn primary" id="i-start" type="button" data-i18n="installStart">Start Install</button>
+        </footer>
+      </div>
+    </section>
+  </div>
+
   <div class="toast" id="toast" hidden></div>
   <script src="i18n.js"></script>
   <script src="app.js"></script>
+  <script src="installs.js"></script>
   <script src="addons.js"></script>
   <script src="patchnotes.js"></script>
 </body>

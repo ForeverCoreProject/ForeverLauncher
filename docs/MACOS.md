@@ -12,8 +12,11 @@ key store is not stored in clear in the binary. What the launcher does instead:
    launcher, is loaded into the copy with `DYLD_INSERT_LIBRARIES`. It finds the key store (12 entries of 40 bytes)
    in the game's memory and writes the server's public key in the region group 8 entry, like the Windows/Linux
    patcher (`app/src-tauri/src/patcher/`).
-3. **PC setup**: the hosts entry is written through `osascript ... with administrator privileges`; the CA is
-   trusted with `security add-trusted-cert -d -r trustRoot` from the user session (macOS shows its own prompt).
+3. **PC setup**: no hosts entry. The game reaches the login server through its portal name, which the module
+   answers itself: `keypatch.c` interposes the game's `getaddrinfo` / `gethostbyname` for that one name and returns
+   the login server's IP (`FOREVER_PORTAL_HOST` / `FOREVER_PORTAL_IP`, set by `macos.rs`); every other name resolves
+   as usual, and TLS still checks the certificate against the portal name. The CA is trusted with
+   `security add-trusted-cert -d -r trustRoot` from the user session (macOS shows its own prompt).
 4. **Automatic login**: the login ticket goes to the `net.battle` preferences (`Launch Options/WoW/WEB_TOKEN`,
    AES-128-CBC with a PBKDF2 key derived from the client's entropy and `$USER`), then the copy is started with
    `-launcherlogin -config ForeverLauncher.wtf`.
