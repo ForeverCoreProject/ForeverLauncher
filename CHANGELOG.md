@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.13.0](https://github.com/blairham/ForeverLauncher/compare/v1.12.0...v1.13.0) (2026-12-17)
+
+
+### Added
+
+* **web:** an admin web page for server administrators ([#50](https://github.com/blairham/ForeverLauncher/issues/50)) ([8c6737e](https://github.com/blairham/ForeverLauncher/commit/8c6737e5a0cfa08dce7907d1ef1b81b35b42680d))
+
 ## [1.12.0](https://github.com/blairham/ForeverLauncher/compare/v1.11.0...v1.12.0) (2026-12-16)
 
 
