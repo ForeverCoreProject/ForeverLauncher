@@ -1,0 +1,65 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: forever-admin }
+---
+# No Ingress: it is reached with `kubectl port-forward svc/forever-admin 8001` until the deployment has HTTPS (a domain);
+# a password and an authenticator code must never cross the internet in clear
+apiVersion: v1
+kind: Service
+metadata: { name: forever-admin }
+spec:
+  selector: { app: forever-admin }
+  ports: [{ port: 8001, targetPort: 8001 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: forever-admin }
+spec:
+  # one: sign-in sessions are kept in memory
+  replicas: 1
+  selector: { matchLabels: { app: forever-admin } }
+  template:
+    metadata: { labels: { app: forever-admin } }
+    spec:
+      serviceAccountName: forever-admin
+      securityContext: { runAsNonRoot: true, runAsUser: 10001, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: admin
+          image: forever-web:latest
+          imagePullPolicy: IfNotPresent
+          command: ["uvicorn", "app.admin_site:app", "--host", "0.0.0.0", "--port", "8001", "--no-proxy-headers"]
+          envFrom: [{ configMapRef: { name: forever-env } }]
+          env:
+            - { name: SOAP_USER, value: "FOREVERWEB" }
+            - { name: CA_CERT, value: "/certs/ca/forever_root_ca.crt" }
+            # bnetserver's REST login, in the same namespace
+            - { name: BNET_REST_URL, value: "https://bnetserver:8081/bnetserver" }
+            # the realm groups' namespaces, comma-separated: set by the deployment
+            - { name: ADMIN_GROUPS, value: "" }
+            # through `kubectl port-forward` (http://localhost); "1" once it is served over HTTPS
+            - { name: ADMIN_SECURE_COOKIES, value: "0" }
+            - name: DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: forever-secrets, key: DB_PASSWORD } }
+            - name: SOAP_PASSWORD
+              valueFrom: { secretKeyRef: { name: forever-web-secrets, key: SOAP_PASSWORD } }
+            # the Settings tab's pull requests on the site repo (SETTINGS_REPO, set by the deployment); optional: without
+            # it the tab only shows the settings
+            - name: GITHUB_TOKEN
+              valueFrom: { secretKeyRef: { name: forever-admin-github, key: token, optional: true } }
+          ports: [{ name: http, containerPort: 8001 }]
+          readinessProbe: { httpGet: { path: /healthz, port: http }, periodSeconds: 10 }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          resources:
+            requests: { cpu: 20m, memory: 128Mi }
+            limits: { memory: 512Mi }
+          volumeMounts:
+            - { name: certs, mountPath: /certs, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        # only the CA certificate, to check bnetserver's
+        - name: certs
+          secret:
+            secretName: forever-certs
+            items: [{ key: forever_root_ca.crt, path: ca/forever_root_ca.crt }]
+        - name: tmp
+          emptyDir: {}

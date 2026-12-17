@@ -389,12 +389,13 @@ _SECRET_COMMANDS = (
 
 
 def redact(command: str) -> str:
-    """The command as it may be logged: password arguments replaced by ***."""
+    """The command as it may be logged: password arguments replaced by ***. The server takes shortened command words
+    ("bnetacc cre"), so a word counts when it begins the full one: better to hide too much."""
     words = command.split()
     lowered = [w.lower().lstrip('.') for w in words]
     for prefix, keep in _SECRET_COMMANDS:
         n = len(prefix)
-        if tuple(lowered[:n]) == prefix:
+        if len(lowered) >= n and all(word and full.startswith(word) for word, full in zip(lowered, prefix)):
             return ' '.join(words[:n + keep] + ['***'] * len(words[n + keep:]))
     return ' '.join(words)
 
