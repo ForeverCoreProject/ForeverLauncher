@@ -152,7 +152,16 @@ ASSET_VERSION = hashlib.sha1((BASE / 'static' / 'style.css').read_bytes()).hexdi
 _signups: dict[str, deque] = defaultdict(deque)
 
 
+# Behind a CDN that names the visitor in a header of its own (CloudFront: CLIENT_IP_HEADER=cloudfront-viewer-address,
+# "ip:port"), X-Forwarded-For's last address is the CDN's, shared by every visitor. Set it only where that CDN is the
+# way in: anyone reaching the server directly can write the header.
+CLIENT_IP_HEADER = os.environ.get('CLIENT_IP_HEADER', '').strip().lower()
+
+
 def client_ip(request: Request) -> str:
+    named = request.headers.get(CLIENT_IP_HEADER, '').strip() if CLIENT_IP_HEADER else ''
+    if named:    # "ip:port", for IPv6 too ("2001:db8::1:46532"): the port is after the last colon
+        return named.rsplit(':', 1)[0].strip('[]') if ':' in named else named
     # behind Dokploy's Traefik: it appends the real client address at the end of X-Forwarded-For
     forwarded = request.headers.get('x-forwarded-for', '')
     if forwarded:

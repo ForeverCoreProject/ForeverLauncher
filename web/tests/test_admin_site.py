@@ -85,7 +85,7 @@ def fakes(monkeypatch):
     site._failures.clear()
     site.recent.clear()
     monkeypatch.setattr(site, 'GROUPS', ['wow-forever-live', 'wow-forever-ptr'])
-    monkeypatch.setattr(site, 'SECURE_COOKIES', False)
+    monkeypatch.setattr(site, 'SECURE_COOKIES', '0')
     monkeypatch.setattr(site, 'bnet_transport', httpx.MockTransport(f.bnet))
     monkeypatch.setattr(admin, 'k8s_transport', httpx.MockTransport(f.k8s))
     monkeypatch.setattr(site, 'ticket_account', lambda t: TICKETS.get(t))
@@ -569,3 +569,28 @@ def test_an_audit_record_is_one_line_whatever_was_typed(caplog):
         site.audit('a@b', 'announce', text='one\ntwo\r three\u0085four')
     assert len(caplog.records) == 1 and not set('\r\n \u0085') & set(caplog.records[0].getMessage())
     assert json.loads(caplog.records[0].getMessage())['text'] == 'one\ntwo\r three\u0085four'
+
+
+def test_behind_cloudfront_failures_count_per_visitor_not_per_cdn_address(client, fakes, monkeypatch):
+    monkeypatch.setattr(site.core, 'CLIENT_IP_HEADER', 'cloudfront-viewer-address')
+    edge = {'x-forwarded-for': '203.0.113.9, 10.0.0.5'}
+    for _ in range(site.SIGN_IN_FAILURES_PER_HOUR):
+        client.post('/sign-in', data={'email': 'x@y', 'password': 'wrong'}, headers={**edge, 'cloudfront-viewer-address': '198.51.100.7:5000'})
+    assert site.blocked('198.51.100.7')
+    assert not site.blocked('10.0.0.5') and not site.blocked('2001:db8::1'), 'another visitor through the same CDN is not locked out'
+    client.post('/sign-in', data={'email': 'x@y', 'password': 'wrong'}, headers={**edge, 'cloudfront-viewer-address': '2001:db8::1:443'})
+    assert len(site._failures['2001:db8::1']) == 1
+
+
+def test_without_the_setting_a_visitor_cannot_choose_their_address(client, fakes):
+    client.post('/sign-in', data={'email': 'x@y', 'password': 'wrong'}, headers={'cloudfront-viewer-address': '198.51.100.7:5000'})
+    assert '198.51.100.7' not in site._failures
+
+
+@pytest.mark.parametrize('headers, secure', [({}, False), ({'cloudfront-forwarded-proto': 'https'}, True),
+                                             ({'x-forwarded-proto': 'https'}, True), ({'cloudfront-forwarded-proto': 'http'}, False)])
+def test_auto_secure_cookies_follow_the_visitors_scheme(client, fakes, monkeypatch, headers, secure):
+    monkeypatch.setattr(site, 'SECURE_COOKIES', 'auto')
+    r = client.post('/sign-in', data={'email': ADMIN, 'password': 'right-password'}, headers=headers, follow_redirects=False)
+    cookie = r.headers.get('set-cookie', '')
+    assert cookie and (('secure' in cookie.lower().split('; ')) == secure)
