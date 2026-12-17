@@ -96,8 +96,8 @@ def grunt_registration(username: str, password: str) -> tuple[bytes, bytes]:
     return salt, pow(SRP_G, x, SRP_N).to_bytes(32, 'little')
 
 
-def db():
-    return pymysql.connect(**DB)
+def db(**options):
+    return pymysql.connect(**{**DB, **options})
 
 
 def ensure_soap_admin() -> None:
@@ -217,12 +217,24 @@ def world_online() -> bool:
     return port_open(WORLD_HOST, WORLD_PORT)
 
 
+# The home page and /api/status wait for the player count, so it gets less time than the database's other uses, and
+# after a failure no visitor waits for it again until PLAYERS_RETRY seconds have passed.
+PLAYERS_TIMEOUT = 1
+PLAYERS_RETRY = 10
+_players_retry_at = 0.0
+
+
 def players_online() -> int | None:
+    global _players_retry_at
+    if time.monotonic() < _players_retry_at:
+        return None
     try:
-        with db() as conn, conn.cursor() as cur:
+        with db(connect_timeout=PLAYERS_TIMEOUT, read_timeout=PLAYERS_TIMEOUT, write_timeout=PLAYERS_TIMEOUT) as conn, \
+                conn.cursor() as cur:
             cur.execute('SELECT COUNT(*) FROM characters.characters WHERE online = 1')
             return int(cur.fetchone()[0])
     except pymysql.MySQLError:
+        _players_retry_at = time.monotonic() + PLAYERS_RETRY
         return None
 
 
