@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.13.2](https://github.com/blairham/ForeverLauncher/compare/v1.13.1...v1.13.2) (2026-12-17)
+
+
+### Fixed
+
+* **web:** keep the home page fast when the database is unreachable ([#55](https://github.com/blairham/ForeverLauncher/issues/55)) ([b6201c1](https://github.com/blairham/ForeverLauncher/commit/b6201c107e54b485ce996aee199c191d92fae5ed))
+
 ## [1.13.1](https://github.com/blairham/ForeverLauncher/compare/v1.13.0...v1.13.1) (2026-12-17)
 
 
