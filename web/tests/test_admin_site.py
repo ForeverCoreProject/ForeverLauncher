@@ -562,3 +562,10 @@ def test_sync_asks_argo_cd_for_one_application(client, fakes):
     patches = [(c[1], json.loads(c[2])) for c in fakes.k8s_calls if c[0] == 'PATCH']
     assert patches == [('/apis/argoproj.io/v1alpha1/namespaces/argocd/applications/wow-forever-live-normal',
                         {'operation': {'initiatedBy': {'username': 'admin page: admin@example.com'}, 'sync': {'prune': True}}})]
+
+
+def test_an_audit_record_is_one_line_whatever_was_typed(caplog):
+    with caplog.at_level('INFO', logger=site.audit_log.name):
+        site.audit('a@b', 'announce', text='one\ntwo\r three\u0085four')
+    assert len(caplog.records) == 1 and not set('\r\n \u0085') & set(caplog.records[0].getMessage())
+    assert json.loads(caplog.records[0].getMessage())['text'] == 'one\ntwo\r three\u0085four'

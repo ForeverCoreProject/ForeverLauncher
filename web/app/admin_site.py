@@ -98,7 +98,9 @@ def audit(who: str, action: str, target: str = '', result: str = 'ok', **extra) 
     line = {'time': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'who': who, 'action': action,
             'target': target, 'result': result, **extra}
     recent.append(line)
-    audit_log.info(json.dumps(line, ensure_ascii=False))
+    # One record per line, whatever an administrator typed: ensure_ascii escapes every line break JSON would keep
+    # (U+2028, U+0085, ...), and the replace is what code scanners recognise; it never matches escaped JSON.
+    audit_log.info(json.dumps(line).replace('\r', '').replace('\n', ''))
 
 
 def session_of(request: Request) -> Session | None:
