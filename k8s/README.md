@@ -61,6 +61,11 @@ that repository alone with Contents and Pull requests read and write. Without it
 changes nothing. The Releases tab's Sync button applies a merged change (Argo CD's own sync), and a restart makes the
 realm read it.
 
+Behind CloudFront (ForeverDeploy's `terraform/edge.tf`), set `CLIENT_IP_HEADER=cloudfront-viewer-address` on the
+website and the admin page, so sign-up and sign-in limits count each visitor rather than CloudFront's own addresses,
+and `ADMIN_SECURE_COOKIES=auto`, so the admin page's cookies are Secure over HTTPS and still work through a
+port-forward. Set the header only where CloudFront is the way in: a visitor reaching the server directly can write it.
+
 There is no Ingress yet: a password and an authenticator code must not cross the internet without HTTPS. Reach it with
 `kubectl port-forward -n <login namespace> svc/forever-admin 8001` and open http://localhost:8001. With a domain and
 its certificate, add an HTTPS Ingress and set `ADMIN_SECURE_COOKIES=1`.

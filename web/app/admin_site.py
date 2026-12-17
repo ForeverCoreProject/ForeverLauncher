@@ -47,8 +47,16 @@ ARGOCD_NAMESPACE = os.environ.get('ARGOCD_NAMESPACE', 'argocd')
 KARGO_PROJECT = os.environ.get('KARGO_PROJECT', 'forever-releases')
 # the stage whose promotions reach players: promoting to it checks who is online first
 LIVE_STAGE = os.environ.get('KARGO_LIVE_STAGE', 'live')
-# Secure cookies need HTTPS; through `kubectl port-forward` (http://localhost) set ADMIN_SECURE_COOKIES=0
-SECURE_COOKIES = os.environ.get('ADMIN_SECURE_COOKIES', '1') != '0'
+# Secure cookies need HTTPS. 1: always; 0: never (`kubectl port-forward`, http://localhost); auto: when the visitor's
+# request was HTTPS at a proxy in front (CloudFront-Forwarded-Proto or X-Forwarded-Proto), so the same page works both
+# through CloudFront and through a port-forward
+SECURE_COOKIES = os.environ.get('ADMIN_SECURE_COOKIES', '1').strip().lower()
+
+
+def secure_request(request: Request) -> bool:
+    if SECURE_COOKIES == 'auto':
+        return 'https' in (request.headers.get('cloudfront-forwarded-proto', ''), request.headers.get('x-forwarded-proto', ''), request.url.scheme)
+    return SECURE_COOKIES != '0'
 SESSION_HOURS = float(os.environ.get('ADMIN_SESSION_HOURS', '8'))
 IDLE_MINUTES = float(os.environ.get('ADMIN_IDLE_MINUTES', '30'))
 SIGN_IN_FAILURES_PER_HOUR = int(os.environ.get('ADMIN_SIGN_IN_FAILURES_PER_IP_PER_HOUR', '10'))
@@ -145,8 +153,8 @@ def failed(ip: str, email: str, reason: str) -> None:
     audit(email or '?', 'sign-in', result='refused', reason=reason, ip=ip)
 
 
-def set_cookie(response: Response, name: str, value: str, max_age: int) -> None:
-    response.set_cookie(name, value, max_age=max_age, httponly=True, secure=SECURE_COOKIES, samesite='strict', path='/')
+def set_cookie(request: Request, response: Response, name: str, value: str, max_age: int) -> None:
+    response.set_cookie(name, value, max_age=max_age, httponly=True, secure=secure_request(request), samesite='strict', path='/')
 
 
 # ---------------- bnetserver ----------------
@@ -348,7 +356,7 @@ async def sign_in(request: Request, email: str = Form(''), password: str = Form(
     pid = secrets.token_urlsafe(32)
     _pending[pid] = Pending(cookies, email, time.time())
     response = page(request, 'sign-in.html', step='code', email=email)
-    set_cookie(response, PENDING_COOKIE, pid, PENDING_SECONDS)
+    set_cookie(request, response, PENDING_COOKIE, pid, PENDING_SECONDS)
     return response
 
 
@@ -392,7 +400,7 @@ async def sign_in_code(request: Request, code: str = Form('')):
     _sessions[sid] = Session(account[0], account[1], secrets.token_urlsafe(24), now, now)
     audit(account[1], 'sign-in', ip=ip)
     response = RedirectResponse('/', status_code=303)
-    set_cookie(response, COOKIE, sid, int(SESSION_HOURS * 3600))
+    set_cookie(request, response, COOKIE, sid, int(SESSION_HOURS * 3600))
     response.delete_cookie(PENDING_COOKIE, path='/')
     return response
 
