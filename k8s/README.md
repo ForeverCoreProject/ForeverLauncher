@@ -66,6 +66,18 @@ website and the admin page, so sign-up and sign-in limits count each visitor rat
 and `ADMIN_SECURE_COOKIES=auto`, so the admin page's cookies are Secure over HTTPS and still work through a
 port-forward. Set the header only where CloudFront is the way in: a visitor reaching the server directly can write it.
 
+Where the website's ALB also stays public (launchers built with its `http://` address), put a random secret in
+`forever-web-secrets` as `CLIENT_IP_SECRET` and have CloudFront send it as the custom origin header `x-forever-origin`:
+the website then believes `CLIENT_IP_HEADER` only on requests carrying it, and names every other request by the
+address the ALB appends to `X-Forwarded-For`. With the website's origin request policy forwarding viewer headers only,
+`CLIENT_IP_HEADER=x-forever-viewer` set by a CloudFront Function (`event.viewer.ip`) names the visitor; any header but
+`cloudfront-viewer-address` holds the bare address.
+
+```sh
+kubectl -n <login namespace> patch secret forever-web-secrets \
+  -p "{\"stringData\":{\"CLIENT_IP_SECRET\":\"$(openssl rand -hex 32)\"}}"
+```
+
 There is no Ingress yet: a password and an authenticator code must not cross the internet without HTTPS. Reach it with
 `kubectl port-forward -n <login namespace> svc/forever-admin 8001` and open http://localhost:8001. With a domain and
 its certificate, add an HTTPS Ingress and set `ADMIN_SECURE_COOKIES=1`.

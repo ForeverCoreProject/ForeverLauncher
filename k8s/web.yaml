@@ -34,6 +34,10 @@ spec:
               valueFrom: { secretKeyRef: { name: forever-secrets, key: DB_PASSWORD } }
             - name: SOAP_PASSWORD
               valueFrom: { secretKeyRef: { name: forever-web-secrets, key: SOAP_PASSWORD } }
+            # behind a CDN while the ALB stays public: CLIENT_IP_HEADER counts only on requests carrying this secret
+            # (k8s/README.md); optional: without it the header counts on every request, as on the admin page
+            - name: CLIENT_IP_SECRET
+              valueFrom: { secretKeyRef: { name: forever-web-secrets, key: CLIENT_IP_SECRET, optional: true } }
             # the Addons tab's CurseForge source; optional: without the secret CurseForge stays off
             - name: CURSEFORGE_API_KEY
               valueFrom: { secretKeyRef: { name: curseforge, key: apiKey, optional: true } }

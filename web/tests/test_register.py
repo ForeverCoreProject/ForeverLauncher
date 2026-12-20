@@ -104,3 +104,47 @@ def test_the_form_asks_for_the_name_with_the_servers_rule():
     page = TestClient(core.app).get('/?lang=en').text
     assert 'name="battletag" required minlength="2" maxlength="12"' in page
     assert 'pattern="[A-Za-z][A-Za-z0-9]{1,11}"' in page
+
+
+EDGE = {'x-forwarded-for': '203.0.113.9, 10.0.0.5'}    # the ALB appends CloudFront's own address
+
+
+def through_cdn(monkeypatch, secret='s3cret'):
+    """The website behind CloudFront, its ALB also public (ForeverDeploy edge.tf): a CloudFront Function names the
+    visitor in x-forever-viewer, and a custom origin header carries the secret."""
+    monkeypatch.setattr(core, 'CLIENT_IP_HEADER', 'x-forever-viewer')
+    monkeypatch.setattr(core, 'CLIENT_IP_SECRET', secret)
+
+
+def sign_up(client, n, headers):
+    return [client.post('/register', data=form(email=f'p{n}-{i}@example.com'), headers=headers).status_code
+            for i in range(core.RATE_PER_HOUR)]
+
+
+def test_behind_cloudfront_the_sign_up_limit_counts_each_visitor_not_the_edge(client, soap, monkeypatch):
+    through_cdn(monkeypatch)
+    for n, visitor in enumerate(['198.51.100.7', '198.51.100.8']):
+        assert sign_up(client, n, {**EDGE, 'x-forever-origin': 's3cret', 'x-forever-viewer': visitor}) == [200] * core.RATE_PER_HOUR
+    assert set(core._signups) == {'198.51.100.7', '198.51.100.8'}, 'another visitor through the same edge is not refused'
+    r = client.post('/register', data=form(), headers={**EDGE, 'x-forever-origin': 's3cret', 'x-forever-viewer': '198.51.100.7'})
+    assert r.status_code == 429
+
+
+@pytest.mark.parametrize('origin', [None, '', 'wrong', 's3cret '])
+def test_without_the_cdn_secret_a_visitor_cannot_choose_their_bucket(client, soap, monkeypatch, origin):
+    through_cdn(monkeypatch)
+    headers = {**EDGE, 'x-forever-viewer': '198.51.100.7', **({'x-forever-origin': origin} if origin is not None else {})}
+    client.post('/register', data=form(), headers=headers)
+    assert set(core._signups) == {'10.0.0.5'}, 'a direct request is named by the address the ALB appended'
+
+
+def test_a_bare_ipv6_viewer_address_is_kept_whole(client, soap, monkeypatch):
+    through_cdn(monkeypatch)
+    client.post('/register', data=form(), headers={**EDGE, 'x-forever-origin': 's3cret', 'x-forever-viewer': '2001:db8::1'})
+    assert set(core._signups) == {'2001:db8::1'}
+
+
+def test_without_a_secret_the_header_is_trusted_as_before(client, soap, monkeypatch):
+    monkeypatch.setattr(core, 'CLIENT_IP_HEADER', 'cloudfront-viewer-address')
+    client.post('/register', data=form(), headers={**EDGE, 'cloudfront-viewer-address': '2001:db8::1:46532'})
+    assert set(core._signups) == {'2001:db8::1'}
