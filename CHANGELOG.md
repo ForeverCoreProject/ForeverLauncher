@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.14.1](https://github.com/blairham/ForeverLauncher/compare/v1.14.0...v1.14.1) (2026-12-20)
+
+
+### Fixed
+
+* **web:** count sign-ups per visitor behind CloudFront, unforgeably ([#59](https://github.com/blairham/ForeverLauncher/issues/59)) ([33e6260](https://github.com/blairham/ForeverLauncher/commit/33e6260caf27a83bf3abaa49c66ae4c1a07e6632))
+
 ## [1.14.0](https://github.com/blairham/ForeverLauncher/compare/v1.13.2...v1.14.0) (2026-12-20)
 
 
