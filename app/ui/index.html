@@ -23,6 +23,8 @@
       <div class="dropdown bar-menu" id="launcher-menu">
         <button class="dropdown-button" type="button" aria-haspopup="menu" aria-expanded="false" data-i18n-title="launcherMenu" title="Launcher menu" aria-label="Launcher menu">
           <img src="art/logo.svg" alt="">
+          <!-- a downloaded launcher update waits for "Restart and update" (app.js: renderUpdate) -->
+          <svg class="update-badge" id="update-badge" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" hidden><circle cx="12" cy="12" r="11" fill="currentColor"/><path fill="none" stroke="#10131a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M12 17.5V7M7.5 11.5L12 7l4.5 4.5"/></svg>
         </button>
         <div class="dropdown-menu" role="menu" hidden>
           <button class="dropdown-item" type="button" role="menuitem" data-act="settings"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><use href="#gear"/></svg><span data-i18n="settings">Settings</span></button>
@@ -34,6 +36,7 @@
           <hr>
           <button class="dropdown-item" type="button" role="menuitem" data-act="logout"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M10 4h10v16H10M14 12H3M7 8l-4 4 4 4"/></svg><span data-i18n="logout">Log out</span></button>
           <button class="dropdown-item" type="button" role="menuitem" data-act="exit"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M6 6l12 12M18 6L6 18"/></svg><span data-i18n="exit">Exit</span></button>
+          <button class="dropdown-item restart-update" type="button" role="menuitem" data-act="restartUpdate" id="restart-update" hidden><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="currentColor"/><path fill="none" stroke="#10131a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M12 17.5V7M7.5 11.5L12 7l4.5 4.5"/></svg><span data-i18n="restartUpdate">Restart and update</span></button>
         </div>
       </div>
       <nav class="tabs" aria-label="Launcher">
@@ -80,12 +83,6 @@
       <p id="setup-detail"></p>
     </div>
     <button class="btn light" id="setup-fix" data-i18n="setupFix">Set up</button>
-  </div>
-
-  <!-- a newer launcher on the server's website (src-tauri/src/update.rs) -->
-  <div class="banner update-banner" id="update" hidden>
-    <div><strong id="update-text"></strong></div>
-    <button class="btn light" id="update-now" data-i18n="updateNow">Update now</button>
   </div>
 
   <main class="stage">

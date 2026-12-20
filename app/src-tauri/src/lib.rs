@@ -912,14 +912,21 @@ async fn update_check(app: AppHandle, state: State<'_, AppState>) -> Result<Opti
     update::check(&app, &website).await
 }
 
-/// Installs the update found by update_check and restarts the launcher. Refused while the game runs: the launcher
-/// watches the game and puts it back on screen when it closes.
+/// Downloads the update found by update_check in the background, without installing it. Some(ready) once it waits
+/// for update_install.
+#[tauri::command]
+async fn update_download(app: AppHandle) -> Result<Option<update::Available>, String> {
+    update::download(&app).await
+}
+
+/// "Restart and update": installs the downloaded update and restarts the launcher. Refused while the game runs: the
+/// launcher watches the game and puts it back on screen when it closes.
 #[tauri::command]
 async fn update_install(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
     if state.playing.load(Ordering::SeqCst) {
         return Err(t("update_playing").to_string());
     }
-    update::install(app).await.map_err(|e| tf("update_failed", &[&e]))
+    update::install(app).map_err(|e| tf("update_failed", &[&e]))
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -953,7 +960,7 @@ pub fn run() {
             admin::admin_server, admin::admin_create_account, admin::admin_console, admin::admin_settings_get,
             admin::admin_settings_put, admin::admin_bots_model_get, admin::admin_bots_model_pull,
             admin::admin_bots_model_delete, admin::admin_bots_model_power, admin::admin_bots_model_select,
-            bots::bots_set_mode, update_check, update_install
+            bots::bots_set_mode, update_check, update_download, update_install
         ])
         .setup(|app| {
             // the launcher's window is made hidden (tauri.conf.json): it shows at once with a login; without one its page

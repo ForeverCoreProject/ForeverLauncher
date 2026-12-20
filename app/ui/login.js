@@ -1,7 +1,6 @@
 // The login window. Everything privileged happens in Rust (src-tauri): `login` checks the account, opens the launcher's
 // window and closes this one.
 const { invoke } = window.__TAURI__.core;
-const { listen } = window.__TAURI__.event;
 const $ = (id) => document.getElementById(id);
 
 let state = null;
@@ -64,18 +63,12 @@ $('signup-link').addEventListener('click', () => window.__TAURI__.opener.openUrl
 $('update-now').addEventListener('click', async (ev) => {
   ev.preventDefault();
   $('update-now').hidden = true;
-  $('update-text').textContent = t('updateDownloading', { percent: 0 });
+  $('update-text').textContent = t('updateRestarting');
   try {
     await invoke('update_install');   // restarts the launcher once installed
-    $('update-text').textContent = t('updateRestarting');
   } catch (e) {
     $('update-text').textContent = String(e);
   }
-});
-
-listen('update', ({ payload }) => {
-  const { downloaded, total } = payload;
-  if (total) $('update-text').textContent = downloaded >= total ? t('updateInstalling') : t('updateDownloading', { percent: Math.floor((downloaded * 100) / total) });
 });
 
 (async () => {
@@ -87,9 +80,10 @@ listen('update', ({ payload }) => {
   showPassword(false);
   render();
   if (test || !state.canUpdate) return;
-  const found = await invoke('update_check').catch(() => null);
-  if (found) {
-    $('update-text').textContent = t('updateAvailable', { version: found.version });
+  let found = await invoke('update_check').catch(() => null);
+  if (found && !found.ready) found = await invoke('update_download').catch(() => null);
+  if (found?.ready) {
+    $('update-text').textContent = t('updateReady', { version: found.version });
     $('update').hidden = false;
   }
 })();

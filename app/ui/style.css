@@ -131,9 +131,6 @@ a:hover { text-decoration: underline; }
 .banner strong { font-size: 15px; }
 .banner p { margin: 2px 0 0; font-size: 12.5px; color: rgba(255, 255, 255, 0.78); }
 /* a newer launcher: bottom right, over the page, so showing it moves nothing */
-.banner.update-banner { top: auto; bottom: 22px; left: auto; right: 24px; transform: none; width: auto; max-width: 440px; }
-.banner.update-banner strong { font-size: 13.5px; }
-#update-now[hidden] { display: none; }
 
 /* ------------------------------------------------------------------ stage */
 .stage { position: fixed; inset: calc(64px + var(--titlebar)) 0 0 0; }
@@ -815,6 +812,12 @@ body { background: var(--slate); }
 .bar-menu.account .dropdown-menu { left: auto; right: 0; }
 #launcher-menu { margin-left: -12px; }
 #launcher-menu img { width: 32px; height: 32px; }
+/* a downloaded launcher update, as Battle.net's: a green arrow on the logo and "Restart and update" in its menu */
+#launcher-menu .dropdown-button { position: relative; }
+.update-badge { position: absolute; left: 34px; top: 4px; color: var(--ok); filter: drop-shadow(0 0 4px rgba(0, 0, 0, 0.6)); pointer-events: none; }
+.update-badge[hidden] { display: none; }
+.bar-menu .dropdown-item.restart-update, .bar-menu .dropdown-item.restart-update svg { color: var(--ok); }
+.bar-menu .dropdown-item.restart-update:hover { background: rgba(63, 212, 122, 0.14); }
 .bar-menu hr { margin: 6px 2px; border: 0; border-top: 1px solid rgba(255, 255, 255, 0.14); }
 .account-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 4px 6px 12px; }
 .account-head > div { display: grid; gap: 4px; min-width: 0; }
