@@ -6,6 +6,7 @@ created / updated by this service at startup, directly in the auth database, wit
 """
 import asyncio
 import hashlib
+import hmac
 import html
 import logging
 import os
@@ -154,14 +155,30 @@ _signups: dict[str, deque] = defaultdict(deque)
 
 # Behind a CDN that names the visitor in a header of its own (CloudFront: CLIENT_IP_HEADER=cloudfront-viewer-address,
 # "ip:port"), X-Forwarded-For's last address is the CDN's, shared by every visitor. Set it only where that CDN is the
-# way in: anyone reaching the server directly can write the header.
+# way in: anyone reaching the server directly can write the header. Any other header names the visitor by address alone.
 CLIENT_IP_HEADER = os.environ.get('CLIENT_IP_HEADER', '').strip().lower()
+# Where the server is also reachable directly (the website's public ALB), CLIENT_IP_SECRET makes CLIENT_IP_HEADER count
+# only on a request that carries it in ORIGIN_HEADER, which the CDN adds (a CloudFront custom origin header). Any other
+# request is named by X-Forwarded-For, as without a CDN.
+CLIENT_IP_SECRET = os.environ.get('CLIENT_IP_SECRET', '').strip()
+ORIGIN_HEADER = 'x-forever-origin'
+
+
+def _through_cdn(request: Request) -> bool:
+    if not CLIENT_IP_HEADER:
+        return False
+    if not CLIENT_IP_SECRET:
+        return True
+    return hmac.compare_digest(request.headers.get(ORIGIN_HEADER, '').encode(), CLIENT_IP_SECRET.encode())
 
 
 def client_ip(request: Request) -> str:
-    named = request.headers.get(CLIENT_IP_HEADER, '').strip() if CLIENT_IP_HEADER else ''
-    if named:    # "ip:port", for IPv6 too ("2001:db8::1:46532"): the port is after the last colon
-        return named.rsplit(':', 1)[0].strip('[]') if ':' in named else named
+    named = request.headers.get(CLIENT_IP_HEADER, '').strip() if _through_cdn(request) else ''
+    if named:
+        # CloudFront's "ip:port", for IPv6 too ("2001:db8::1:46532"): the port is after the last colon
+        if CLIENT_IP_HEADER == 'cloudfront-viewer-address' and ':' in named:
+            return named.rsplit(':', 1)[0].strip('[]')
+        return named
     # behind Dokploy's Traefik: it appends the real client address at the end of X-Forwarded-For
     forwarded = request.headers.get('x-forwarded-for', '')
     if forwarded:
