@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.14.0](https://github.com/blairham/ForeverLauncher/compare/v1.13.2...v1.14.0) (2026-12-20)
+
+
+### Added
+
+* **launcher:** download updates in the background and restart to apply them ([#57](https://github.com/blairham/ForeverLauncher/issues/57)) ([0baa49a](https://github.com/blairham/ForeverLauncher/commit/0baa49a1f879c2417e6370fe64677559f9e87a17))
+
 ## [1.13.2](https://github.com/blairham/ForeverLauncher/compare/v1.13.1...v1.13.2) (2026-12-17)
 
 
