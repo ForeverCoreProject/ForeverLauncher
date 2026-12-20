@@ -209,6 +209,7 @@ const MENU = {
     await refresh();
   },
   exit: () => invoke('quit'),
+  restartUpdate: () => restartAndUpdate(),
 };
 document.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', () => MENU[b.dataset.act]()));
 $('copy-tag').addEventListener('click', async () => {
@@ -1612,54 +1613,50 @@ function scatterMotes() {
 }
 
 // ------------------------------------------------------------------------------------------------ self-update
-// A newer launcher on the server's website: checked at start and every 6 hours; installed only when the player asks.
-// Builds without the server's update signing key (state.canUpdate false) never check.
-const updater = { version: '', busy: false };
+// As Battle.net's: a newer launcher on the server's website is checked for at start and every 6 hours, downloaded in
+// the background, then waits for the player's "Restart and update" (a green arrow on the logo, the item at the
+// bottom of its menu). Builds without the server's update signing key (state.canUpdate false) never check.
+const updater = { version: '', ready: false, busy: false };
 
 function renderUpdate() {
-  if (updater.busy) return;
-  $('update').hidden = !updater.version;
-  if (!updater.version) return;
-  $('update-text').textContent = t('updateAvailable', { version: updater.version });
-  $('update-now').hidden = false;
+  const ready = updater.ready && !updater.busy;
+  $('update-badge').hidden = !ready;
+  $('restart-update').hidden = !ready;
+  $('launcher-menu').querySelector('.dropdown-button').title =
+    ready ? t('updateReady', { version: updater.version }) : t('launcherMenu');
 }
 
 async function checkUpdate() {
   if (!state?.canUpdate || updater.busy) return;
   try {
-    const found = await invoke('update_check');
-    if (found && found.version !== updater.version) log(t('updateAvailable', { version: found.version }));
-    updater.version = found ? found.version : '';
+    let found = await invoke('update_check');
+    if (found && !found.ready) found = await invoke('update_download');   // quietly, in the background
+    if (found?.ready && !(updater.ready && found.version === updater.version)) {
+      log(t('updateReady', { version: found.version }));
+    }
+    updater.version = found?.ready ? found.version : '';
+    updater.ready = !!found?.ready;
   } catch (e) {
     console.debug('update check:', e);
   }
   renderUpdate();
 }
 
-$('update-now').addEventListener('click', async () => {
-  if (updater.busy) return;
+async function restartAndUpdate() {
+  if (!updater.ready || updater.busy) return;
   updater.busy = true;
-  $('update-now').hidden = true;
-  $('update-text').textContent = t('updateDownloading', { percent: 0 });
+  renderUpdate();
+  toast(t('updateRestarting'));
   try {
     await invoke('update_install');   // restarts the launcher once installed
-    $('update-text').textContent = t('updateRestarting');
   } catch (e) {
     updater.busy = false;
+    updater.ready = false;
     toast(String(e));
     log(String(e));
-    checkUpdate();   // the failed attempt used up the update found earlier
+    checkUpdate();   // a failed install used up the download: fetch it again
   }
-});
-
-listen('update', ({ payload }) => {
-  const { downloaded, total } = payload;
-  $('update-text').textContent = !total
-    ? t('updateDownloadingBytes', { mb: (downloaded / 1048576).toFixed(1) })
-    : downloaded >= total
-      ? t('updateInstalling')
-      : t('updateDownloading', { percent: Math.floor((downloaded * 100) / total) });
-});
+}
 
 // ------------------------------------------------------------------------------------------------ start
 rotateBackground();
