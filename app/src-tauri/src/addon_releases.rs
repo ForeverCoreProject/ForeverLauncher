@@ -354,7 +354,7 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn github_live() {
-        for (repo, prefix, folder) in [("blairham/Overseer", "", "Overseer"), ("blairham/ForeverAddons", "ForeverBots-", "ForeverBots")] {
+        for (repo, prefix, folder) in [("ForeverCoreProject/ForeverGMPanel", "", "ForeverGMPanel"), ("ForeverCoreProject/ForeverBotsAddon", "", "ForeverBots")] {
             let mut e = entry(repo, prefix);
             e.id = folder.into();
             e.folders = vec![folder.into()];
