@@ -12,6 +12,9 @@
 // worldserver's SOAP and game port are local fakes, the database is a closed port, and every folder is a temporary
 // one. Two headers are left out of the comparison because they cannot match and no client reads them: Date (the
 // clock) and Server (uvicorn names itself; Go's net/http sends none).
+//
+// admin_test.go does the same for the admin API, each website with its own fake MySQL and Ollama (see there), and
+// authenticator_test.go compares `forever-web authenticator` with the ForeverDeploy script it replaces.
 package parity
 
 import (
