@@ -2,8 +2,9 @@
 # Install: pre-commit install
 # Run:     pre-commit run --all-files
 #
-# The non-Go part of blairham/.github baseline/pre-commit-config.yaml.tmpl:
-# this repository is Rust, Python and JavaScript. No `repo: local` hooks.
+# blairham/.github baseline/pre-commit-config.yaml.tmpl. The Go hooks cover the
+# website's Go port (go.mod at the root, packages under web/); the rest of the
+# repository is Rust, Python and JavaScript. No `repo: local` hooks.
 
 repos:
   # General hygiene
@@ -18,12 +19,42 @@ repos:
         args: ['--maxkb=500']
       - id: detect-private-key
 
+  # golangci-lint via the upstream hooks. Keep `rev` in step with go.mod's
+  # `tool` block.
+  - repo: https://github.com/golangci/golangci-lint
+    rev: v2.14.0
+    hooks:
+      # Runs the formatters configured in .golangci.yml.
+      - id: golangci-lint-fmt
+      # `--new-from-rev HEAD`: reports what you just wrote, not the backlog.
+      - id: golangci-lint
+
+      # The same hook, asked the question a CI runner can answer: on a clean
+      # checkout `--new-from-rev HEAD` reports nothing. Manual stage.
+      - id: golangci-lint
+        alias: golangci-lint-new
+        name: golangci-lint (issues this change introduces)
+        stages: [manual]
+        args: [--new-from-merge-base=origin/main, --fix=false]
+
+  # Go housekeeping.
+  - repo: https://github.com/TekWizely/pre-commit-golang
+    rev: v1.0.0-rc.4
+    hooks:
+      - id: go-mod-tidy-repo
+
   # check-conflict-markers replaces upstream's check-merge-conflict, which
-  # misses diff3 base markers.
+  # misses diff3 base markers. go.mod and .tool-versions must pin the same Go.
   - repo: https://github.com/blairham/pre-commit-hooks
     rev: v0.4.0
     hooks:
       - id: check-conflict-markers
+      # Every .go file carries the two-line SPDX header.
+      - id: check-license-headers
+        args: [--license, GPL-2.0-or-later]
+      - id: check-go-version-sync
+      # Known-vulnerable dependencies fail the commit, not the release.
+      - id: go-vulncheck
 
   # US English over prose. Reports, never rewrites. The docs are English;
   # the translations live in code, which this hook does not read.
@@ -31,7 +62,7 @@ repos:
     rev: v0.8.0
     hooks:
       - id: misspell
-        args: [-locale, US, -error]
+        args: [-locale, US, -i, "importas", -error]
         files: \.(md|ya?ml)$
 
   # Secret scanning; the rules and any allowlist are in .gitleaks.toml.
