@@ -2,7 +2,7 @@
 //
 // Everything every blairham repository shares (schedule, PR titles, the
 // GitHub Actions and CodeQL groups) is in the preset this extends. Cargo,
-// pip, Docker and GitHub Actions are found by Renovate's default managers.
+// Go modules, Docker and GitHub Actions are found by Renovate's default managers.
 {
   $schema: "https://docs.renovatebot.com/renovate-schema.json",
   extends: ["github>blairham/.github//renovate/default.json5"],

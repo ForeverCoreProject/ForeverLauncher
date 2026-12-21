@@ -724,7 +724,7 @@ mod tests {
         assert!(missing.contains("doesn't contain Overseer_Extra"), "{missing}");
     }
 
-    /// The real thing: every zip listed in a catalog.json built by the website (`python -m app.addons DIR`),
+    /// The real thing: every zip listed in a catalog.json built by the website (`forever-web addons DIR`),
     /// installed and removed in a temporary AddOns folder. Run with
     /// `ADDONS_CATALOG_DIR=/path/to/dir cargo test --lib real_catalog -- --ignored`.
     #[test]

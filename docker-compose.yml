@@ -7,7 +7,7 @@ name: forever-web
 
 services:
   web:
-    build: ./web
+    build: { context: ., dockerfile: web/Dockerfile }
     image: forever-web:latest
     networks: [forever]
     restart: unless-stopped

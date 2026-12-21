@@ -1,9 +1,9 @@
 name: CI
 
-# What gates a merge: the pre-commit hooks over the whole tree, the website's
-# tests (inside its image), the website's Go port (build, vet, race tests), the
-# compose files, and the launcher's unit tests on the three systems it ships
-# for. Releasing the launcher is launcher.yml's.
+# What gates a merge: the pre-commit hooks over the whole tree, the website
+# (Go: build, vet, race tests; the launcher art generator is in the same module;
+# then its image and the compose files), and the launcher's unit tests on the
+# three systems it ships for. Releasing the launcher is launcher.yml's.
 on:
   pull_request:
     types: [opened, reopened, synchronize, ready_for_review]
@@ -40,33 +40,23 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Compose files
-        run: |
-          docker compose --env-file .env.example config -q
-          # The Traefik overlay requires a domain; any name checks the file.
-          SITE_DOMAIN=play.example.com docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.traefik.yml config -q
-      - name: pytest, inside the image
-        run: docker build --target test web
-
-  website-go:
-    name: Website Go port
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      # The Python website is still the one the image runs; this builds and
-      # tests its Go port beside it. The parity harness (web/parity, -tags
-      # parity) needs a Python with web/requirements.txt and runs by hand.
       - name: Build
         run: go build ./...
       - name: Vet
         run: go vet ./...
       - name: Test
         run: go test -race ./...
+      # The image web-image.yml pushes, built the same way (from the root).
+      - name: Image
+        run: docker build -f web/Dockerfile -t forever-web:ci .
+      - name: Compose files
+        run: |
+          docker compose --env-file .env.example config -q
+          # The Traefik overlay requires a domain; any name checks the file.
+          SITE_DOMAIN=play.example.com docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.traefik.yml config -q
 
   launcher:
     name: Launcher tests (${{ matrix.os }})

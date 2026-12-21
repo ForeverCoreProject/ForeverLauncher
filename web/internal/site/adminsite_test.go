@@ -128,7 +128,7 @@ func newAdminWorld(t *testing.T, env ...string) *adminWorld {
 	}
 	w.db = &fakesql.DB{Answer: w.answer}
 	tmp := t.TempDir()
-	cfg := &config.Config{CACert: filepath.Join(tmp, "ca.crt"), StaticDir: filepath.Join("..", "..", "app", "static")}
+	cfg := &config.Config{CACert: filepath.Join(tmp, "ca.crt"), StaticDir: filepath.Join("..", "..", "static")}
 	a, err := NewAdminSite(cfg)
 	if err != nil {
 		t.Fatal(err)

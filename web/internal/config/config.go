@@ -106,7 +106,7 @@ func Load() (*Config, error) {
 		PatchNotesRepo:          env("PATCH_NOTES_REPO", ""),
 		ClientIPHeader:          strings.ToLower(py.Strip(env("CLIENT_IP_HEADER", ""))),
 		ClientIPSecret:          py.Strip(env("CLIENT_IP_SECRET", "")),
-		StaticDir:               "app/static",
+		StaticDir:               "static",
 		Addr:                    ":8000",
 		BNetHost:                env("BNET_HOST", "bnetserver"),
 		WorldWorkload:           or(env("WORLD_WORKLOAD", ""), "worldserver"),

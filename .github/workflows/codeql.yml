@@ -3,7 +3,8 @@ name: CodeQL
 # Static analysis, in its own workflow because GitHub's code-scanning surface
 # and OpenSSF Scorecard's SAST check both look for it under this name. Adapted
 # from blairham/.github baseline/codeql.yml.tmpl for this repository's
-# languages; none of them needs a build to be analyzed.
+# languages. Go (the website) is analyzed by building it (autobuild); the
+# others need no build.
 on:
   push:
     branches: [main]
@@ -26,15 +27,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [actions, javascript-typescript, python, rust]
+        language: [actions, go, javascript-typescript, rust]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - if: matrix.language == 'go'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
       - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           languages: ${{ matrix.language }}
-          build-mode: none
+          build-mode: ${{ matrix.language == 'go' && 'autobuild' || 'none' }}
           # The extended pack: the launcher edits the hosts file, trusts a CA
           # and installs downloaded archives, which is what it is for.
           queries: security-extended

@@ -1,4 +1,4 @@
-# The administrators' web page (web/app/admin_site.py): the website's image, run as its own Deployment with its own
+# The administrators' web page (`forever-web admin`): the website's image, run as its own Deployment with its own
 # ServiceAccount, so the public website gets none of its rights. Its Roles name a deployment's own namespaces (realm
 # groups, Argo CD, Kargo), so they belong to the deployment's kustomization that uses this one (k8s/README.md,
 # "Admin page"); without them the page signs in and shows nothing.

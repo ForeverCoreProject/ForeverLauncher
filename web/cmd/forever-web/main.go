@@ -2,16 +2,20 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 // Command forever-web is the public website: account sign-up through the worldserver's SOAP, the server's status,
-// the launcher's downloads, self-update, news and addons. It reads the same environment as the Python website.
+// the launcher's downloads, self-update, news and addons, on :8000. It is configured by the environment
+// (package config).
 //
-// Run it from web/ (or give -static): it serves app/static, as the Python website did.
+// It serves its static files from ./static (or -static): the image runs it from /srv, where they are.
 //
 // `forever-web authenticator` is not the website: it answers one question of ForeverDeploy's `forever authenticator`
 // about an administrator's account (package authenticator), reading it on stdin, and exits.
 //
-// `forever-web admin` is the administrators' web page (site.AdminSite), on :8001 as the Python page was (k8s/admin).
+// `forever-web admin` is the administrators' web page (site.AdminSite), on :8001 (k8s/admin).
 //
-// `forever-web addons DIR` writes DIR/catalog.json from the addon zips in DIR, as `python -m app.addons DIR` did.
+// `forever-web addons DIR` writes DIR/catalog.json from the addon zips in DIR.
+//
+// `forever-web healthcheck` asks the website's own http://127.0.0.1:8000/healthz and exits 0
+// on a 200: the image's HEALTHCHECK, which has no shell or HTTP client of its own to ask with.
 package main
 
 import (
@@ -35,6 +39,9 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
+		os.Exit(healthcheck(healthURL, os.Stderr))
+	}
 	if len(os.Args) > 1 && os.Args[1] == "addons" {
 		os.Exit(addonsCatalog(os.Args[1:], os.Stdout, os.Stderr))
 	}

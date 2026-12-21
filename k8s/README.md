@@ -38,7 +38,7 @@ patches:
 
 ## Admin page
 
-`k8s/admin` runs the administrators' web page (`web/app/admin_site.py`) from the same image, as its own Deployment
+`k8s/admin` runs the administrators' web page (`forever-web admin`, `web/internal/site/adminsite*.go`) from the same image, as its own Deployment
 (`forever-admin`) with its own ServiceAccount: the public website gets none of its rights. Sign-in is the game login
 (bnetserver's password step, then its authenticator step): an account needs an authenticator and SecurityLevel 3 on all
 realms (`account_access.RealmID` -1). Every sign-in and action is logged as one JSON line on `forever-admin.audit`.
@@ -97,7 +97,7 @@ By hand instead (a fork without those variables, or a commit that is not on `mai
 REG=$(terraform -chdir=<ForeverCore>/docker/terraform output -raw ecr_registry)
 TAG=$(git rev-parse --short HEAD)
 aws ecr get-login-password | docker login -u AWS --password-stdin "$REG"
-docker build -t "$REG/forever-web:$TAG" web
+docker build -f web/Dockerfile -t "$REG/forever-web:$TAG" .   # from the repository's root
 docker push "$REG/forever-web:$TAG"
 ```
 
@@ -123,7 +123,7 @@ tag back.
 The website reads the server's `forever-env` ConfigMap (PUBLIC_ADDRESS, REALM_NAME, …) and `DB_PASSWORD` from
 `forever-secrets`; it creates its SOAP admin account in the auth database on start, once the worldserver has finished
 its first database import. The ALB appends the player's address as the last `X-Forwarded-For` entry, which is the
-one the sign-up rate limit reads (`web/app/main.py`, `client_ip`), so the limit is per player, not per load balancer.
+one the sign-up rate limit reads (`web/internal/site`, `clientIPOf`), so the limit is per player, not per load balancer.
 
 A deployment pins what the website offers rather than following the latest releases: `LAUNCHER_TAG` (e.g. `v1.5.0`,
 beside `LAUNCHER_REPO`, in `forever-env` or an `env` patch on the `web` Deployment) pins the launcher's downloads,
@@ -190,7 +190,7 @@ the game's memory with `http://<server address>/service/%s/%s/%s/%s` (`app/src-t
 HTTP, because the download refuses the server's own certificate; the address must fit the client's string (35
 characters at most, an IP or a short name). Port 80 on that address is the game NLB's port `news`, which ForeverCore's
 `game-lb.yaml` sends to this pod (`web.yaml` labels it `forever.game/public` and names its port `news`). `/service/…`
-answers with the server's news, read from the optional ConfigMap `forever-breaking-news` (`web/app/breakingnews.py`). It is not in git, so an apply never puts old
+answers with the server's news, read from the optional ConfigMap `forever-breaking-news` (`web/internal/breakingnews`). It is not in git, so an apply never puts old
 news back; with no ConfigMap, or an empty one, the box is not shown.
 
 ```sh
@@ -207,7 +207,7 @@ game's SimpleHTML frame, not a browser: `h1`–`h3`, `p`, `br`, `a` and `align=`
 `|cffRRGGBB…|r` and icons `|TInterface\Icons\<name>:<size>|t`; `img`, `b`, `font`, CSS and scripts do not.
 
 The same ConfigMap may carry `launcher_news.json`, the News cards of the website and of the launcher's home page
-(README: "News"; `web/app/launchernews.py`). Without it, both show their built-in cards. Add it with the
+(README: "News"; `web/internal/launchernews`). Without it, both show their built-in cards. Add it with the
 Breaking News file, since `create configmap` replaces the whole ConfigMap:
 
 ```sh

@@ -23,14 +23,14 @@ it, you grant a license broad enough to include sublicensing, and you affirm the
   commit subject, so **the title is a [Conventional Commit](https://www.conventionalcommits.org/en/v1.0.0/)**
   (`feat(launcher): …`, `fix(web): …`, `docs: …`); the required **PR title** check fails one that is not.
 - Commit messages explain the **why**, not a restatement of the diff. Commits must be signed.
-- Keep the four languages in sync (French, English, Spanish, Portuguese) when changing a text: `web/app/i18n.py`,
+- Keep the four languages in sync (French, English, Spanish, Portuguese) when changing a text: `web/internal/i18n/texts.go`,
   `app/src-tauri/src/i18n.rs` and `app/ui/i18n.js`. `cargo test --lib` checks the Rust messages.
 - `pre-commit install` once per checkout; never bypass the hooks with `--no-verify`.
 - **New behavior comes with tests in the same pull request**, and a bug fix with the test that would have caught it.
   Tests never touch the real hosts file, certificate store, game folder or config folder.
 
   ```sh
-  cd web && docker build --target test .                       # website (pytest, inside the image)
+  go test -race ./...                                           # website (and the art generator)
   cd app/src-tauri && FOREVER_CA_CERT="$(cat path/to/forever_root_ca.crt)" cargo test --lib
   ```
 

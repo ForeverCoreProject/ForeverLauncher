@@ -14,11 +14,11 @@ import (
 	"github.com/blairham/ForeverLauncher/web/internal/pyjson"
 )
 
-// addonsCatalog is `python -m app.addons ADDONS_DIR` (args[0] is the command's name): it writes the folder's
+// addonsCatalog is `forever-web addons ADDONS_DIR` (args[0] is the subcommand's name): it writes the folder's
 // catalog.json and lists each addon; its exit status.
 func addonsCatalog(args []string, stdout, stderr io.Writer) int {
 	if len(args) != 2 {
-		if _, err := fmt.Fprintln(stderr, "usage: python -m app.addons ADDONS_DIR"); err != nil {
+		if _, err := fmt.Fprintln(stderr, "usage: forever-web addons ADDONS_DIR"); err != nil {
 			return 1
 		}
 		return 2
