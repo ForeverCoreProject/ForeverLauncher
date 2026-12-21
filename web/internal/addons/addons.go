@@ -136,12 +136,12 @@ func strList(s []string) []any {
 	return out
 }
 
-// DescribeZip is the catalog entry for one addon zip, or an error for a zip the launcher would refuse.
 // errNotZip is zipfile.BadZipFile's message, which the addons command shows as Python did.
 //
 //nolint:staticcheck // ST1005: Python's words, capital and all
 var errNotZip = errors.New("File is not a zip file")
 
+// DescribeZip is the catalog entry for one addon zip, or an error for a zip the launcher would refuse.
 func DescribeZip(path string) (*pyjson.Object, error) {
 	name := filepath.Base(path)
 	z, err := zip.OpenReader(path)

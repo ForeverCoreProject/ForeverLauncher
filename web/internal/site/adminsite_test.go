@@ -46,6 +46,7 @@ var bnetAccounts = map[string][3]string{
 	adminEmail:           {"right-password", "123456", "TC-ADMIN"},
 	"PLAYER@EXAMPLE.COM": {"right-password", "654321", "TC-PLAYER"},
 	"NOAUTH@EXAMPLE.COM": {"right-password", "", "TC-NOAUTH"},
+	"ODD@EXAMPLE.COM":    {"right-password", "111111", "TC-UNKNOWN"},
 }
 
 type ticketRow struct {
@@ -80,6 +81,7 @@ type adminWorld struct {
 	soapAnswer func(command string) (string, error)
 	tickets    map[string]ticketRow
 	levels     map[int64]int64
+	levelReads int
 	t          *testing.T
 	chars      map[string]charRow
 	audit      *bytes.Buffer
@@ -217,6 +219,9 @@ func (w *adminWorld) bnet(r *http.Request) *http.Response {
 	if email == "" {
 		return fakehttp.JSON(http.StatusOK, map[string]any{"authentication_state": "DONE"})
 	}
+	if inputs["authenticator_input"] == "999999" {
+		return fakehttp.JSON(http.StatusOK, map[string]any{"authentication_state": "LOCKED"})
+	}
 	if inputs["authenticator_input"] != bnetAccounts[email][1] {
 		return fakehttp.JSON(http.StatusOK, map[string]any{"authentication_state": "AUTHENTICATOR"})
 	}
@@ -313,6 +318,7 @@ func (w *adminWorld) answer(query string, args []driver.Value) fakesql.Answer {
 		}
 		return rows(2)
 	case strings.HasPrefix(query, "SELECT a.id, a.username, COALESCE(MAX(aa.SecurityLevel), 0) FROM auth.account a"):
+		w.levelReads++
 		bnet, _ := args[0].(int64)
 		if level, ok := w.levels[bnet]; ok {
 			return rows(3, []driver.Value{int64(2), "1#1", level})
@@ -1573,4 +1579,187 @@ func yamlAt(v any, keys ...string) any {
 		v, _ = m.Get(k)
 	}
 	return v
+}
+
+func TestAdminWrongCodesCountAndABlockedAddressCannotFinishASignIn(t *testing.T) {
+	w := newAdminWorld(t, "ADMIN_SIGN_IN_FAILURES_PER_IP_PER_HOUR", "2")
+	b := w.browser()
+	b.post("/sign-in", form2("email", adminEmail, "password", "right-password"), false)
+	for range 2 {
+		if r := b.post("/sign-in/code", form2("code", "000000"), false); r.code != http.StatusUnauthorized {
+			t.Fatalf("a wrong code: %d", r.code)
+		}
+	}
+	r := b.post("/sign-in/code", form2("code", "123456"), false)
+	if r.code != http.StatusSeeOther || r.header.Get("Location") != "/sign-in?why=expired" || w.sessionCount() != 0 {
+		t.Errorf("blocked, the right code: %d %q, %d sessions", r.code, r.header.Get("Location"), w.sessionCount())
+	}
+}
+
+func TestAdminWhenBnetserverGivesUpOnCodesThePendingSignInIsGone(t *testing.T) {
+	w := newAdminWorld(t)
+	b := w.browser()
+	b.post("/sign-in", form2("email", adminEmail, "password", "right-password"), false)
+	r := b.post("/sign-in/code", form2("code", "999999"), false)
+	if r.code != http.StatusSeeOther || r.header.Get("Location") != "/sign-in?why=codes" {
+		t.Fatalf("got %d %q", r.code, r.header.Get("Location"))
+	}
+	r = b.post("/sign-in/code", form2("code", "123456"), false)
+	if r.header.Get("Location") != "/sign-in?why=expired" || w.sessionCount() != 0 {
+		t.Errorf("the pending sign-in was used again: %d %q", r.code, r.header.Get("Location"))
+	}
+}
+
+func TestAdminAPendingSignInIsUsedOnce(t *testing.T) {
+	w := newAdminWorld(t)
+	b := w.browser()
+	b.post("/sign-in", form2("email", adminEmail, "password", "right-password"), false)
+	pending := b.cookies[pendingCookie]
+	if r := b.post("/sign-in/code", form2("code", "123456"), false); r.code != http.StatusSeeOther {
+		t.Fatalf("sign-in: %d", r.code)
+	}
+	replay := w.browser()
+	replay.cookies[pendingCookie] = pending
+	r := replay.post("/sign-in/code", form2("code", "123456"), false)
+	if r.header.Get("Location") != "/sign-in?why=expired" || w.sessionCount() != 1 {
+		t.Errorf("a replayed pending sign-in: %d %q, %d sessions", r.code, r.header.Get("Location"), w.sessionCount())
+	}
+}
+
+func TestAdminOnlyLevelThreeIsAnAdministratorAndARefusalCounts(t *testing.T) {
+	w := newAdminWorld(t, "ADMIN_SIGN_IN_FAILURES_PER_IP_PER_HOUR", "1")
+	w.levels[7] = 2
+	b := w.browser()
+	if r := b.signIn("player@example.com", "right-password", "654321"); r.code != http.StatusForbidden {
+		t.Errorf("a game master: %d", r.code)
+	}
+	if r := w.browser().signInAdmin(); r.code != http.StatusTooManyRequests {
+		t.Errorf("after a refused game master the address is not blocked: %d", r.code)
+	}
+}
+
+func TestAdminATicketNoAccountHasReadsNoLevels(t *testing.T) {
+	w := newAdminWorld(t)
+	if r := w.browser().signIn("odd@example.com", "right-password", "111111"); r.code != http.StatusForbidden {
+		t.Errorf("got %d", r.code)
+	}
+	if w.levelReads != 0 {
+		t.Errorf("%d level reads for an account that does not exist", w.levelReads)
+	}
+}
+
+func TestAdminASessionInUseStaysOpen(t *testing.T) {
+	w := newAdminWorld(t, "ADMIN_IDLE_MINUTES", "30")
+	b := w.browser()
+	b.signInAdmin()
+	for i := range 4 {
+		w.mu.Lock()
+		w.now = w.now.Add(20 * time.Minute)
+		w.mu.Unlock()
+		if r := b.get("/activity", false); r.code != http.StatusOK {
+			t.Fatalf("seen every 20 minutes, signed out at the %d. visit: %d", i+1, r.code)
+		}
+	}
+}
+
+func TestAdminCookiesAreSecureUnlessTurnedOff(t *testing.T) {
+	for _, tc := range []struct {
+		value  string
+		secure bool
+	}{{"yes", true}, {"1", true}, {" 0 ", false}, {"AUTO", false}} {
+		w := newAdminWorld(t, "ADMIN_SECURE_COOKIES", tc.value)
+		r := w.browser().post("/sign-in", form2("email", adminEmail, "password", "right-password"), false)
+		if c := r.header.Get("Set-Cookie"); c == "" || strings.HasSuffix(c, "; Secure") != tc.secure {
+			t.Errorf("ADMIN_SECURE_COOKIES=%q: cookie %q", tc.value, c)
+		}
+	}
+}
+
+func TestAdminSignOutDropsTheCookieEvenWithoutASession(t *testing.T) {
+	w := newAdminWorld(t)
+	b := w.browser()
+	b.signInAdmin()
+	r := b.post("/sign-out", form2("csrf", b.csrf(t)), false)
+	want := `forever_admin=""; expires=Sun, 20 Dec 2026 12:00:00 GMT; Max-Age=0; Path=/; SameSite=lax`
+	if got := r.header.Values("Set-Cookie"); !reflect.DeepEqual(got, []string{want}) {
+		t.Errorf("signed out: %q", got)
+	}
+	if got := w.browser().post("/sign-out", form2("csrf", "x"), false).header.Values("Set-Cookie"); !reflect.DeepEqual(
+		got, []string{want},
+	) {
+		t.Errorf("no session: %q", got)
+	}
+}
+
+func TestAdminEveryRealmActionRefusesAGroupNotConfigured(t *testing.T) {
+	for _, tc := range []struct {
+		target, refusal string
+		form            []string
+	}{
+		{"/realms/kube-system/world-normal/restart", "No such realm.", []string{"confirm", "world-normal"}},
+		{"/realms/kube-system/world-normal/cancel-restart", "No such realm.", nil},
+		{"/realms/kube-system/world-normal/stop", "No such realm.", []string{"confirm", "world-normal"}},
+		{"/realms/kube-system/world-normal/start", "No such realm.", nil},
+		{"/realms/kube-system/world-normal/announce", "No such realm.", []string{"text", "hello"}},
+		{"/players/kick", "No such realm.", []string{"realm", "kube-system/world-normal", "player", "Arthas", "reason", "r"}},
+		{"/players/ban", "No such realm.", []string{
+			"realm", "kube-system/world-normal", "player", "Arthas", "duration", "7d", "reason", "r",
+		}},
+		{"/players/unban", "A ban is lifted by a world server, and none is running.", []string{
+			"realm", "kube-system/world-normal", "account", "5#1",
+		}},
+		{"/settings", "No such realm.", []string{"realm", "kube-system/world-normal", "Rate.XP.Kill", "3"}},
+		{"/console", "No such realm.", []string{"realm", "kube-system/world-normal", "command", "server info"}},
+	} {
+		w, _ := githubWorld(t, "gh-token")
+		charsWorld(w)
+		b := w.browser()
+		b.signInAdmin()
+		r := b.post(tc.target, form2(append([]string{"csrf", b.csrf(t)}, tc.form...)...), true)
+		if !strings.Contains(r.body, tc.refusal) {
+			t.Errorf("%s: not refused: %.200s", tc.target, r.body)
+		}
+		if sent := w.sent(); len(sent) != 0 || len(w.calls(http.MethodPatch)) != 0 || len(w.calls(http.MethodPost)) != 0 {
+			t.Errorf("%s: sent %v, patched %v", tc.target, sent, w.calls(http.MethodPatch))
+		}
+	}
+}
+
+func TestAdminAPromotionNamesAStage(t *testing.T) {
+	w := newAdminWorld(t)
+	b := w.browser()
+	b.signInAdmin()
+	r := b.post(
+		"/promote",
+		form2("csrf", b.csrf(t), "stage", "Live/../x", "freight", freightID, "confirm", "Live/../x"),
+		true,
+	)
+	if !strings.Contains(r.body, "Choose a stage and a release.") || len(w.calls(http.MethodPost)) != 0 {
+		t.Errorf("promoted to a stage that is not a name: %v", w.calls(http.MethodPost))
+	}
+}
+
+func TestAdminAPlayerActionNamesAWorldServerEvenWhenTheClusterListsMore(t *testing.T) {
+	// a deployment carrying the world label that is not a world server: listed by realms, never a kick's target
+	w := newAdminWorld(t)
+	charsWorld(w)
+	w.kubeAnswer = func(r *http.Request) *http.Response {
+		if r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/deployments") {
+			return fakehttp.JSON(http.StatusOK, obj(`{"items": [{"metadata": {"name": "bnetserver"}, "spec": {"replicas": 1},
+				"status": {"readyReplicas": 1}}]}`))
+		}
+		if strings.Contains(r.URL.Path, "/configmaps/forever-env-bnetserver") {
+			return fakehttp.JSON(http.StatusOK, obj(`{"data": {"REALM_NAME": "Login", "CHARACTERS_DB": "characters"}}`))
+		}
+		return nil
+	}
+	b := w.browser()
+	b.signInAdmin()
+	for _, action := range []string{"kick", "ban"} {
+		b.post("/players/"+action, form2("csrf", b.csrf(t), "realm", "wow-forever-live/bnetserver", "player", "Arthas",
+			"reason", "r", "duration", "7d"), true)
+	}
+	if len(w.sent()) != 0 {
+		t.Errorf("sent %v", w.sent())
+	}
 }
