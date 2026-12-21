@@ -1,0 +1,13 @@
+{{define "content"}}
+<div class="stage">
+  <main class="main wide">
+    <header class="page-head"><h1>Activity</h1><p>Sign-ins and actions since this page last started. The full record is in its log.</p></header>
+    <section class="card flush">
+      <table class="grid">
+        <thead><tr><th>Time (UTC)</th><th>Who</th><th>Action</th><th>On</th><th>Result</th></tr></thead>
+        <tbody>{{range .Recent}}<tr><td class="muted">{{esc (replace (replace .Time "T" " ") "Z" "")}}</td><td>{{esc (lower .Who)}}</td><td><b>{{esc (capitalize .Action)}}</b>{{if .Text}}<small>“{{esc .Text}}”</small>{{end}}</td><td>{{esc .Target}}</td><td><i class="dot {{if eq .Result "ok"}}running{{else}}stopped{{end}}"></i>{{esc (capitalize .Result)}}{{if .Reason}}<small>{{esc .Reason}}</small>{{end}}</td></tr>{{end}}</tbody>
+      </table>
+    </section>
+  </main>
+</div>
+{{end}}

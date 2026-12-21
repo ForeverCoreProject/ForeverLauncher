@@ -8,6 +8,10 @@
 //
 // `forever-web authenticator` is not the website: it answers one question of ForeverDeploy's `forever authenticator`
 // about an administrator's account (package authenticator), reading it on stdin, and exits.
+//
+// `forever-web admin` is the administrators' web page (site.AdminSite), on :8001 as the Python page was (k8s/admin).
+//
+// `forever-web addons DIR` writes DIR/catalog.json from the addon zips in DIR, as `python -m app.addons DIR` did.
 package main
 
 import (
@@ -31,6 +35,16 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "addons" {
+		os.Exit(addonsCatalog(os.Args[1:], os.Stdout, os.Stderr))
+	}
+	if len(os.Args) > 1 && os.Args[1] == "admin" {
+		if err := admin(os.Args[2:]); err != nil {
+			slog.Error("forever-web admin", "error", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "authenticator" {
 		if err := authenticate(); err != nil {
 			fmt.Fprintln(os.Stderr, "forever-web authenticator:", err)

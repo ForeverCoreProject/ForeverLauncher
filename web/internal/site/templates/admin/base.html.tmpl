@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Forever Admin</title>
+  <link rel="icon" href="/static/admin/logo.svg">
+  <link rel="stylesheet" href="/static/admin/admin.css?v={{esc .Asset}}">
+  <script src="/static/admin/admin.js?v={{esc .Asset}}" defer></script>
+</head>
+<body class="{{block "body" .}}{{end}}">
+  {{if .Session}}
+  <header class="topbar">
+    <a class="brand" href="/"><img src="/static/admin/logo.svg" alt=""><strong>FOREVER</strong><span>ADMIN</span></a>
+    <nav class="tabs" aria-label="Admin">
+      {{range .Tabs}}
+      <a class="tab{{if eq $.Tab .Key}} on{{end}}" href="{{esc .URL}}"{{if eq $.Tab .Key}} aria-current="page"{{end}}>{{esc .Label}}</a>
+      {{end}}
+    </nav>
+    <div class="account">
+      <span class="avatar" aria-hidden="true">{{esc (upper (head .Session.Email 1))}}</span>
+      <span class="who">{{esc (lower .Session.Email)}}<small>Administrator</small></span>
+      <form method="post" action="/sign-out">
+        <input type="hidden" name="csrf" value="{{esc .Session.CSRF}}">
+        <button class="btn ghost small">Log out</button>
+      </form>
+    </div>
+  </header>
+  {{end}}
+  {{block "content" .}}{{end}}
+  {{if .Flash}}<p class="toast {{esc (index .Flash 0)}}" role="status">{{esc (index .Flash 1)}}</p>{{end}}
+</body>
+</html>

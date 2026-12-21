@@ -1,0 +1,33 @@
+{{define "dialogs"}}
+<dialog id="player">
+  <h2 data-show="player"></h2>
+  <p>On <span data-show="realmName"></span></p>
+  <div class="choices">
+    <button class="btn" type="button" data-open="kick">Kick</button>
+    <button class="btn danger" type="button" data-open="ban">Ban</button>
+    <button class="btn ghost" type="button" data-close>Close</button>
+  </div>
+</dialog>
+<dialog id="kick">
+  <form method="post" action="/players/kick">
+    <h2>Kick <span data-show="player"></span>?</h2>
+    <p>They are disconnected and can log in again.</p>
+    <input type="hidden" name="csrf" value="{{esc .Session.CSRF}}"><input type="hidden" name="to" value="{{esc .BackTo}}">
+    <input type="hidden" name="player" data-fill="player"><input type="hidden" name="realm" data-fill="realm">
+    <label>Reason <input name="reason" maxlength="150" autocomplete="off" required></label>
+    <div class="dialog-actions"><button class="btn ghost" type="button" data-close>Cancel</button><button class="btn danger">Kick</button></div>
+  </form>
+</dialog>
+<dialog id="ban">
+  <form method="post" action="/players/ban">
+    <h2>Ban <span data-show="player"></span>?</h2>
+    <p>Their whole game account is banned, on every realm, and they are disconnected.</p>
+    <input type="hidden" name="csrf" value="{{esc .Session.CSRF}}"><input type="hidden" name="to" value="{{esc .BackTo}}">
+    <input type="hidden" name="player" data-fill="player"><input type="hidden" name="realm" data-fill="realm">
+    <div class="pair">
+      <label>For how long <select name="duration">{{range .Durations}}<option value="{{esc (index . 0)}}">{{esc (index . 1)}}</option>{{end}}</select></label>
+      <label>Reason <input name="reason" maxlength="150" autocomplete="off" required></label>
+    </div>
+    <div class="dialog-actions"><button class="btn ghost" type="button" data-close>Cancel</button><button class="btn danger">Ban</button></div>
+  </form>
+</dialog>{{end}}

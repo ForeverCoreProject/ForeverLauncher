@@ -1,0 +1,119 @@
+{{define "typed"}}
+  {{if or .Realm.Players (not .Realm.PlayersKnown)}}
+  <p>{{if .Realm.Players}}{{esc (len .Realm.Players)}} player{{if eq (len .Realm.Players) 1}}{{else}}s{{end}} will be disconnected: {{esc (join (first .Realm.Players 8) ", ")}}{{if gt (len .Realm.Players) 8}}…{{end}}.{{else}}Who is online can't be told right now.{{end}}</p>
+  <label><span>Type <code>{{esc .Realm.Name}}</code> to {{esc .Verb}} now</span> <input name="confirm" autocomplete="off"></label>
+  {{end}}
+  {{end}}{{define "content"}}
+<div class="stage with-side">
+  <aside class="side" aria-label="Realms">
+    <a class="side-item{{if not .Realm}} on{{end}}" href="/"{{if not .Realm}} aria-current="true"{{end}}>All realms <span class="count">{{esc (len .Realms)}}</span></a>
+    {{range .Groups}}
+    <h2 class="label">{{esc (upper (replace .Grouper "wow-forever-" ""))}}</h2>
+    {{range .List}}
+    <a class="side-item{{if and $.Realm (eq .Key $.Realm.Key)}} on{{end}}" href="{{esc .URL}}"{{if and $.Realm (eq .Key $.Realm.Key)}} aria-current="true"{{end}}><i class="dot {{esc .State}}"></i>{{esc .Realm}} <span class="count" title="Players online">{{if .PlayersKnown}}{{esc (len .Players)}}{{else}}?{{end}}</span></a>
+    {{end}}
+    {{end}}
+  </aside>
+  {{if .Realm}}
+  <main class="main">
+    <section class="hero scene-{{esc .Realm.Scene}}">
+      <div class="hero-text">
+        <span class="label">{{esc .Realm.Group}} · realm {{esc .Realm.ID}}</span>
+        <h1>{{esc .Realm.Realm}}</h1>
+        <span class="pill"><i class="dot {{esc .Realm.State}}"></i>{{esc (capitalize .Realm.State)}}</span>
+      </div>
+      <div class="hero-actions">
+        {{if eq .Realm.State "stopped"}}
+        <form method="post" action="/realms/{{esc .Realm.Key}}/start"><input type="hidden" name="csrf" value="{{esc .Session.CSRF}}"><button class="btn primary large">Start</button></form>
+        {{else}}
+        <button class="btn primary large" type="button" data-open="announce">Announce</button>
+        <button class="btn large" type="button" data-open="restart">Restart</button>
+        <button class="btn large" type="button" data-open="stop">Stop</button>
+        {{end}}
+      </div>
+    </section>
+    {{if .Restarting}}
+    <section class="notice">
+      <p><b>Restarting in about {{esc .Restarting}} minute{{if eq .Restarting 1}}{{else}}s{{end}}.</b> Players see the countdown.</p>
+      <form method="post" action="/realms/{{esc .Realm.Key}}/cancel-restart"><input type="hidden" name="csrf" value="{{esc .Session.CSRF}}"><button class="btn small">Cancel the restart</button></form>
+    </section>
+    {{end}}
+    <section class="tiles">
+      <div class="tile"><span class="label">Players online</span><strong>{{if .Realm.PlayersKnown}}{{esc (len .Realm.Players)}}{{else}}?{{end}}</strong></div>
+      <div class="tile"><span class="label">Bots online</span><strong>{{if .Realm.PlayersKnown}}{{esc .Realm.Bots}}{{else}}?{{end}}</strong></div>
+      <div class="tile"><span class="label">Version</span><strong class="text">{{esc .Realm.Version}}</strong></div>
+      <div class="tile"><span class="label">Restarts in place</span><strong{{if .Realm.Restarts}} class="warn"{{end}}>{{esc .Realm.Restarts}}</strong></div>
+    </section>
+  </main>
+
+  <dialog id="announce">
+    <form method="post" action="/realms/{{esc .Realm.Key}}/announce">
+      <h2>Announce on {{esc .Realm.Realm}}</h2>
+      <p>Everyone in game on this realm sees it.</p>
+      <input type="hidden" name="csrf" value="{{esc .Session.CSRF}}">
+      <label>Message <input name="text" maxlength="150" autocomplete="off" required></label>
+      <div class="dialog-actions"><button class="btn ghost" type="button" data-close>Cancel</button><button class="btn primary">Announce</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="restart">
+    <h2>Restart {{esc .Realm.Realm}}</h2>
+    <form method="post" action="/realms/{{esc .Realm.Key}}/restart">
+      <input type="hidden" name="csrf" value="{{esc .Session.CSRF}}">
+      <p>With a countdown, players are told in chat and can finish what they are doing. You can cancel it.</p>
+      <div class="pair">
+        <label>Countdown <select name="minutes">{{range .Countdowns}}<option value="{{esc .}}"{{if eq . 5}} selected{{end}}>{{esc .}} minute{{if eq . 1}}{{else}}s{{end}}</option>{{end}}</select></label>
+        <label>Reason players see <input name="reason" maxlength="150" value="Maintenance" autocomplete="off" required></label>
+      </div>
+      <div class="dialog-actions"><button class="btn primary">Start the countdown</button></div>
+    </form>
+    <hr>
+    <form method="post" action="/realms/{{esc .Realm.Key}}/restart">
+      <input type="hidden" name="csrf" value="{{esc .Session.CSRF}}">
+      {{template "typed" (typed . "restart")}}
+      <div class="dialog-actions">
+        <button class="btn ghost" type="button" data-close>Close</button><button class="btn danger">Restart now</button>
+      </div>
+    </form>
+    <form class="quiet" method="post" action="/realms/{{esc .Realm.Key}}/cancel-restart"><input type="hidden" name="csrf" value="{{esc .Session.CSRF}}"><button class="link">Cancel a countdown that is running</button></form>
+  </dialog>
+  <dialog id="stop">
+    <form method="post" action="/realms/{{esc .Realm.Key}}/stop">
+      <h2>Stop {{esc .Realm.Realm}}?</h2>
+      <p>It saves and shuts down, and stays off until someone starts it here.</p>
+      <input type="hidden" name="csrf" value="{{esc .Session.CSRF}}">
+      {{template "typed" (typed . "stop")}}
+      <div class="dialog-actions"><button class="btn ghost" type="button" data-close>Cancel</button><button class="btn danger">Stop the realm</button></div>
+    </form>
+  </dialog>
+  {{else}}
+  <main class="main">
+    <header class="page-head"><h1>Realms</h1></header>
+    {{if not .Realms}}<section class="card"><p class="empty">No world servers were found in the realm groups.</p></section>{{end}}
+    <section class="cards">
+      {{range .Realms}}
+      <a class="realm-card" href="{{esc .URL}}">
+        <span class="picture scene-{{esc .Scene}}"></span>
+        <span class="body">
+          <span class="label">{{esc (replace .Group "wow-forever-" "")}} · {{esc .Ruleset}}</span>
+          <strong>{{esc .Realm}}</strong>
+          <span class="muted"><i class="dot {{esc .State}}"></i>{{esc (capitalize .State)}} · {{esc .Version}}</span>
+          <span class="muted">{{if .PlayersKnown}}{{esc (len .Players)}} player{{if eq (len .Players) 1}}{{else}}s{{end}} online · {{esc .Bots}} bot{{if eq .Bots 1}}{{else}}s{{end}}{{else}}Players unknown{{end}}</span>
+        </span>
+      </a>
+      {{end}}
+    </section>
+  </main>
+  {{end}}
+  <aside class="people" aria-label="Who is online">
+    <h2>Online now</h2>
+    {{range $r := .People}}
+    <h3 class="label">{{esc .Realm}} <span>{{if .PlayersKnown}}{{esc (len .Players)}}{{else}}?{{end}}</span></h3>
+    {{if not .PlayersKnown}}<p class="empty">The database can't be reached.</p>
+    {{else if not .Players}}<p class="empty">Nobody</p>{{end}}
+    {{if .Players}}<ul>{{range .Players}}<li><button type="button" class="person" data-open="player" data-player="{{esc .}}" data-realm="{{esc $r.Key}}" data-realm-name="{{esc $r.Realm}}"><span class="avatar small" aria-hidden="true">{{esc (head . 1)}}</span><span>{{esc .}}<small><i class="dot running"></i>In game</small></span></button></li>{{end}}</ul>{{end}}
+    {{end}}
+  </aside>
+</div>
+{{template "dialogs" .}}
+{{end}}

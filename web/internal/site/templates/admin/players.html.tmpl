@@ -1,0 +1,36 @@
+{{define "content"}}
+<div class="stage"><main class="main wide">
+  <header class="page-head with-search">
+    <h1>Players</h1>
+    <form class="search" method="get" action="/players" role="search"><input name="q" value="{{esc .Q}}" maxlength="100" placeholder="Search characters" aria-label="Search characters"></form>
+  </header>
+  <section class="card flush">
+    <h2>{{if .Q}}Characters matching “{{esc .Q}}”{{else}}Online now{{end}}</h2>
+    {{if .Unknown}}<p class="empty">Not known for {{esc (join .Unknown ", ")}}: the database can't be reached.</p>{{end}}
+    {{if not .Characters}}<p class="empty">{{if .Q}}No character has that in its name.{{else}}Nobody is online. Search to find a character who isn't.{{end}}</p>{{else}}
+    <table class="grid">
+      <thead><tr><th>Character</th><th>Realm</th><th>Account</th><th>State</th><th></th></tr></thead>
+      <tbody>{{range .Characters}}<tr>
+        <td><span class="person-cell"><span class="avatar small" aria-hidden="true">{{esc (head .Name 1)}}</span><span><b>{{esc .Name}}</b><small>Level {{esc .Level}}</small></span></span></td>
+        <td>{{esc .Realm}}</td><td>{{esc (lower .Email)}}<small>{{esc .Account}}</small></td>
+        <td><i class="dot{{if .Online}} running{{end}}"></i>{{if .Online}}In game{{else}}Offline{{end}}</td>
+        <td class="end">{{if .Online}}<button class="btn small" type="button" data-open="kick" data-player="{{esc .Name}}" data-realm="{{esc .Key}}" data-realm-name="{{esc .Realm}}">Kick</button>{{end}}
+          <button class="btn small" type="button" data-open="ban" data-player="{{esc .Name}}" data-realm="{{esc .Key}}" data-realm-name="{{esc .Realm}}">Ban</button></td>
+      </tr>{{end}}</tbody>
+    </table>{{end}}
+  </section>
+  <section class="card flush">
+    <h2>Banned accounts</h2>
+    {{if not .BannedKnown}}<p class="empty">The database can't be reached.</p>{{else if not .Banned}}<p class="empty">No account is banned.</p>{{else}}
+    <table class="grid">
+      <thead><tr><th>Account</th><th>Reason</th><th>Ends</th><th></th></tr></thead>
+      <tbody>{{range .Banned}}<tr>
+        <td><b>{{esc (lower .Email)}}</b><small>{{esc .Account}}</small></td><td>{{esc .Reason}}</td>
+        <td>{{if not .Ends}}Never{{else}}In {{esc .Days}} day{{if eq .Days 1}}{{else}}s{{end}}{{end}}</td>
+        <td class="end"><form method="post" action="/players/unban"><input type="hidden" name="csrf" value="{{esc $.Session.CSRF}}"><input type="hidden" name="account" value="{{esc .Account}}"><input type="hidden" name="realm" value="{{esc $.UnbanOn}}"><button class="btn small">Unban</button></form></td>
+      </tr>{{end}}</tbody>
+    </table>{{end}}
+  </section>
+</main></div>
+{{template "dialogs" .}}
+{{end}}

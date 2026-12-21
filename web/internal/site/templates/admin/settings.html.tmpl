@@ -1,0 +1,35 @@
+{{define "content"}}
+<div class="stage with-side two">
+  <aside class="side" aria-label="Realms">
+    {{range .Groups}}
+    <h2 class="label">{{esc (upper (replace .Grouper "wow-forever-" ""))}}</h2>
+    {{range .List}}<a class="side-item{{if and $.Realm (eq .Key $.Realm.Key)}} on{{end}}" href="/settings?realm={{esc (urlquote .Key)}}">{{esc .Realm}}</a>{{end}}
+    {{end}}
+  </aside>
+  <main class="main">
+    <header class="page-head"><h1>Settings{{if .Realm}}: {{esc .Realm.Realm}}{{end}}</h1>
+      <p>A change opens a pull request on {{esc (or .Repo "the site repo")}}. Once it is merged, sync <code>{{esc .AppName}}</code> under Releases and restart the realm.</p></header>
+    {{if .Session.LastPR}}<section class="notice"><p>Your last change: <a href="{{esc .Session.LastPR}}" target="_blank" rel="noopener noreferrer">its pull request</a>.</p></section>{{end}}
+    {{if not .Enabled}}<section class="notice"><p>Changing settings is not set up here: the page needs the <code>forever-admin-github</code> token, and Argo CD to know the site repo. These are the values running now.</p></section>{{end}}
+    {{if .Error}}<section class="card"><p class="empty">{{esc .Error}}</p></section>{{else if .Realm}}
+    <form method="post" action="/settings" class="settings">
+      <input type="hidden" name="csrf" value="{{esc .Session.CSRF}}"><input type="hidden" name="realm" value="{{esc .Realm.Key}}">
+      {{range .SettingGroups}}
+      <section class="card">
+        <h2>{{esc .Title}}</h2>
+        {{range .Settings}}
+        <label class="setting">
+          <span>{{esc .Label}}<small>{{esc .Key}}{{if not .Set}} · default{{end}}</small></span>
+          {{if eq .Type "bool"}}<input type="checkbox" name="{{esc .Key}}"{{if .On}} checked{{end}}{{if not $.Enabled}} disabled{{end}}>
+          {{else if or (eq .Type "int") (eq .Type "float")}}<input type="number" name="{{esc .Key}}" value="{{esc .Value}}" step="{{if eq .Type "int"}}1{{else}}0.1{{end}}"{{if .HasMin}} min="{{esc .Min}}"{{end}}{{if .HasMax}} max="{{esc .Max}}"{{end}}{{if not $.Enabled}} disabled{{end}}>
+          {{else}}<input name="{{esc .Key}}" value="{{esc .Value}}"{{if not $.Enabled}} disabled{{end}}>{{end}}
+        </label>
+        {{end}}
+      </section>
+      {{end}}
+      {{if .Enabled}}<div><button class="btn primary">Open a pull request</button></div>{{end}}
+    </form>
+    {{end}}
+  </main>
+</div>
+{{end}}
