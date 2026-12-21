@@ -34,6 +34,12 @@ func TestBadOrExpiredTokenIs401(t *testing.T) {
 	} {
 		w := newWorld(t)
 		expect(t, w.get("/api/admin/me", headers), http.StatusUnauthorized, `{"error": "unauthorized"}`)
+		if _, malformed := headers["Authorization"]; malformed &&
+			headers["Authorization"] != auth(expiredToken)["Authorization"] {
+			for _, q := range w.db.Queries() {
+				t.Errorf("%q reached the database: %s", headers["Authorization"], q.Query)
+			}
+		}
 	}
 }
 
@@ -50,6 +56,8 @@ func TestOnlyALevel3OnEveryRealmIsAnAdmin(t *testing.T) {
 	expect(t, w.get("/api/admin/me", auth(adminToken)), http.StatusForbidden, `{"error": "forbidden"}`)
 	w.games[1] = []gameRow{{id: 2, username: "1#1", security: 1}, {id: 3, username: "1#2", security: 3}}
 	expect(t, w.get("/api/admin/me", auth(adminToken)), http.StatusOK, "")
+	w.games[1] = []gameRow{{id: 2, username: "1#1", security: 3}, {id: 3, username: "1#2", security: 0}}
+	expect(t, w.get("/api/admin/me", auth(adminToken)), http.StatusOK, "")
 	for _, q := range w.db.Queries() {
 		if strings.Contains(q.Query, "MAX(aa.SecurityLevel)") && !strings.Contains(q.Query, "aa.RealmID = -1") {
 			t.Errorf("the level is not the one on every realm: %s", q.Query)
@@ -61,6 +69,14 @@ func TestAdminMe(t *testing.T) {
 	w := newWorld(t)
 	expect(t, w.get("/api/admin/me", auth(adminToken)), http.StatusOK,
 		`{"admin": true, "accounts": [{"id": 2, "name": "WoW1", "security": 3}]}`)
+	// the token is what follows the first space, stripped as Python strips; the scheme in any case
+	// (a header is read as latin-1, so \xa0 and \x85 are the whitespace U+00A0 and U+0085; U+3000 arrives as three bytes that are not)
+	expect(
+		t,
+		w.get("/api/admin/me", map[string]string{"Authorization": "bEARER  \xa0\x85" + adminToken}),
+		http.StatusOK,
+		"",
+	)
 }
 
 // The token's hash must match what the database stored: a row for another hash is not this token's.

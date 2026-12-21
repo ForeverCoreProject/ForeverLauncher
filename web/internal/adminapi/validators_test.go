@@ -49,3 +49,24 @@ func TestRedactKeepsTheCommandAndHidesItsSecrets(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 }
+
+func TestEditOverridesCRLFAndNoTrailingNewline(t *testing.T) {
+	text := "# c\r\nRate.XP.Kill = 2\r\nGM.StartLevel = 1"
+	for _, c := range []struct {
+		text    string
+		want    string
+		changes []change
+	}{
+		{
+			text:    text,
+			changes: []change{{key: "Rate.XP.Kill", value: "3"}, {key: "Rate.XP.Quest", value: "2"}},
+			want:    "# c\r\nRate.XP.Kill = 3\r\nGM.StartLevel = 1\nRate.XP.Quest = 2\n",
+		},
+		{text: "", changes: []change{{key: "Rate.XP.Kill", value: "3"}}, want: "Rate.XP.Kill = 3\n"},
+		{text: text, want: text},
+	} {
+		if got := editOverrides(c.text, c.changes); got != c.want {
+			t.Errorf("%q %v: %q, want %q", c.text, c.changes, got, c.want)
+		}
+	}
+}

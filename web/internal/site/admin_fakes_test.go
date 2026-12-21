@@ -65,8 +65,9 @@ type world struct {
 }
 
 type tokenRow struct {
-	email string
-	bnet  int64
+	email   string
+	bnet    int64
+	expired bool // in the table, past its expiry: only a query without the expiry filter finds it
 }
 
 // fakeConsole is the worldserver's console: it records the commands and answers by prefix.
@@ -105,8 +106,9 @@ func newWorld(t *testing.T) *world {
 	}
 	w := &world{
 		tokens: map[string]tokenRow{
-			hashed(adminToken):  {bnet: 1, email: "ADMIN@EXAMPLE.COM"},
-			hashed(playerToken): {bnet: 7, email: "PLAYER@EXAMPLE.COM"},
+			hashed(adminToken):   {bnet: 1, email: "ADMIN@EXAMPLE.COM"},
+			hashed(playerToken):  {bnet: 7, email: "PLAYER@EXAMPLE.COM"},
+			hashed(expiredToken): {bnet: 1, email: "ADMIN@EXAMPLE.COM", expired: true},
 		},
 		battleTags: map[int64]string{7: "Arthas#4821"},
 		games: map[int64][]gameRow{
@@ -183,7 +185,7 @@ func (w *world) answer(query string, args []driver.Value) fakesql.Answer {
 	switch {
 	case strings.Contains(query, "FROM auth.battlenet_launcher_tokens"):
 		h, _ := args[0].(string)
-		if row, ok := w.tokens[h]; ok && strings.Contains(query, "t.expires > UNIX_TIMESTAMP()") {
+		if row, ok := w.tokens[h]; ok && (!row.expired || !strings.Contains(query, "t.expires > UNIX_TIMESTAMP()")) {
 			return rows(3, []driver.Value{row.bnet, row.email, h})
 		}
 		return rows(3)
