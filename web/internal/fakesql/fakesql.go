@@ -22,6 +22,8 @@ type Answer struct {
 	Columns []string
 	Rows    [][]driver.Value
 	LastID  int64
+	// Unchanged is an Exec that matched no row: RowsAffected 0 instead of 1.
+	Unchanged bool
 }
 
 // Call is one statement the code ran.
@@ -108,7 +110,7 @@ func (s stmt) Exec(args []driver.Value) (driver.Result, error) {
 	if a.Err != nil {
 		return nil, a.Err
 	}
-	return result(a.LastID), nil
+	return result{a.LastID, !a.Unchanged}, nil
 }
 
 func (s stmt) Query(args []driver.Value) (driver.Rows, error) {
@@ -119,10 +121,19 @@ func (s stmt) Query(args []driver.Value) (driver.Rows, error) {
 	return &rows{cols: a.Columns, rows: a.Rows}, nil
 }
 
-type result int64
+type result struct {
+	id      int64
+	changed bool
+}
 
-func (r result) LastInsertId() (int64, error) { return int64(r), nil }
-func (r result) RowsAffected() (int64, error) { return 1, nil }
+func (r result) LastInsertId() (int64, error) { return r.id, nil }
+
+func (r result) RowsAffected() (int64, error) {
+	if r.changed {
+		return 1, nil
+	}
+	return 0, nil
+}
 
 type rows struct {
 	cols []string
