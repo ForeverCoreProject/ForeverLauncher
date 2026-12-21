@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.14.2](https://github.com/blairham/ForeverLauncher/compare/v1.14.1...v1.14.2) (2026-12-21)
+
+
+### Fixed
+
+* **launcher:** logging in to the LTR chooses its realm ([#61](https://github.com/blairham/ForeverLauncher/issues/61)) ([04b3422](https://github.com/blairham/ForeverLauncher/commit/04b3422b1e013b0c45f16869fdfa78d2a321b316))
+
 ## [1.14.1](https://github.com/blairham/ForeverLauncher/compare/v1.14.0...v1.14.1) (2026-12-20)
 
 
