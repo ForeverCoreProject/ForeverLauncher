@@ -1620,7 +1620,9 @@ const updater = { version: '', ready: false, busy: false };
 
 function renderUpdate() {
   const ready = updater.ready && !updater.busy;
-  $('update-badge').hidden = !ready;
+  // the badge is an <svg>: SVG elements have no .hidden property (only HTML elements do), so setting it changed
+  // nothing and the arrow never showed; the attribute itself works on both
+  $('update-badge').toggleAttribute('hidden', !ready);
   $('restart-update').hidden = !ready;
   $('launcher-menu').querySelector('.dropdown-button').title =
     ready ? t('updateReady', { version: updater.version }) : t('launcherMenu');
