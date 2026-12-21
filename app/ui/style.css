@@ -60,7 +60,7 @@ a:hover { text-decoration: underline; }
 }
 .bg.on { opacity: 1; animation: drift 24s ease-out both; }
 @keyframes drift { from { transform: scale(1.08); } to { transform: scale(1); } }
-/* original art drawn for this launcher (app/art/make_art.py writes ui/art/); no game artwork in this repo */
+/* original art drawn for this launcher (go run ./app/art writes ui/art/); no game artwork in this repo */
 .bg.scene-1 { background: url(art/scene-winter.svg) center 60% / cover no-repeat, #0d1430; }
 .bg.scene-2 { background: url(art/scene-kingdom.svg) center 60% / cover no-repeat, #22427e; }
 .bg.scene-3 { background: url(art/scene-runegate.svg) center 60% / cover no-repeat, #0e0820; }

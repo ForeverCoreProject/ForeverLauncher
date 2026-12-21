@@ -3,8 +3,8 @@
 # Run:     pre-commit run --all-files
 #
 # blairham/.github baseline/pre-commit-config.yaml.tmpl. The Go hooks cover the
-# website's Go port (go.mod at the root, packages under web/); the rest of the
-# repository is Rust, Python and JavaScript. No `repo: local` hooks.
+# website (go.mod at the root, packages under web/) and app/art; the rest of
+# the repository is Rust and JavaScript. No `repo: local` hooks.
 
 repos:
   # General hygiene

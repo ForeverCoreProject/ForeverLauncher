@@ -1,6 +1,6 @@
 # Admin API
 
-The website (`web/app/admin.py`) exposes a small JSON API that the launcher uses for server administration:
+The website (`web/internal/adminapi`) exposes a small JSON API that the launcher uses for server administration:
 status, start/stop/restart, account creation, the worldserver console, server settings and the bots' chat model.
 Everything is under `/api/admin/`.
 Answers carry machine codes (`"error": "forbidden"`), never prose; the launcher translates them.
@@ -130,7 +130,7 @@ carries `"account"`.
 ### `GET /api/admin/accounts?q=<text>`
 
 The accounts whose e-mail or BattleTag contains `q` (every account when it is empty), those with the highest level
-first, at most 50 (`more` says there are others); bots are left out. `web/app/accounts.py`.
+first, at most 50 (`more` says there are others); bots are left out. `web/internal/adminapi` and `web/internal/accounts`.
 
 ```json
 {
@@ -176,7 +176,7 @@ characters: 400 `{"error":"bad_request"}`.
 
 ### `GET /api/admin/settings`
 
-A fixed whitelist of server settings (`web/app/settings.py`), grouped for the launcher:
+A fixed whitelist of server settings (`web/internal/adminapi`), grouped for the launcher:
 
 ```json
 {
@@ -283,7 +283,7 @@ Other errors: a body that is not a JSON object is 400 `{"error":"invalid_json"}`
 The bot-bridge sidecar (in the worldserver pod) asks the OpenAI-compatible server at `BOT_BRIDGE_URL` for the model
 `BOT_BRIDGE_MODEL`, both from `forever-env`, read when worldserver starts. In the cluster that server is the
 `bot-chat` Deployment and Service, which run Ollama (ForeverCore, branch `eks`, `docker/k8s/overlays/eks/bot-chat.yaml`). These
-endpoints (`web/app/bots_model.py`) manage its models, start and stop it, and choose the bots' model.
+endpoints (`web/internal/adminapi`) manage its models, start and stop it, and choose the bots' model.
 
 The website reaches Ollama at `OLLAMA_URL`; by default that is `BOT_BRIDGE_URL` of its own environment without the
 trailing `/v1`, else `http://bot-chat:11434`. Model names follow the `BOT_BRIDGE_MODEL` rules (1-128 characters,
@@ -394,8 +394,7 @@ itself. The pods it may delete are named: the one pod of each StatefulSet kind-c
 ## Tests
 
 ```sh
-docker run --rm -v "$PWD/web":/src:ro python:3.12-slim sh -c \
-  'cp -r /src /w && cd /w && pip install -q -r requirements-test.txt && python -m pytest -q tests'
+go test -race ./web/...
 ```
 
 No database, SOAP, Kubernetes or Ollama is needed: the tests replace each with a fake.

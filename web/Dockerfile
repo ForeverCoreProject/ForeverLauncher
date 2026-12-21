@@ -1,34 +1,31 @@
-# Account sign-up website and admin API. Self-contained, only Docker needed, from this folder:
-#   docker build -t forever-web .
-# Stage 1 builds the Python dependencies into a virtual environment; stage 2 is the slim runtime with only that
-# environment and the app (no pip, no build tools, no test files), running as a non-root user.
+# The website: one static Go binary, forever-web (web/cmd/forever-web), on distroless. Built from the repository's
+# root, where go.mod is:
+#   docker build -f web/Dockerfile -t forever-web .
+# The builder runs on the build machine's own platform and cross-compiles for the target's (TARGETOS/TARGETARCH), so
+# an arm64 image builds quickly on amd64 and natively on arm64 (web-image.yml, the Graviton nodes).
+#
+# The runtime is gcr.io/distroless/static: CA certificates, tzdata (TZ), /tmp (the WowUp and community caches) and
+# nothing else: no shell, no package manager. It runs as uid 10001, as the Python image did, from /srv, where the
+# static files are; the templates are embedded in the binary. forever-web is on PATH, so a pod runs its other modes
+# with no shell: `forever-web admin` (k8s/admin), `forever-web authenticator` (ForeverDeploy's `forever
+# authenticator`), `forever-web addons DIR`. /certs, /downloads, /addons, /news and /games are mounted.
 
-ARG PYTHON_VERSION=3.12
-
-############################ dependencies ############################
-FROM python:${PYTHON_VERSION}-slim AS deps
-ENV PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_NO_CACHE_DIR=1
-RUN python -m venv /venv
-COPY requirements.txt /tmp/requirements.txt
-RUN /venv/bin/pip install -r /tmp/requirements.txt
-
-############################ tests (docker build --target test .) ############################
-FROM deps AS test
-COPY requirements-test.txt /tmp/requirements-test.txt
-RUN /venv/bin/pip install -r /tmp/requirements-test.txt
-WORKDIR /srv
-COPY app ./app
-COPY tests ./tests
-RUN /venv/bin/python -m pytest -q tests
+############################ build ############################
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS build
+ARG TARGETOS TARGETARCH
+WORKDIR /src
+COPY go.mod go.sum ./
+COPY web ./web
+RUN --mount=type=cache,target=/root/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
+    go build -trimpath -ldflags="-s -w" -o /out/forever-web ./web/cmd/forever-web
 
 ############################ runtime ############################
-FROM python:${PYTHON_VERSION}-slim
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PATH=/venv/bin:$PATH
-COPY --from=deps /venv /venv
+FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
+COPY --from=build /out/forever-web /usr/local/bin/forever-web
 WORKDIR /srv
-COPY app ./app
-RUN useradd -r -u 10001 web
-USER web
+COPY web/static ./static
+USER 10001:10001
 EXPOSE 8000
-HEALTHCHECK --interval=30s --timeout=3s CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2)"
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-proxy-headers"]
+HEALTHCHECK --interval=30s --timeout=3s CMD ["forever-web", "healthcheck"]
+ENTRYPOINT ["forever-web"]

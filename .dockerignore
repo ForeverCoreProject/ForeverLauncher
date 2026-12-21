@@ -1,0 +1,8 @@
+# web/Dockerfile builds from the repository's root (go.mod is here) and needs only the module and web/: everything
+# else, the launcher's build output above all, stays out of the build context.
+*
+!go.mod
+!go.sum
+!web/
+web/**/*_test.go
+web/**/testdata/

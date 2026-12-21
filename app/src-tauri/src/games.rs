@@ -1,6 +1,6 @@
 //! The games the server offers (WoW Forever, later a Cataclysm Classic realm...) and how the launcher finds each
 //! one's client: the Battle.net product rows of .build.info, the game folders, the executables, the macOS app and the
-//! portal. The list is the website's `/api/games` (`web/app/games.py`), with only its enabled games kept; the
+//! portal. The list is the website's `/api/games` (`web/internal/games`), with only its enabled games kept; the
 //! built-in WoW Forever definition is used whenever the website has none, cannot be reached or sends nothing usable.
 //! The last list fetched is kept in `games.json` beside the settings, so the next start knows the player's game
 //! before the website answers.

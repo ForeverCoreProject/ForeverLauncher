@@ -32,7 +32,7 @@ func testSite(t *testing.T, change ...func(*config.Config)) *Site {
 		DownloadsDir: filepath.Join(tmp, "downloads"), AddonsDir: filepath.Join(tmp, "addons"),
 		NewsDir: filepath.Join(tmp, "news"), GamesFile: filepath.Join(tmp, "games.json"),
 		CommunityCache: filepath.Join(tmp, "community.json"), WowUpCache: filepath.Join(tmp, "wowup.json"),
-		StaticDir: filepath.Join("..", "..", "app", "static"), RatePerHour: 3, WorldPort: 8085,
+		StaticDir: filepath.Join("..", "..", "static"), RatePerHour: 3, WorldPort: 8085,
 	}
 	for _, c := range change {
 		c(cfg)
@@ -211,7 +211,7 @@ func TestRoutingAnswersAsFastAPI(t *testing.T) {
 		{"GET", "/healthz/?a=1", "", "http://example.com/healthz?a=1", "", 307},
 		{"GET", "/static", "", "http://example.com/static/", "", 307},
 		{"GET", "/static/", "", "", `{"detail":"Not Found"}`, 404},
-		{"GET", "/static/../app/main.py", "", "", `{"detail":"Not Found"}`, 404},
+		{"GET", "/static/../cmd/forever-web/main.go", "", "", `{"detail":"Not Found"}`, 404},
 		{"GET", "/healthz", "", "", `{"ok":true}`, 200},
 		{"GET", "/healthz%0A", "", "", `{"ok":true}`, 200},
 		{"GET", "/api/curseforge/mod/abc", "", "", `{"detail":[{"type":"int_parsing","loc":["path","mod_id"],"msg":"Input should be a valid integer, unable to parse string as an integer","input":"abc"}]}`, 422},

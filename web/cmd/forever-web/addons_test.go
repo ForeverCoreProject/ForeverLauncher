@@ -21,7 +21,7 @@ func TestAddonsNeedsItsFolder(t *testing.T) {
 		&out,
 		&errs,
 	); code != 2 ||
-		errs.String() != "usage: python -m app.addons ADDONS_DIR\n" {
+		errs.String() != "usage: forever-web addons ADDONS_DIR\n" {
 		t.Errorf("exit %d, %q", code, errs.String())
 	}
 }

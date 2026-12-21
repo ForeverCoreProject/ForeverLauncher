@@ -27,7 +27,7 @@ spec:
         - name: admin
           image: forever-web:latest
           imagePullPolicy: IfNotPresent
-          command: ["uvicorn", "app.admin_site:app", "--host", "0.0.0.0", "--port", "8001", "--no-proxy-headers"]
+          command: ["forever-web", "admin"]
           envFrom: [{ configMapRef: { name: forever-env } }]
           env:
             - { name: SOAP_USER, value: "FOREVERWEB" }

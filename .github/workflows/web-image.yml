@@ -95,7 +95,7 @@ jobs:
         env:
           IMAGE: ${{ vars.AWS_ACCOUNT_ID }}.dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com/forever-web:${{ steps.tag.outputs.tag }}
         run: |
-          docker build -t "$IMAGE" web
+          docker build -f web/Dockerfile -t "$IMAGE" .
           docker push "$IMAGE"
 
       - name: Summary
