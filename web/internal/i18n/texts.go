@@ -6,7 +6,7 @@ package i18n
 // Texts are the website's texts per language, word for word the Python website's (web/app/i18n.py). They may hold
 // HTML: they are ours; {name} values are escaped when filled in.
 //
-//nolint:goconst // a table: every language repeats the same keys
+//nolint:goconst,misspell // a table: every language repeats the same keys, in four languages
 var Texts = map[string]map[string]string{
 	"fr": {
 		"html_title":            "{server} · WoW Forever",
@@ -49,7 +49,7 @@ var Texts = map[string]map[string]string{
 		"step1_title":           "Installer le jeu",
 		"step1_text":            "World of Warcraft Forever <strong>{version}</strong> depuis Battle.net.",
 		"step2_title":           "Télécharger le launcher",
-		"step2_text":            "Il configure tout : adresse du serveur, certificat, connection automatique.",
+		"step2_text":            "Il configure tout : adresse du serveur, certificat, connexion automatique.",
 		"soon":                  "bientôt",
 		"step3_title":           "Jouer",
 		"step3_text":            "Connectez-vous dans le launcher avec votre compte et cliquez sur <strong>Jouer</strong>.",
@@ -60,7 +60,7 @@ var Texts = map[string]map[string]string{
 		"news1_tag":             "Serveur",
 		"news1":                 "Bienvenue sur {server}, le serveur entre amis",
 		"news2_tag":             "Launcher",
-		"news2":                 "Nouveau launcher : connection automatique, Linux, Windows et Mac",
+		"news2":                 "Nouveau launcher : connexion automatique, Linux, Windows et Mac",
 		"news3_tag":             "Bientôt",
 		"news3":                 "Le blog arrive : les nouveautés s'afficheront ici et dans le launcher",
 		"footer":                "Serveur privé non officiel · World of Warcraft est une marque de Blizzard Entertainment.",
@@ -168,8 +168,8 @@ var Texts = map[string]map[string]string{
 		"battletag_hint":        "Es el nombre que ven tus amigos y el launcher. Se le añade un número (Arthas#1234).",
 		"err_battletag":         "El nombre de la cuenta debe tener de 2 a 12 letras o dígitos, sin acentos, empezando por una letra.",
 		"created_tag":           "Tu BattleTag es <strong>{tag}</strong>.",
-		"tag_full":              "Tu cuenta se creó, pero el nombre <strong>{name}</strong> no tiene números libres. Elige otro en el juego con el commando <code>.battletag &lt;nombre&gt;</code>.",
-		"tag_failed":            "Tu cuenta se creó, pero su nombre no se pudo guardar. Puedes iniciar sesión; elige un nombre en el juego con el commando <code>.battletag &lt;nombre&gt;</code>.",
+		"tag_full":              "Tu cuenta se creó, pero el nombre <strong>{name}</strong> no tiene números libres. Elige otro en el juego con el comando <code>.battletag &lt;nombre&gt;</code>.",
+		"tag_failed":            "Tu cuenta se creó, pero su nombre no se pudo guardar. Puedes iniciar sesión; elige un nombre en el juego con el comando <code>.battletag &lt;nombre&gt;</code>.",
 		"confirm":               "Confirmar la contraseña",
 		"signup_button":         "Crear mi cuenta",
 		"signup_note":           "El correo solo sirve como usuario, nunca se envía ningún mensaje.",
@@ -181,7 +181,7 @@ var Texts = map[string]map[string]string{
 		"soon":                  "pronto",
 		"step3_title":           "Jugar",
 		"step3_text":            "Inicia sesión en el launcher con tu cuenta y haz clic en <strong>Jugar</strong>.",
-		"mac_note":              "<strong>En Mac</strong>: la app no está firmada por Apple. Arrástrala a <em>Aplicaciones</em> y ejecuta una vez este commando en la Terminal:",
+		"mac_note":              "<strong>En Mac</strong>: la app no está firmada por Apple. Arrástrala a <em>Aplicaciones</em> y ejecuta una vez este comando en la Terminal:",
 		"copy":                  "Copiar",
 		"copied":                "Copiado",
 		"news_label":            "El blog",
@@ -232,8 +232,8 @@ var Texts = map[string]map[string]string{
 		"battletag_hint":        "É o nome que seus amigos e o launcher veem. Um número é adicionado a ele (Arthas#1234).",
 		"err_battletag":         "O nome da conta deve ter de 2 a 12 letras ou dígitos, sem acentos, começando com uma letra.",
 		"created_tag":           "Sua BattleTag é <strong>{tag}</strong>.",
-		"tag_full":              "Sua conta foi criada, mas o nome <strong>{name}</strong> não tem mais números livres. Escolha outro no jogo com o commando <code>.battletag &lt;nome&gt;</code>.",
-		"tag_failed":            "Sua conta foi criada, mas o nome dela não pôde ser salvo. Você pode entrar; escolha um nome no jogo com o commando <code>.battletag &lt;nome&gt;</code>.",
+		"tag_full":              "Sua conta foi criada, mas o nome <strong>{name}</strong> não tem mais números livres. Escolha outro no jogo com o comando <code>.battletag &lt;nome&gt;</code>.",
+		"tag_failed":            "Sua conta foi criada, mas o nome dela não pôde ser salvo. Você pode entrar; escolha um nome no jogo com o comando <code>.battletag &lt;nome&gt;</code>.",
 		"confirm":               "Confirmar a senha",
 		"signup_button":         "Criar minha conta",
 		"signup_note":           "O e-mail serve apenas como login, nenhuma mensagem é enviada.",
@@ -245,7 +245,7 @@ var Texts = map[string]map[string]string{
 		"soon":                  "em breve",
 		"step3_title":           "Jogar",
 		"step3_text":            "Entre no launcher com a sua conta e clique em <strong>Jogar</strong>.",
-		"mac_note":              "<strong>No Mac</strong>: o app não é assinado pela Apple. Arraste-o para <em>Aplicativos</em> e rode este commando uma vez no Terminal:",
+		"mac_note":              "<strong>No Mac</strong>: o app não é assinado pela Apple. Arraste-o para <em>Aplicativos</em> e rode este comando uma vez no Terminal:",
 		"copy":                  "Copiar",
 		"copied":                "Copiado",
 		"news_label":            "O blog",

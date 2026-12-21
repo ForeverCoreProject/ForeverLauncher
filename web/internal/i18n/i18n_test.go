@@ -50,3 +50,21 @@ func TestJSTextsAreTojson(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+// misspell (US English) reads the translations as typos, and with --fix it once rewrote two French and Spanish
+// words into English ones. The table carries a nolint for it; this keeps a rewrite from passing unseen.
+//
+//nolint:misspell // the words it rewrote, spelled as the translations spell them
+func TestTheTranslationsAreNotSpellChecked(t *testing.T) {
+	for _, c := range [][3]string{
+		{"fr", "step2_text", "connexion automatique"},
+		{"fr", "news2", "connexion automatique"},
+		{"es", "mac_note", " comando "},
+		{"es", "tag_full", " comando "},
+		{"pt", "tag_failed", " comando "},
+	} {
+		if !strings.Contains(Texts[c[0]][c[1]], c[2]) {
+			t.Errorf("%s %s lost %q: %s", c[0], c[1], c[2], Texts[c[0]][c[1]])
+		}
+	}
+}
