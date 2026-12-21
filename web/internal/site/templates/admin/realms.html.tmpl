@@ -55,7 +55,7 @@
       <div class="dialog-actions"><button class="btn ghost" type="button" data-close>Cancel</button><button class="btn primary">Announce</button></div>
     </form>
   </dialog>
-
+  {{/* the macro typed was defined here: Jinja kept its line's indentation */}}
   <dialog id="restart">
     <h2>Restart {{esc .Realm.Realm}}</h2>
     <form method="post" action="/realms/{{esc .Realm.Key}}/restart">

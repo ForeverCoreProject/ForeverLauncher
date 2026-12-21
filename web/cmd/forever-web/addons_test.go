@@ -76,3 +76,15 @@ func itoa(n int) string {
 	}
 	return string(b)
 }
+
+func TestAddonsNamesABrokenZipAsPythonDid(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "Broken.zip"), []byte("not a zip"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, errs bytes.Buffer
+	if code := addonsCatalog([]string{"addons", dir}, &out, &errs); code != 1 ||
+		errs.String() != "forever-web addons: File is not a zip file\n" {
+		t.Errorf("exit %d, %q", code, errs.String())
+	}
+}

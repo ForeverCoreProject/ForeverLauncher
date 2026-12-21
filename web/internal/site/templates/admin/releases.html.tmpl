@@ -5,7 +5,7 @@
     {{if not .Stages}}<section class="card"><p class="empty">No Kargo stages here: this cluster has no Kargo, or the page may not read it.</p></section>{{end}}
     <section class="stages">
     {{range .Stages}}
-
+      {{/* Jinja's {% set choices %} line, which kept its indentation */}}
       <div class="card stage-card">
         <span class="label">{{esc (upper .Name)}}</span>
         <strong class="version">{{if .Current}}{{esc (join .Current.Versions ", ")}}{{else}}Nothing promoted yet{{end}}</strong>

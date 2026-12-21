@@ -755,9 +755,12 @@ func (a *AdminSite) accountLevel(w http.ResponseWriter, r *http.Request, _ []str
 		if !found {
 			return refuse("No such account.")
 		}
-		if target, err = gameAccount(username); err != nil {
+		// a refused name leaves the target as the account number, as the exception left Python's
+		checked, err := gameAccount(username)
+		if err != nil {
 			return err
 		}
+		target = checked
 		if bnetID == s.bnetID {
 			return refuse("Your own level is not changed here: you could lock yourself out.")
 		}

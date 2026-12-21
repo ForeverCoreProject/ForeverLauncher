@@ -1170,6 +1170,21 @@ func TestAdminLevelsNameTheRealmNeedTypingForAdministratorAndNeverTouchYourOwn(t
 	}
 }
 
+func TestAdminALevelRefusedForItsNameIsAuditedUnderItsNumber(t *testing.T) {
+	w := newAdminWorld(t)
+	w.realmList = [][2]any{{int64(70), "Forever"}}
+	w.games = map[int64][2]any{5: {"LEGACY", nil}}
+	b := w.browser()
+	b.signInAdmin()
+	r := b.post("/accounts/level", form2("csrf", b.csrf(t), "account", "5", "security", "1", "realm", "-1"), true)
+	if !strings.Contains(r.body, "That is not a game account.") || len(w.sent()) != 0 {
+		t.Errorf("sent %v: %.300s", w.sent(), r.body)
+	}
+	if !strings.Contains(w.audit.String(), `"action": "set level", "target": "5", "result": "failed"`) {
+		t.Errorf("audit %s", w.audit.String())
+	}
+}
+
 func TestAdminTheConsoleRunsWhatIsTypedAndHidesPasswords(t *testing.T) {
 	w := newAdminWorld(t)
 	b := w.browser()
