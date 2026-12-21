@@ -71,7 +71,13 @@ const (
 
 func newFakeMySQL(t *testing.T, answer func(string) sqlAnswer) *fakeMySQL {
 	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
+	return newFakeMySQLAt(t, "127.0.0.1:0", answer)
+}
+
+// newFakeMySQLAt is a fake MySQL listening on addr: all interfaces for a website in a container.
+func newFakeMySQLAt(t *testing.T, addr string, answer func(string) sqlAnswer) *fakeMySQL {
+	t.Helper()
+	l, err := net.Listen("tcp", addr)
 	if err != nil {
 		t.Fatal(err)
 	}

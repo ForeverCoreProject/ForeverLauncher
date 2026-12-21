@@ -116,7 +116,11 @@ func (a *API) kubeClient() (*http.Client, string, error) {
 	if !pool.AppendCertsFromPEM(ca) {
 		return nil, "", errors.New("SSLError")
 	}
-	transport := &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}}
+	// trust_env, as httpx: HTTPS_PROXY and NO_PROXY apply
+	transport := &http.Transport{
+		Proxy:           http.ProxyFromEnvironment,
+		TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12},
+	}
 	return &http.Client{Transport: transport, Timeout: 10 * time.Second}, "Bearer " + py.Strip(string(tok)), nil
 }
 

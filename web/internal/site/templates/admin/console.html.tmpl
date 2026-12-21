@@ -1,0 +1,16 @@
+{{define "content"}}
+<div class="stage"><main class="main wide">
+  <header class="page-head"><h1>Console</h1><p>Runs any server command exactly as you type it. Every command is recorded in Activity, without passwords.</p></header>
+  <section class="card">
+    <form method="post" action="/console" class="console-form">
+      <input type="hidden" name="csrf" value="{{esc .Session.CSRF}}">
+      <label>Realm <select name="realm">{{range .Realms}}<option value="{{esc .Key}}"{{if eq .Key $.Chosen}} selected{{end}}>{{esc .Realm}}</option>{{end}}</select></label>
+      <label>Command <input class="mono" name="command" maxlength="1000" autocomplete="off" spellcheck="false" placeholder="server info" required autofocus></label>
+      <button class="btn primary">Run</button>
+    </form>
+  </section>
+  {{range .Entries}}
+  <section class="card answer"><p><code>{{esc .Command}}</code> <span class="muted">{{esc .Realm}}</span>{{if not .OK}} <span class="badge bad">Failed</span>{{end}}</p><pre>{{esc (or .Output "Done: the server said nothing.")}}</pre></section>
+  {{end}}
+</main></div>
+{{end}}

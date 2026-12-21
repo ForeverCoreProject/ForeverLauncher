@@ -1,0 +1,36 @@
+{{define "content"}}
+<div class="stage">
+  <main class="main wide">
+    <header class="page-head"><h1>Releases</h1><p>A new build reaches the PTR by itself. Promote it to live from here.</p></header>
+    {{if not .Stages}}<section class="card"><p class="empty">No Kargo stages here: this cluster has no Kargo, or the page may not read it.</p></section>{{end}}
+    <section class="stages">
+    {{range .Stages}}
+      {{/* Jinja's {% set choices %} line, which kept its indentation */}}
+      <div class="card stage-card">
+        <span class="label">{{esc (upper .Name)}}</span>
+        <strong class="version">{{if .Current}}{{esc (join .Current.Versions ", ")}}{{else}}Nothing promoted yet{{end}}</strong>
+        <p class="muted">{{if .Promoting}}<i class="dot starting"></i>Promoting now{{else if .Last}}<i class="dot {{if eq .Last "Succeeded"}}running{{else}}stopped{{end}}"></i>Last promotion {{esc (lower .Last)}}{{else}}No promotion yet{{end}}</p>
+        {{if .Choices}}
+        <form method="post" action="/promote">
+          <input type="hidden" name="csrf" value="{{esc $.Session.CSRF}}">
+          <input type="hidden" name="stage" value="{{esc .Name}}">
+          <label>Build <select name="freight">{{range .Choices}}<option value="{{esc .Name}}">{{esc (join .Versions ", ")}} · {{esc .Alias}}</option>{{end}}</select></label>
+          {{if eq .Name $.LiveStage}}<label>If players are online, type <code>{{esc $.LiveStage}}</code> <input name="confirm" autocomplete="off"></label>{{end}}
+          <button class="btn primary">Promote to {{esc .Name}}</button>
+        </form>
+        {{else}}<p class="empty">No other build is ready for it.</p>{{end}}
+      </div>
+    {{end}}
+    </section>
+    <section class="card">
+      <h2>Applications</h2>
+      {{if not .Apps}}<p class="empty">No Argo CD applications here: this cluster has no Argo CD, or the page may not read it.</p>{{else}}
+      <table class="grid">
+        <thead><tr><th>Application</th><th>In git</th><th>Health</th><th></th></tr></thead>
+        <tbody>{{range .Apps}}<tr><td><b>{{esc .Name}}</b></td><td><i class="dot {{if eq .Sync "Synced"}}running{{else}}starting{{end}}"></i>{{esc .Sync}}</td><td><i class="dot {{if eq .Health "Healthy"}}running{{else if eq .Health "Progressing"}}starting{{else}}stopped{{end}}"></i>{{esc .Health}}</td><td class="end">{{if ne .Sync "Synced"}}<form method="post" action="/releases/sync"><input type="hidden" name="csrf" value="{{esc $.Session.CSRF}}"><input type="hidden" name="application" value="{{esc .Name}}"><button class="btn small primary">Sync</button></form>{{end}}</td></tr>{{end}}</tbody>
+      </table>
+      {{end}}
+    </section>
+  </main>
+</div>
+{{end}}

@@ -1,0 +1,49 @@
+{{define "content"}}
+<div class="stage"><main class="main wide">
+  <header class="page-head with-search">
+    <h1>Accounts</h1>
+    <form class="search" method="get" action="/accounts" role="search"><input name="q" value="{{esc .Q}}" maxlength="100" placeholder="Search by e-mail or name" aria-label="Search accounts"></form>
+    <button class="btn primary" type="button" data-open="create">New account</button>
+  </header>
+  <section class="card flush">
+    {{if not .AccountsKnown}}<p class="empty">The database can't be reached.</p>{{else if not .Accounts}}<p class="empty">No account matches.</p>{{else}}
+    <table class="grid">
+      <thead><tr><th>Account</th><th>Game account</th><th>Level</th><th></th></tr></thead>
+      <tbody>{{range $a := .Accounts}}{{range $i, $g := .Rows}}<tr>
+        <td>{{if eq $i 0}}<span class="person-cell"><span class="avatar small" aria-hidden="true">{{esc (upper (head (or $a.BattleTag $a.Email) 1))}}</span><span><b>{{esc (or $a.BattleTag (lower $a.Email))}}</b><small>{{if $a.BattleTag}}{{esc (lower $a.Email)}}{{end}}</small></span></span>{{end}}</td>
+        {{if $g}}<td>{{esc $g.Name}}</td>
+        <td>{{range $j, $l := $g.Shown}}<span class="badge{{if ge $l.Security 3}} gold{{end}}">{{esc $l.Level}}</span> <span class="muted">{{esc $l.Realm}}</span>{{if not (last $j $g.Shown)}}<br>{{end}}{{else}}<span class="muted">Player</span>{{end}}</td>
+        <td class="end">{{if eq $a.ID $.Session.BnetID}}<span class="muted">You</span>{{else}}<button class="btn small" type="button" data-open="level" data-account="{{esc $g.ID}}" data-email="{{esc (lower $a.Email)}}">Set level</button>{{end}}</td>
+        {{else}}<td class="muted" colspan="3">No game account</td>{{end}}
+      </tr>{{end}}{{end}}</tbody>
+    </table>{{end}}
+  </section>
+  {{if .More}}<p class="muted">Only the first ones are shown: search for the rest.</p>{{end}}
+</main></div>
+<dialog id="create">
+  <form method="post" action="/accounts/create" autocomplete="off">
+    <h2>New account</h2>
+    <p>It can log in at once, in the launcher and on every realm.</p>
+    <input type="hidden" name="csrf" value="{{esc .Session.CSRF}}">
+    <label>E-mail <input name="email" type="email" maxlength="320" autocomplete="off" required></label>
+    <label>Password <input name="password" type="password" minlength="8" maxlength="64" autocomplete="new-password" required></label>
+    <label>Name players see (optional) <input name="battletag" maxlength="12" autocomplete="off"></label>
+    <div class="dialog-actions"><button class="btn ghost" type="button" data-close>Cancel</button><button class="btn primary">Create</button></div>
+  </form>
+</dialog>
+<dialog id="level">
+  <form method="post" action="/accounts/level">
+    <h2>Set level</h2>
+    <p data-show="email"></p>
+    <input type="hidden" name="csrf" value="{{esc .Session.CSRF}}"><input type="hidden" name="q" value="{{esc .Q}}">
+    <input type="hidden" name="account" data-fill="account">
+    <div class="pair">
+      <label>Level <select name="security">{{range .Levels}}<option value="{{esc (index . 0)}}">{{esc (index . 1)}}</option>{{end}}</select></label>
+      <label>On <select name="realm"><option value="-1">All realms</option>{{range .Known}}<option value="{{esc .ID}}">{{esc .Name}}</option>{{end}}</select></label>
+    </div>
+    <p>A level on all realms replaces the ones on single realms, and the other way round. An administrator of all realms can also use this page.</p>
+    <label><span>For administrator, type <code>administrator</code></span> <input name="confirm" autocomplete="off"></label>
+    <div class="dialog-actions"><button class="btn ghost" type="button" data-close>Cancel</button><button class="btn primary">Set level</button></div>
+  </form>
+</dialog>
+{{end}}

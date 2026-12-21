@@ -1,0 +1,154 @@
+[
+ [
+  "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: forever-env-normal\n  namespace: wow-forever-live\ndata: {}\n",
+  "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: forever-env-normal\n  namespace: wow-forever-live\ndata: {}\n"
+ ],
+ [
+  "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: x\n  labels:\n    a: 'yes'\n    b: yes\n    c: '70'\n    d: 1_000\n    e: 017\n    f: 0x1F\n    g: 1.5\n    h: ~\n    i: 2026-12-16\n    j: 2001-12-14t21:59:43.10-05:00\n    k: 1e3\n    l: .inf\n    m: ''\n    n: 0o17\n    o: 190:20:30\n    p: '='\ndata:\n  REALM_ID: '70'\n  BOT_BRIDGE_MODEL: gemma4:12b\n",
+  "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: x\n  labels:\n    a: 'yes'\n    b: true\n    c: '70'\n    d: 1000\n    e: 15\n    f: 31\n    g: 1.5\n    h: null\n    i: 2026-12-16\n    j: 2001-12-14 21:59:43.100000-05:00\n    k: 1e3\n    l: .inf\n    m: ''\n    n: 0o17\n    o: 685230\n    p: '='\ndata:\n  REALM_ID: '70'\n  BOT_BRIDGE_MODEL: gemma4:12b\n"
+ ],
+ [
+  "data:\n  worldserver.conf: |\n    # kept comment\n    Rate.XP.Kill = 2\n",
+  "data:\n  worldserver.conf: '# kept comment\n\n    Rate.XP.Kill = 2\n\n    '\n"
+ ],
+ [
+  "data:\n  long: \"one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen\"\n  quoted: \"it's: here # not a comment\"\n  lead: ' leading'\n  trail: 'trailing '\n  colon: 'a: b'\n  dash: '- item'\n  hash: '#x'\n  uni: 'héllo wörld ✓'\n  ctrl: \"a\\tb\"\n  bell: \"a\\x07b\"\n  nbsp: \"a\\u00a0b\"\n  emptyish: ''\n  null: 'null'\n  qm: '? x'\n  star: '*x'\n  bang: '!x'\n  pct: '%x'\n  pipe: '|x'\n  dotdot: '...x'\n  long2: \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb cc\"\n  longq: \"it's a long one that has to be quoted because of: this, and it goes on and on and on and on and on and on and on\"\n  longd: \"tab\\there and it goes on and on and on and on and on and on and on and on and on and on and on and on and on and on\"\n",
+  "data:\n  long: one two three four five six seven eight nine ten eleven twelve thirteen fourteen\n    fifteen sixteen seventeen\n  quoted: 'it''s: here # not a comment'\n  lead: ' leading'\n  trail: 'trailing '\n  colon: 'a: b'\n  dash: '- item'\n  hash: '#x'\n  uni: héllo wörld ✓\n  ctrl: \"a\\tb\"\n  bell: \"a\\ab\"\n  nbsp: a b\n  emptyish: ''\n  null: 'null'\n  qm: '? x'\n  star: '*x'\n  bang: '!x'\n  pct: '%x'\n  pipe: '|x'\n  dotdot: '...x'\n  long2: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb cc\n  longq: 'it''s a long one that has to be quoted because of: this, and it goes on\n    and on and on and on and on and on and on'\n  longd: \"tab\\there and it goes on and on and on and on and on and on and on and on\\\n    \\ and on and on and on and on and on and on\"\n"
+ ],
+ [
+  "list:\n- a\n- b: 1\n  c: 2\n- - x\n  - y\n- []\n- {}\nempty: []\nnested:\n  inner:\n  - 1\n  - true\n  - null\n",
+  "list:\n- a\n- b: 1\n  c: 2\n- - x\n  - y\n- []\n- {}\nempty: []\nnested:\n  inner:\n  - 1\n  - true\n  - null\n"
+ ],
+ [
+  "? |\n  multi\n  key\n: v\n'': empty key\n1: int key\n",
+  "? 'multi\n\n  key\n\n  '\n: v\n? ''\n: empty key\n1: int key\n"
+ ],
+ [
+  "base: &b\n  x: 1\n  y: 2\nderived:\n  <<: *b\n  y: 3\n  z: 4\n",
+  "base:\n  x: 1\n  y: 2\nderived:\n  x: 1\n  y: 3\n  z: 4\n"
+ ],
+ [
+  "a: 1\na: 2\nb: 3\n",
+  "a: 2\nb: 3\n"
+ ],
+ [
+  "text: \"line\\n  indented\\nend\"\n",
+  "text: \"line\\n  indented\\nend\"\n"
+ ],
+ [
+  "text: \"two\\n\\n\"\n",
+  "text: 'two\n\n\n  '\n"
+ ],
+ [
+  "text: \"\\nlead\"\n",
+  "text: '\n\n  lead'\n"
+ ],
+ [
+  "text: \"space \\nbreak\"\n",
+  "text: \"space \\nbreak\"\n"
+ ],
+ [
+  "text: \"trailing space\\nhere \"\n",
+  "text: 'trailing space\n\n  here '\n"
+ ],
+ [
+  "BLOCK",
+  "a\nb\n",
+  "data:\n  k: |\n    a\n    b\n"
+ ],
+ [
+  "BLOCKEND",
+  "a\nb\n",
+  "k: |\n  a\n  b\n"
+ ],
+ [
+  "BLOCK",
+  "a\nb",
+  "data:\n  k: |-\n    a\n    b\n"
+ ],
+ [
+  "BLOCKEND",
+  "a\nb",
+  "k: |-\n  a\n  b\n"
+ ],
+ [
+  "BLOCK",
+  "a\n\n",
+  "data:\n  k: |+\n    a\n\n...\n"
+ ],
+ [
+  "BLOCKEND",
+  "a\n\n",
+  "k: |+\n  a\n\n...\n"
+ ],
+ [
+  "BLOCK",
+  " lead\nx\n",
+  "data:\n  k: |2\n     lead\n    x\n"
+ ],
+ [
+  "BLOCKEND",
+  " lead\nx\n",
+  "k: |2\n   lead\n  x\n"
+ ],
+ [
+  "BLOCK",
+  "x\n  y\n",
+  "data:\n  k: |\n    x\n      y\n"
+ ],
+ [
+  "BLOCKEND",
+  "x\n  y\n",
+  "k: |\n  x\n    y\n"
+ ],
+ [
+  "BLOCK",
+  "tr \nx\n",
+  "data:\n  k: \"tr \\nx\\n\"\n"
+ ],
+ [
+  "BLOCKEND",
+  "tr \nx\n",
+  "k: \"tr \\nx\\n\"\n"
+ ],
+ [
+  "BLOCK",
+  "a b\n",
+  "data:\n  k: |\n    a     b\n"
+ ],
+ [
+  "BLOCKEND",
+  "a b\n",
+  "k: |\n  a   b\n"
+ ],
+ [
+  "BLOCK",
+  "p:\n- q\n",
+  "data:\n  k: |\n    p:\n    - q\n"
+ ],
+ [
+  "BLOCKEND",
+  "p:\n- q\n",
+  "k: |\n  p:\n  - q\n"
+ ],
+ [
+  "BLOCK",
+  "\n",
+  "data:\n  k: |2+\n\n...\n"
+ ],
+ [
+  "BLOCKEND",
+  "\n",
+  "k: |2+\n\n...\n"
+ ],
+ [
+  "BLOCK",
+  "a\tb\nc\n",
+  "data:\n  k: \"a\\tb\\nc\\n\"\n"
+ ],
+ [
+  "BLOCKEND",
+  "a\tb\nc\n",
+  "k: \"a\\tb\\nc\\n\"\n"
+ ]
+]

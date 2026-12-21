@@ -160,9 +160,9 @@ var staticMount = regexp.MustCompile(`^/static/(.*)\n?\z`)
 
 // match is the route answering path and method: full when the method is the route's too, else the first route of
 // that path (a 405).
-func (s *Site) match(path, method string) (full *route, params []string, partial *route) {
-	for i := range s.routes {
-		rt := &s.routes[i]
+func match(routes []route, path, method string) (full *route, params []string, partial *route) {
+	for i := range routes {
+		rt := &routes[i]
 		m := rt.re.FindStringSubmatch(path)
 		if m == nil {
 			continue
@@ -177,25 +177,30 @@ func (s *Site) match(path, method string) (full *route, params []string, partial
 	return nil, nil, partial
 }
 
-// ServeHTTP routes a request as Starlette did: the static files, then the routes in order, then a 405 for a path whose
-// route takes another method, then a redirect to the same path with or without its final slash when that one exists,
-// then a 404.
+// ServeHTTP routes a request as Starlette did (dispatch).
 func (s *Site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	dispatch(w, r, s.routes, s.cfg.StaticDir, func() { serverError(w) })
+}
+
+// dispatch routes a request of a FastAPI app as Starlette did: the static files, then the routes in order, then a 405
+// for a path whose route takes another method, then a redirect to the same path with or without its final slash when
+// that one exists, then a 404. A handler that panics is answered with fail, Starlette's 500.
+func dispatch(w http.ResponseWriter, r *http.Request, routes []route, staticDir string, fail func()) {
 	defer func() {
 		if v := recover(); v != nil {
 			if v == http.ErrAbortHandler { //nolint:errorlint // the sentinel net/http panics with
 				panic(v)
 			}
 			slog.Error("request panicked", "path", r.URL.Path, "panic", v)
-			serverError(w)
+			fail()
 		}
 	}()
 	path := r.URL.Path
 	if staticMount.MatchString(path) {
-		s.static(w, r, path[len("/static"):])
+		static(w, r, staticDir, path[len("/static"):])
 		return
 	}
-	if rt, params, partial := s.match(path, r.Method); rt != nil {
+	if rt, params, partial := match(routes, path, r.Method); rt != nil {
 		rt.handle(w, r, params)
 		return
 	} else if partial != nil {
@@ -207,7 +212,7 @@ func (s *Site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(path, "/") {
 			other = strings.TrimRight(path, "/")
 		}
-		full, _, partial := s.match(other, r.Method)
+		full, _, partial := match(routes, other, r.Method)
 		if full != nil || partial != nil || staticMount.MatchString(other) {
 			target := "http://" + r.Host + other
 			if r.URL.RawQuery != "" {
@@ -221,13 +226,13 @@ func (s *Site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // static is StaticFiles: a file of the static folder, GET and HEAD only, never outside the folder.
-func (s *Site) static(w http.ResponseWriter, r *http.Request, routePath string) {
+func static(w http.ResponseWriter, r *http.Request, staticDir, routePath string) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		methodNotAllowed(w, "")
 		return
 	}
 	rel := filepath.Clean(strings.TrimLeft(routePath, "/"))
-	dir, err := filepath.EvalSymlinks(s.cfg.StaticDir)
+	dir, err := filepath.EvalSymlinks(staticDir)
 	if err != nil {
 		notFound(w)
 		return
@@ -261,13 +266,16 @@ func (s *Site) static(w http.ResponseWriter, r *http.Request, routePath string) 
 // CLIENT_IP_HEADER=cloudfront-viewer-address, "ip:port"), that header, but only on a request carrying
 // CLIENT_IP_SECRET in x-forever-origin when a secret is set; else the last X-Forwarded-For hop (the proxy in front
 // appends the real address there); else the connection's.
-func (s *Site) clientIP(r *http.Request) string {
+func (s *Site) clientIP(r *http.Request) string { return clientIPOf(s.cfg, r) }
+
+// clientIPOf is main.client_ip with the settings of cfg; the admin page counted its sign-in failures with it too.
+func clientIPOf(cfg *config.Config, r *http.Request) string {
 	named := ""
-	if s.throughCDN(r) {
-		named = py.Strip(r.Header.Get(s.cfg.ClientIPHeader))
+	if viaCDN(cfg, r) {
+		named = py.Strip(r.Header.Get(cfg.ClientIPHeader))
 	}
 	if named != "" {
-		if s.cfg.ClientIPHeader == "cloudfront-viewer-address" && strings.Contains(named, ":") {
+		if cfg.ClientIPHeader == "cloudfront-viewer-address" && strings.Contains(named, ":") {
 			return strings.Trim(named[:strings.LastIndex(named, ":")], "[]")
 		}
 		return named
@@ -285,12 +293,12 @@ func (s *Site) clientIP(r *http.Request) string {
 // originHeader carries CLIENT_IP_SECRET on the CDN's requests (a CloudFront custom origin header).
 const originHeader = "X-Forever-Origin"
 
-func (s *Site) throughCDN(r *http.Request) bool {
-	if s.cfg.ClientIPHeader == "" {
+func viaCDN(cfg *config.Config, r *http.Request) bool {
+	if cfg.ClientIPHeader == "" {
 		return false
 	}
-	if s.cfg.ClientIPSecret == "" {
+	if cfg.ClientIPSecret == "" {
 		return true
 	}
-	return hmacEqual(r.Header.Get(originHeader), s.cfg.ClientIPSecret)
+	return hmacEqual(r.Header.Get(originHeader), cfg.ClientIPSecret)
 }
