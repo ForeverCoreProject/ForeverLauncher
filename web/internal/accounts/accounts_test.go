@@ -60,3 +60,13 @@ func TestUsernameRefusesATrailingNewline(t *testing.T) {
 		t.Error("Username")
 	}
 }
+
+// Ported from test_admin.py's test_display_name.
+func TestDisplayName(t *testing.T) {
+	if got := DisplayName("12#3"); got != "WoW3" {
+		t.Error(got)
+	}
+	if got := DisplayName("FOREVERWEB"); got != "FOREVERWEB" {
+		t.Error(got)
+	}
+}

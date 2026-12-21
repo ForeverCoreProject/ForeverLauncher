@@ -6,6 +6,7 @@ package site
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -86,12 +87,11 @@ func decode(t *testing.T, a answer) any {
 	return v
 }
 
-// TestEveryActionIsEscaped keeps the page as safe as Jinja's autoescape made it: text/template escapes nothing, so
-// every value written must go through esc, except the page's own HTML texts ($.T) and the script's JSON (JSTexts,
-// escaped for a <script> as tojson did).
-func TestEveryActionIsEscaped(t *testing.T) {
+// unescaped walks a template's parse tree and returns every output that is not escaped, and how many actions it
+// checked. It descends into every node that holds others ({{if}}, {{range}}, {{with}}) and refuses {{template}} and
+// {{block}} outright: what they write is another tree's, which this walk would not see.
+func unescaped(root parse.Node, where func(parse.Node) string) (bad []string, checked int) {
 	var walk func(parse.Node)
-	checked := 0
 	walk = func(n parse.Node) {
 		switch n := n.(type) {
 		case *parse.ListNode:
@@ -106,6 +106,11 @@ func TestEveryActionIsEscaped(t *testing.T) {
 		case *parse.RangeNode:
 			walk(n.List)
 			walk(n.ElseList)
+		case *parse.WithNode:
+			walk(n.List)
+			walk(n.ElseList)
+		case *parse.TemplateNode:
+			bad = append(bad, fmt.Sprintf("another template %s at %s", n, where(n)))
 		case *parse.ActionNode:
 			checked++
 			cmds := n.Pipe.Cmds
@@ -114,31 +119,52 @@ func TestEveryActionIsEscaped(t *testing.T) {
 			case len(cmds) == 1 && first.String() == "esc":
 			case len(cmds) == 1 && (first.String() == "$.T" || first.String() == ".JSTexts"):
 			default:
-				loc, _ := index.ErrorContext(n)
-				t.Errorf("unescaped output %s at %s", n, loc)
+				bad = append(bad, fmt.Sprintf("unescaped output %s at %s", n, where(n)))
 			}
 		}
 	}
-	walk(index.Root)
+	walk(root)
+	return bad, checked
+}
+
+// TestEveryActionIsEscaped keeps the page as safe as Jinja's autoescape made it: text/template escapes nothing, so
+// every value written must go through esc, except the page's own HTML texts ($.T) and the script's JSON (JSTexts,
+// escaped for a <script> as tojson did).
+func TestEveryActionIsEscaped(t *testing.T) {
+	bad, checked := unescaped(index.Root, func(n parse.Node) string {
+		loc, _ := index.ErrorContext(n)
+		return loc
+	})
+	for _, b := range bad {
+		t.Error(b)
+	}
 	if checked < 50 {
 		t.Fatalf("only %d actions checked: the walk is not reaching the page", checked)
 	}
 }
 
-// The guard fires on an unescaped action: proof it is able to fail.
+// The guard fires on an unescaped action, wherever it hides: proof it is able to fail.
 func TestTheEscapeGuardFires(t *testing.T) {
-	tree, err := parse.Parse("x", `{{esc .A}}{{.A}}`, "{{", "}}", map[string]any{"esc": strings.ToUpper})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var bad []string
-	for _, n := range tree["x"].Root.Nodes {
-		if a, ok := n.(*parse.ActionNode); ok && a.Pipe.Cmds[0].Args[0].String() != "esc" {
-			bad = append(bad, a.String())
+	for text, want := range map[string][]string{
+		`{{esc .A}}{{.A}}`:                            {"unescaped output {{.A}}"},
+		`{{if .A}}{{esc .A}}{{else}}{{.B}}{{end}}`:    {"unescaped output {{.B}}"},
+		`{{range .A}}{{.}}{{end}}`:                    {"unescaped output {{.}}"},
+		`{{with .A}}{{esc .}}{{.B}}{{end}}`:           {"unescaped output {{.B}}"},
+		`{{with .A}}{{esc .}}{{else}}{{.C}}{{end}}`:   {"unescaped output {{.C}}"},
+		`{{define "y"}}{{.A}}{{end}}{{template "y"}}`: {`another template {{template "y"}}`},
+		`{{esc .A}}{{$.T "k"}}`:                       nil,
+	} {
+		trees, err := parse.Parse("x", text, "{{", "}}", map[string]any{"esc": strings.ToUpper})
+		if err != nil {
+			t.Fatal(err)
 		}
-	}
-	if !reflect.DeepEqual(bad, []string{"{{.A}}"}) {
-		t.Error(bad)
+		bad, _ := unescaped(trees["x"].Root, func(parse.Node) string { return "" })
+		for i := range bad {
+			bad[i] = strings.TrimSuffix(bad[i], " at ")
+		}
+		if !reflect.DeepEqual(bad, want) {
+			t.Errorf("%s: %q, want %q", text, bad, want)
+		}
 	}
 }
 
