@@ -514,6 +514,14 @@ async fn test_login(app: &AppHandle, state: &AppState, email: String, password: 
     };
     session.save_test().map_err(|e| tf("session_save", &[&e]))?;
     *state.test_login.lock().unwrap() = "up";
+    {
+        // choosing "LTR" in the picker is what opened this login: its realm becomes the chosen one, or the picker would
+        // fall back to the live realm chosen before
+        let mut settings = state.settings.lock().unwrap();
+        if choose_test_realm(&mut settings, &check.realms) {
+            let _ = settings.save();
+        }
+    }
     if let Some(login) = app.get_webview_window("login") {
         let _ = login.close();
     }
@@ -521,6 +529,17 @@ async fn test_login(app: &AppHandle, state: &AppState, email: String, password: 
         let _ = main.emit("logged-in", ());
     }
     Ok(check.email.to_lowercase())
+}
+
+/// After a login to the LTR: its first realm that is up (else its first) becomes the one Play opens. False when it
+/// lists none, and the choice stays as it was.
+fn choose_test_realm(settings: &mut Settings, realms: &[api::Realm]) -> bool {
+    let Some(realm) = realms.iter().find(|r| r.online).or(realms.first()) else {
+        return false;
+    };
+    settings.realm_id = realm.id;
+    settings.realm_login = api::TEST_LOGIN.into();
+    true
 }
 
 /// Asks the LTR's login (`Server::test_login`) whether it is running and still knows this launcher, for administrators
@@ -988,4 +1007,31 @@ pub fn run() {
                 Session::clear_unkept();
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn realm(id: u32, online: bool) -> api::Realm {
+        api::Realm { id, name: format!("R{id}"), online, login: String::new() }
+    }
+
+    #[test]
+    fn logging_in_to_the_ltr_chooses_its_realm() {
+        // the live realm was chosen; "LTR" in the picker opened the LTR's login
+        let mut s = Settings { realm_id: 1, ..Settings::default() };
+        assert!(choose_test_realm(&mut s, &[realm(70, false), realm(75, true)]));
+        assert_eq!((s.realm_id, s.realm_login.as_str()), (75, api::TEST_LOGIN));
+
+        // none up: its first
+        let mut s = Settings { realm_id: 1, ..Settings::default() };
+        assert!(choose_test_realm(&mut s, &[realm(70, false), realm(75, false)]));
+        assert_eq!(s.realm_id, 70);
+
+        // it lists none: the choice stays
+        let mut s = Settings { realm_id: 1, ..Settings::default() };
+        assert!(!choose_test_realm(&mut s, &[]));
+        assert_eq!((s.realm_id, s.realm_login.as_str()), (1, ""));
+    }
 }
