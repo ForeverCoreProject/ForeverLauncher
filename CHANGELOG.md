@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.15.0](https://github.com/blairham/ForeverLauncher/compare/v1.14.2...v1.15.0) (2026-12-21)
+
+
+### Added
+
+* **web:** port the public website to Go (phase 1) ([#65](https://github.com/blairham/ForeverLauncher/issues/65)) ([2bee6b5](https://github.com/blairham/ForeverLauncher/commit/2bee6b5e55402c81c94c6a71c51ae44be79539d0))
+
+
+### Fixed
+
+* **launcher:** show the update arrow on the logo ([#63](https://github.com/blairham/ForeverLauncher/issues/63)) ([13633c3](https://github.com/blairham/ForeverLauncher/commit/13633c3bb0b26896ee0ea069a5bc50519370c539))
+
 ## [1.14.2](https://github.com/blairham/ForeverLauncher/compare/v1.14.1...v1.14.2) (2026-12-21)
 
 
