@@ -5,12 +5,16 @@
 // the launcher's downloads, self-update, news and addons. It reads the same environment as the Python website.
 //
 // Run it from web/ (or give -static): it serves app/static, as the Python website did.
+//
+// `forever-web authenticator` is not the website: it answers one question of ForeverDeploy's `forever authenticator`
+// about an administrator's account (package authenticator), reading it on stdin, and exits.
 package main
 
 import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -18,6 +22,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/blairham/ForeverLauncher/web/internal/authenticator"
 	"github.com/blairham/ForeverLauncher/web/internal/closer"
 	"github.com/blairham/ForeverLauncher/web/internal/config"
 	"github.com/blairham/ForeverLauncher/web/internal/site"
@@ -26,6 +31,13 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "authenticator" {
+		if err := authenticate(); err != nil {
+			fmt.Fprintln(os.Stderr, "forever-web authenticator:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err := run(); err != nil {
 		slog.Error("forever-web", "error", err)
 		os.Exit(1)
@@ -54,6 +66,8 @@ func run() error {
 	}
 	web.Players = db.PlayersOnline
 	web.SOAP = func(ctx context.Context, command string) (string, error) { return soapClient.Command(ctx, command, "") }
+	web.Admin.DB = db.DB()
+	web.Admin.SOAP = web.SOAP
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -92,4 +106,18 @@ func bootstrap(ctx context.Context, db *store.Store, cfg *config.Config) {
 		case <-time.After(10 * time.Second):
 		}
 	}
+}
+
+// authenticate is `forever-web authenticator`, with the website's own database settings.
+func authenticate() error {
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	db, err := store.Open(cfg.DB, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { closer.Check(db.Close()) }()
+	return authenticator.Run(context.Background(), db.DB(), os.Stdin, os.Stdout)
 }

@@ -42,10 +42,17 @@ type Config struct {
 	ClientIPHeader     string
 	ClientIPSecret     string
 	StaticDir          string
-	DB                 store.Config
-	WorldPort          int
-	RatePerHour        int
-	WowUpOn            bool
+	// The admin API's (web/app/admin.py, settings.py), read once at start as Python read them at import.
+	BNetHost                string
+	WorldWorkload           string
+	RealmEnvConfigMap       string
+	RealmOverridesConfigMap string
+	DB                      store.Config
+	WorldPort               int
+	RatePerHour             int
+	BNetPort                int
+	AuthFailuresPerHour     int
+	WowUpOn                 bool
 }
 
 func env(key, def string) string {
@@ -76,31 +83,35 @@ func Load() (*Config, error) {
 			Host: env("DB_HOST", "mysql"),
 			User: env("DB_USER", "trinity"),
 		},
-		SOAPURL:            env("SOAP_URL", "http://worldserver:7878/"),
-		SOAPUser:           strings.ToUpper(env("SOAP_USER", "FOREVERWEB")),
-		WorldHost:          env("WORLD_HOST", "worldserver"),
-		ServerName:         env("SERVER_NAME", "Forever"),
-		GameVersion:        env("GAME_VERSION", "1.60.1"),
-		PublicAddress:      env("PUBLIC_ADDRESS", ""),
-		CACert:             env("CA_CERT", "/certs/ca/forever_root_ca.crt"),
-		LauncherLinuxURL:   env("LAUNCHER_LINUX_URL", ""),
-		LauncherWindowsURL: env("LAUNCHER_WINDOWS_URL", ""),
-		LauncherMacURL:     env("LAUNCHER_MAC_URL", ""),
-		DownloadsDir:       env("DOWNLOADS_DIR", "/downloads"),
-		AddonsDir:          env("ADDONS_DIR", "/addons"),
-		NewsDir:            env("NEWS_DIR", "/news"),
-		GamesFile:          env("GAMES_FILE", "/games/games.json"),
-		CommunityCache:     env("COMMUNITY_CACHE", "/tmp/forever-community.json"),
-		WowUpCache:         env("WOWUP_CACHE", "/tmp/forever-wowup.json"),
-		WowUpOn:            env("WOWUP_HUB", "1") != "0",
-		LauncherRepo:       env("LAUNCHER_REPO", ""),
-		LauncherTag:        py.Strip(env("LAUNCHER_TAG", "")),
-		GitHubToken:        env("GITHUB_TOKEN", ""),
-		PatchNotesRepo:     env("PATCH_NOTES_REPO", ""),
-		ClientIPHeader:     strings.ToLower(py.Strip(env("CLIENT_IP_HEADER", ""))),
-		ClientIPSecret:     py.Strip(env("CLIENT_IP_SECRET", "")),
-		StaticDir:          "app/static",
-		Addr:               ":8000",
+		SOAPURL:                 env("SOAP_URL", "http://worldserver:7878/"),
+		SOAPUser:                strings.ToUpper(env("SOAP_USER", "FOREVERWEB")),
+		WorldHost:               env("WORLD_HOST", "worldserver"),
+		ServerName:              env("SERVER_NAME", "Forever"),
+		GameVersion:             env("GAME_VERSION", "1.60.1"),
+		PublicAddress:           env("PUBLIC_ADDRESS", ""),
+		CACert:                  env("CA_CERT", "/certs/ca/forever_root_ca.crt"),
+		LauncherLinuxURL:        env("LAUNCHER_LINUX_URL", ""),
+		LauncherWindowsURL:      env("LAUNCHER_WINDOWS_URL", ""),
+		LauncherMacURL:          env("LAUNCHER_MAC_URL", ""),
+		DownloadsDir:            env("DOWNLOADS_DIR", "/downloads"),
+		AddonsDir:               env("ADDONS_DIR", "/addons"),
+		NewsDir:                 env("NEWS_DIR", "/news"),
+		GamesFile:               env("GAMES_FILE", "/games/games.json"),
+		CommunityCache:          env("COMMUNITY_CACHE", "/tmp/forever-community.json"),
+		WowUpCache:              env("WOWUP_CACHE", "/tmp/forever-wowup.json"),
+		WowUpOn:                 env("WOWUP_HUB", "1") != "0",
+		LauncherRepo:            env("LAUNCHER_REPO", ""),
+		LauncherTag:             py.Strip(env("LAUNCHER_TAG", "")),
+		GitHubToken:             env("GITHUB_TOKEN", ""),
+		PatchNotesRepo:          env("PATCH_NOTES_REPO", ""),
+		ClientIPHeader:          strings.ToLower(py.Strip(env("CLIENT_IP_HEADER", ""))),
+		ClientIPSecret:          py.Strip(env("CLIENT_IP_SECRET", "")),
+		StaticDir:               "app/static",
+		Addr:                    ":8000",
+		BNetHost:                env("BNET_HOST", "bnetserver"),
+		WorldWorkload:           or(env("WORLD_WORKLOAD", ""), "worldserver"),
+		RealmEnvConfigMap:       or(env("REALM_ENV_CONFIGMAP", ""), "forever-env"),
+		RealmOverridesConfigMap: or(env("REALM_OVERRIDES_CONFIGMAP", ""), "overrides"),
 	}
 	var ok bool
 	if c.DB.Password, ok = os.LookupEnv("DB_PASSWORD"); !ok {
@@ -119,5 +130,19 @@ func Load() (*Config, error) {
 	if c.RatePerHour, err = pyInt("SIGNUPS_PER_IP_PER_HOUR", "3"); err != nil {
 		return nil, err
 	}
+	if c.AuthFailuresPerHour, err = pyInt("ADMIN_AUTH_FAILURES_PER_IP_PER_HOUR", "10"); err != nil {
+		return nil, err
+	}
+	if c.BNetPort, err = pyInt("BNET_PORT", "1119"); err != nil {
+		return nil, err
+	}
 	return c, nil
+}
+
+// or is Python's `a or b` of two strings.
+func or(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
 }

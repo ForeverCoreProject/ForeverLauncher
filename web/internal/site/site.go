@@ -6,8 +6,8 @@
 // Python website (FastAPI) did, byte for byte where a client could tell: the same routes, statuses, headers, bodies
 // and refusals.
 //
-// The launcher's admin API (/api/admin/..., /api/account/me) is not here yet; it is still served by the Python
-// website.
+// The launcher's admin API (/api/admin/..., /api/account/me) is package adminapi; its routes are here, after the
+// website's own as FastAPI ordered them.
 package site
 
 import (
@@ -25,6 +25,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/blairham/ForeverLauncher/web/internal/adminapi"
 	"github.com/blairham/ForeverLauncher/web/internal/closer"
 	"github.com/blairham/ForeverLauncher/web/internal/community"
 	"github.com/blairham/ForeverLauncher/web/internal/config"
@@ -52,6 +53,8 @@ type Site struct {
 	Community  *community.Community
 	WowUp      *wowup.HubSource
 	CurseForge *curseforge.Client
+	// Admin is the launcher's admin API; the caller sets its DB and SOAP.
+	Admin *adminapi.API
 
 	cfg          *config.Config
 	signups      map[string][]time.Time
@@ -101,7 +104,10 @@ func New(cfg *config.Config) (*Site, error) {
 		return true
 	}
 	s.Players = func(context.Context) (int, bool) { return 0, false }
-	s.routes = s.table()
+	s.Admin = adminapi.New(cfg)
+	s.Admin.ClientIP = s.clientIP
+	s.Admin.WorldOnline = func(ctx context.Context) bool { return s.WorldOnline(ctx) }
+	s.routes = append(s.table(), s.adminRoutes()...)
 	return s, nil
 }
 
