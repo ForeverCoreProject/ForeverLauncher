@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.0.0](https://github.com/blairham/ForeverLauncher/compare/v1.15.0...v2.0.0) (2026-12-21)
+
+
+### ⚠ BREAKING CHANGES
+
+* **web:** run the Go website; remove Python ([#70](https://github.com/blairham/ForeverLauncher/issues/70))
+
+### Added
+
+* **web:** port the admin API to Go (phase 2) ([#66](https://github.com/blairham/ForeverLauncher/issues/66)) ([49b8f46](https://github.com/blairham/ForeverLauncher/commit/49b8f460ccd00468484cf903940e09c7bf86dd00))
+* **web:** port the admin site to Go (phase 3) ([#69](https://github.com/blairham/ForeverLauncher/issues/69)) ([a2c66f0](https://github.com/blairham/ForeverLauncher/commit/a2c66f06808c94543fd567f3163aac7cde1b1532))
+* **web:** run the Go website; remove Python ([#70](https://github.com/blairham/ForeverLauncher/issues/70)) ([f5ba111](https://github.com/blairham/ForeverLauncher/commit/f5ba1117900ee1732624d9620c33d72d02aebfb7))
+
 ## [1.15.0](https://github.com/blairham/ForeverLauncher/compare/v1.14.2...v1.15.0) (2026-12-21)
 
 
