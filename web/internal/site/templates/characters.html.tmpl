@@ -6,33 +6,33 @@
   <meta name="robots" content="noindex">
   <title>{{$.T "chars_title"}} · {{esc .ServerName}}</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/style.css?v={{esc .Asset}}">
 </head>
 <body>
-  <div class="backdrop" aria-hidden="true">
-    <div class="bg scene-1"></div>
-    <div class="shade"></div>
-  </div>
-
   <header class="topbar">
-    <a href="/" class="top-logo"><strong>FOREVER</strong><small>WoW 1.60 private server</small></a>
+    <a href="/" class="top-logo"><img src="/static/admin/logo.svg" alt="" width="30" height="30"><span><strong>FOREVER</strong><small>WoW 1.60 private server</small></span></a>
     <nav>
       <a href="/">{{$.T "chars_home"}}</a>
     </nav>
+    <div class="bar-right">
     <div class="langs" aria-label="Language">
       {{range .Languages}}<a href="?lang={{esc .Code}}"{{if eq .Code $.Lang}} class="on" aria-current="true"{{end}} hreflang="{{esc .Code}}">{{esc .Name}}</a>{{end}}
     </div>
+    </div>
   </header>
 
-  <main>
-    <section class="hero">
-      <div class="pitch">
-        <span class="label">PTR</span>
-        <h1>{{$.T "chars_title"}}</h1>
-        <p>{{$.T "chars_intro"}}</p>
-      </div>
+  <main class="account-page">
+    <div class="backdrop" aria-hidden="true">
+      <div class="bg scene-1 on"></div>
+      <div class="shade"></div>
+    </div>
+    <p class="intro"><strong>PTR · {{$.T "chars_title"}}</strong>{{$.T "chars_intro"}}</p>
 
-      <div class="card signup" aria-labelledby="chars-title">
+      <div class="card account" aria-labelledby="chars-title">
+        <div class="account-mark"><img src="/static/admin/logo.svg" alt="" width="52" height="52"></div>
         {{if not .Open}}
           <h2 id="chars-title">{{$.T "chars_title"}}</h2>
           <p class="alert" role="alert">{{$.T "chars_closed"}}</p>
@@ -65,10 +65,10 @@
             <p class="hint">{{$.T "chars_note"}}</p>
           </form>
           {{end}}
-          <form method="post" action="/characters/sign-out">
+          <div class="alt"><form method="post" action="/characters/sign-out">
             <input type="hidden" name="csrf" value="{{esc .CSRF}}">
             <button class="link" type="submit">{{$.T "chars_sign_out"}}</button>
-          </form>
+          </form></div>
         {{else}}
           <h2 id="chars-title">{{$.T "chars_sign_in_title"}}</h2>
           <p class="muted">{{$.T "chars_sign_in_hint"}}</p>
@@ -82,10 +82,16 @@
             </label>
             <button class="btn primary big" type="submit">{{$.T "chars_sign_in_button"}}</button>
           </form>
-          <p class="hint">{{$.T "chars_no_account"}} <a class="link" href="/#compte">{{$.T "chars_create"}}</a></p>
+          <p class="alt">{{$.T "chars_no_account"}} <a class="link" href="/#compte">{{$.T "chars_create"}}</a></p>
         {{end}}
       </div>
-    </section>
   </main>
+
+  <footer>
+    <div class="foot">
+      <a href="/" class="top-logo"><img src="/static/admin/logo.svg" alt="" width="22" height="22"><strong>FOREVER</strong></a>
+      <nav aria-label="Footer"><a href="/">{{$.T "chars_home"}}</a></nav>
+    </div>
+  </footer>
 </body>
 </html>
