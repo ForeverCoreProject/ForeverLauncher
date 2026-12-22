@@ -14,7 +14,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/blairham/ForeverLauncher/web/internal/py"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/py"
 )
 
 // Requests are read as Starlette read them: the last of a repeated query or form field wins, and so does the last of

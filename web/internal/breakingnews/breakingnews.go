@@ -21,7 +21,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/blairham/ForeverLauncher/web/internal/py"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/py"
 )
 
 // The files read from the news folder.

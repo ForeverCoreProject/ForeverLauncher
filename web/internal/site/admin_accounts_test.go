@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/blairham/ForeverLauncher/web/internal/fakesql"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/fakesql"
 )
 
 // Ported from web/tests/test_accounts.py (its data-layer tests are in package accounts).

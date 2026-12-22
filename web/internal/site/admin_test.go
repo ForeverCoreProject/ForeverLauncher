@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/blairham/ForeverLauncher/web/internal/adminapi"
-	"github.com/blairham/ForeverLauncher/web/internal/fakesql"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/adminapi"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/fakesql"
 )
 
 // Ported from web/tests/test_admin.py.

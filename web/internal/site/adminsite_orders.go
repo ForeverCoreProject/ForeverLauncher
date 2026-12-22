@@ -12,10 +12,10 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/blairham/ForeverLauncher/web/internal/accounts"
-	"github.com/blairham/ForeverLauncher/web/internal/adminapi"
-	"github.com/blairham/ForeverLauncher/web/internal/closer"
-	"github.com/blairham/ForeverLauncher/web/internal/py"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/accounts"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/adminapi"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/closer"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/py"
 )
 
 // What the admin page tells a world server, as the server's own commands (ForeverCore cs_ban.cpp, cs_misc.cpp,

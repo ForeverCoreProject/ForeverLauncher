@@ -7,7 +7,7 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/blairham/ForeverLauncher/web/internal/adminapi"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/adminapi"
 )
 
 // The launcher's admin API (/api/admin/..., docs/ADMIN_API.md) and /api/account/me, in the order the Python website

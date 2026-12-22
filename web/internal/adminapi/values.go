@@ -13,8 +13,8 @@ import (
 	"net"
 	"os"
 
-	"github.com/blairham/ForeverLauncher/web/internal/py"
-	"github.com/blairham/ForeverLauncher/web/internal/pyjson"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/py"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/pyjson"
 )
 
 // errorName is the name of the httpx exception (or OSError) the Python website saw for a failed call: its K8sError

@@ -14,12 +14,12 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/blairham/ForeverLauncher/web/internal/accounts"
-	"github.com/blairham/ForeverLauncher/web/internal/adminapi"
-	"github.com/blairham/ForeverLauncher/web/internal/closer"
-	"github.com/blairham/ForeverLauncher/web/internal/logsafe"
-	"github.com/blairham/ForeverLauncher/web/internal/py"
-	"github.com/blairham/ForeverLauncher/web/internal/pyjson"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/accounts"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/adminapi"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/closer"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/logsafe"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/py"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/pyjson"
 )
 
 // Reading the cluster: the realm groups' world servers, Argo CD's applications and Kargo's stages and freight.

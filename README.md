@@ -1,14 +1,14 @@
 # ForeverLauncher
 
-[![CI](https://github.com/blairham/ForeverLauncher/actions/workflows/ci.yml/badge.svg)](https://github.com/blairham/ForeverLauncher/actions/workflows/ci.yml)
-[![CodeQL](https://github.com/blairham/ForeverLauncher/actions/workflows/codeql.yml/badge.svg)](https://github.com/blairham/ForeverLauncher/actions/workflows/codeql.yml)
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/blairham/ForeverLauncher/badge)](https://scorecard.dev/viewer/?uri=github.com/blairham/ForeverLauncher)
+[![CI](https://github.com/ForeverCoreProject/ForeverLauncher/actions/workflows/ci.yml/badge.svg)](https://github.com/ForeverCoreProject/ForeverLauncher/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/ForeverCoreProject/ForeverLauncher/actions/workflows/codeql.yml/badge.svg)](https://github.com/ForeverCoreProject/ForeverLauncher/actions/workflows/codeql.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/ForeverCoreProject/ForeverLauncher/badge)](https://scorecard.dev/viewer/?uri=github.com/ForeverCoreProject/ForeverLauncher)
 
-The players' side of a [ForeverCore](https://github.com/blairham/ForeverCore) server for **World of Warcraft
+The players' side of a [ForeverCore](https://github.com/ForeverCoreProject/ForeverCore) server for **World of Warcraft
 Forever** (client 1.60.1): an **account sign-up website** and a **launcher** for Windows, Linux and macOS.
 
 The server itself (MySQL, worldserver, bnetserver) runs in Docker from ForeverCore's `docker` branch
-([`docker/README.md`](https://github.com/blairham/ForeverCore/blob/docker/docker/README.md)), or on Kubernetes (AWS
+([`docker/README.md`](https://github.com/ForeverCoreProject/ForeverCore/blob/docker/docker/README.md)), or on Kubernetes (AWS
 EKS) from its `eks` branch. The website runs next to it; the launcher is built for it.
 
 ![In game](docs/screenshots/game.jpg)
@@ -256,7 +256,7 @@ Issues and pull requests are welcome: read [CONTRIBUTING.md](CONTRIBUTING.md) fi
 four languages in sync, a signed [CLA](CLA.md)). Security problems go through [SECURITY.md](SECURITY.md), which also
 explains exactly what the launcher changes on a player's computer. Problems with the game itself belong to
 upstream [ForeverCore](https://github.com/Karrz1/ForeverCore); this server's Docker and EKS packaging is the
-[blairham/ForeverCore](https://github.com/blairham/ForeverCore) fork.
+[ForeverCoreProject/ForeverCore](https://github.com/ForeverCoreProject/ForeverCore) fork.
 
 ## License
 

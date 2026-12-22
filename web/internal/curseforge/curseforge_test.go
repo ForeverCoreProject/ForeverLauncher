@@ -17,9 +17,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/blairham/ForeverLauncher/web/internal/fakehttp"
-	"github.com/blairham/ForeverLauncher/web/internal/gallery"
-	"github.com/blairham/ForeverLauncher/web/internal/pyjson"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/fakehttp"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/gallery"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/pyjson"
 )
 
 // test_curseforge.py, against a stand-in for api.curseforge.com shaped like the documented API: Mod, File, the

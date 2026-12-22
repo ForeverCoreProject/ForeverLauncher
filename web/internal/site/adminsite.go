@@ -24,11 +24,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/blairham/ForeverLauncher/web/internal/adminapi"
-	"github.com/blairham/ForeverLauncher/web/internal/config"
-	"github.com/blairham/ForeverLauncher/web/internal/logsafe"
-	"github.com/blairham/ForeverLauncher/web/internal/py"
-	"github.com/blairham/ForeverLauncher/web/internal/pyjson"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/adminapi"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/config"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/logsafe"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/py"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/pyjson"
 )
 
 // AdminSite is Forever Admin, the server administrators' web page (web/app/admin_site.py): a second app, run as a

@@ -11,8 +11,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/blairham/ForeverLauncher/web/internal/py"
-	"github.com/blairham/ForeverLauncher/web/internal/store"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/py"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/store"
 )
 
 // Config is the website's settings.

@@ -205,7 +205,7 @@ formatters:
   settings:
     goimports:
       local-prefixes:
-        - github.com/blairham/ForeverLauncher
+        - github.com/ForeverCoreProject/ForeverLauncher
 
     gofumpt:
       extra:
@@ -217,7 +217,7 @@ formatters:
       sections:
         - standard
         - default
-        - prefix(github.com/blairham/ForeverLauncher)
+        - prefix(github.com/ForeverCoreProject/ForeverLauncher)
 
     golines:
       max-len: 120

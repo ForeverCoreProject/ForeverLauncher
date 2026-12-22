@@ -17,8 +17,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/blairham/ForeverLauncher/web/internal/closer"
-	"github.com/blairham/ForeverLauncher/web/internal/py"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/closer"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/py"
 )
 
 // Error is the server refusing a command, or not answering; its text is the server's.

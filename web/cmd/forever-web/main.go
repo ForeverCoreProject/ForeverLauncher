@@ -30,12 +30,12 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/blairham/ForeverLauncher/web/internal/authenticator"
-	"github.com/blairham/ForeverLauncher/web/internal/closer"
-	"github.com/blairham/ForeverLauncher/web/internal/config"
-	"github.com/blairham/ForeverLauncher/web/internal/site"
-	"github.com/blairham/ForeverLauncher/web/internal/soap"
-	"github.com/blairham/ForeverLauncher/web/internal/store"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/authenticator"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/closer"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/config"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/site"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/soap"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/store"
 )
 
 func main() {

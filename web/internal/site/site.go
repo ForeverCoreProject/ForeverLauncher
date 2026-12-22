@@ -25,15 +25,15 @@ import (
 	"sync"
 	"time"
 
-	"github.com/blairham/ForeverLauncher/web/internal/adminapi"
-	"github.com/blairham/ForeverLauncher/web/internal/closer"
-	"github.com/blairham/ForeverLauncher/web/internal/community"
-	"github.com/blairham/ForeverLauncher/web/internal/config"
-	"github.com/blairham/ForeverLauncher/web/internal/curseforge"
-	"github.com/blairham/ForeverLauncher/web/internal/patchnotes"
-	"github.com/blairham/ForeverLauncher/web/internal/py"
-	"github.com/blairham/ForeverLauncher/web/internal/updates"
-	"github.com/blairham/ForeverLauncher/web/internal/wowup"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/adminapi"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/closer"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/community"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/config"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/curseforge"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/patchnotes"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/py"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/updates"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/wowup"
 )
 
 // Site is the website.

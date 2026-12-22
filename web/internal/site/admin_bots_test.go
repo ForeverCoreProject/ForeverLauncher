@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/blairham/ForeverLauncher/web/internal/fakehttp"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/fakehttp"
 )
 
 // Ported from web/tests/test_bots_model.py: /api/admin/bots/... against a fake Ollama and a fake Kubernetes API with

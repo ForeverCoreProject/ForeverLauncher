@@ -223,7 +223,7 @@ fn get_state(app: AppHandle, state: State<AppState>) -> Snapshot {
         // the version launcher.yml stamps on a release (tauri --config), which Cargo.toml does not carry
         version: app.package_info().version.to_string(),
         can_update: update::pubkey().is_some(),
-        repo: option_env!("GITHUB_REPOSITORY").filter(|r| !r.is_empty()).unwrap_or("blairham/ForeverLauncher"),
+        repo: option_env!("GITHUB_REPOSITORY").filter(|r| !r.is_empty()).unwrap_or("ForeverCoreProject/ForeverLauncher"),
         locales: config::LOCALES,
         runners: runners(),
         playing: state.playing.load(Ordering::SeqCst),

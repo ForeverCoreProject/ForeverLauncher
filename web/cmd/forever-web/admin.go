@@ -14,11 +14,11 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/blairham/ForeverLauncher/web/internal/closer"
-	"github.com/blairham/ForeverLauncher/web/internal/config"
-	"github.com/blairham/ForeverLauncher/web/internal/site"
-	"github.com/blairham/ForeverLauncher/web/internal/soap"
-	"github.com/blairham/ForeverLauncher/web/internal/store"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/closer"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/config"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/site"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/soap"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/store"
 )
 
 // admin is `forever-web admin`: the administrators' web page, with the website's database, SOAP and CA settings.

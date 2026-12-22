@@ -1,4 +1,4 @@
-module github.com/blairham/ForeverLauncher
+module github.com/ForeverCoreProject/ForeverLauncher
 
 go 1.27.5
 
