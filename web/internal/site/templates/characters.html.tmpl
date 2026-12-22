@@ -4,54 +4,59 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
-  <title>{{$.T "chars_title"}} · {{esc .ServerName}}</title>
+  <title>{{if eq .Step "copy"}}{{$.T "chars_overview"}}{{else}}{{$.T "chars_sign_in_title"}}{{end}} · {{esc .ServerName}}</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/style.css?v={{esc .Asset}}">
 </head>
-<body>
+{{if and .Open (eq .Step "copy")}}
+<body class="overview-page">
   <header class="topbar">
     <a href="/" class="top-logo"><img src="/static/admin/logo.svg" alt="" width="30" height="30"><span><strong>FOREVER</strong><small>WoW 1.60 private server</small></span></a>
     <nav>
       <a href="/">{{$.T "chars_home"}}</a>
     </nav>
     <div class="bar-right">
-    <div class="langs" aria-label="Language">
-      {{range .Languages}}<a href="?lang={{esc .Code}}"{{if eq .Code $.Lang}} class="on" aria-current="true"{{end}} hreflang="{{esc .Code}}">{{esc .Name}}</a>{{end}}
-    </div>
+      <div class="langs" aria-label="Language">
+        {{range .Languages}}<a href="?lang={{esc .Code}}"{{if eq .Code $.Lang}} class="on" aria-current="true"{{end}} hreflang="{{esc .Code}}">{{esc .Name}}</a>{{end}}
+      </div>
+      <span class="who"><span class="avatar" aria-hidden="true">{{esc (initial .Email)}}</span>{{esc .Email}}</span>
     </div>
   </header>
 
-  <main class="account-page">
-    <div class="backdrop" aria-hidden="true">
-      <div class="bg scene-1 on"></div>
-      <div class="shade"></div>
-    </div>
-    <p class="intro"><strong>PTR · {{$.T "chars_title"}}</strong>{{$.T "chars_intro"}}</p>
+  <div class="overview">
+    <aside class="side" aria-label="{{$.T "nav_account"}}">
+      <a class="on" href="#info" aria-current="page"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5h-5v5H5a1 1 0 0 1-1-1z"/></svg>{{$.T "chars_overview"}}</a>
+      <a href="#characters"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg>{{$.T "chars_copy_title"}}</a>
+      <a href="#copy"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="7" width="11" height="13" rx="1.5"/><path d="M8.5 7V5.5A1.5 1.5 0 0 1 10 4h8.5A1.5 1.5 0 0 1 20 5.5v10a1.5 1.5 0 0 1-1.5 1.5h-4"/></svg>{{$.T "nav_characters"}}</a>
+      <hr>
+      <a class="accent" href="/#jouer"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14"/></svg>{{$.T "download_launcher"}}</a>
+      <form method="post" action="/characters/sign-out">
+        <input type="hidden" name="csrf" value="{{esc .CSRF}}">
+        <button type="submit"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4.5H6.5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1H14M10.5 12h10m-3.5-3.5L20.5 12 17 15.5"/></svg>{{$.T "chars_sign_out"}}</button>
+      </form>
+    </aside>
 
-      <div class="card account" aria-labelledby="chars-title">
-        <div class="account-mark"><img src="/static/admin/logo.svg" alt="" width="52" height="52"></div>
-        {{if not .Open}}
-          <h2 id="chars-title">{{$.T "chars_title"}}</h2>
-          <p class="alert" role="alert">{{$.T "chars_closed"}}</p>
-        {{else if eq .Step "code"}}
-          <h2 id="chars-title">{{$.T "chars_code_title"}}</h2>
-          <p class="muted">{{$.T "chars_code_hint" "email" .Email}}</p>
-          {{if .Error}}<p class="alert" role="alert">{{$.T .Error}}</p>{{end}}
-          <form method="post" action="/characters/sign-in/code" autocomplete="off">
-            <label>{{$.T "chars_code"}}
-              <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required autofocus>
-            </label>
-            <button class="btn primary big" type="submit">{{$.T "chars_continue"}}</button>
-          </form>
-        {{else if eq .Step "copy"}}
-          <h2 id="chars-title">{{$.T "chars_copy_title"}}</h2>
-          <p class="muted">{{$.T "chars_signed_in" "email" .Email}}</p>
-          {{if .Flash}}<p class="{{if .Flash.OK}}success{{else}}alert{{end}}" role="status">{{$.T .Flash.Key "name" .Flash.Name "realm" .Flash.Realm}}</p>{{end}}
+    <main class="panels">
+      <h1>{{$.T "chars_overview"}}</h1>
+      <p class="lede">{{$.T "chars_signed_in" "email" .Email}}</p>
+      {{if .Flash}}<p class="{{if .Flash.OK}}success{{else}}alert{{end}}" role="status">{{$.T .Flash.Key "name" .Flash.Name "realm" .Flash.Realm}}</p>{{end}}
+
+      <div class="panel-row">
+        <section class="panel" id="info" aria-labelledby="info-title">
+          <header><h2 id="info-title">{{$.T "chars_info"}}</h2></header>
+          <dl class="facts">
+            <dt>{{$.T "email"}}</dt><dd>{{esc .Email}}</dd>
+          </dl>
+        </section>
+
+        <section class="panel" id="copy" aria-labelledby="copy-title">
+          <header><h2 id="copy-title">{{$.T "chars_title"}}</h2></header>
+          <div class="panel-body">
           {{if not .Known}}<p class="alert" role="alert">{{$.T "chars_err_db"}}</p>
-          {{else if not .Characters}}<p>{{$.T "chars_none"}}</p>
+          {{else if not .Characters}}<p class="muted">{{$.T "chars_none"}}</p>
           {{else}}
           <form method="post" action="/characters/copy">
             <input type="hidden" name="csrf" value="{{esc .CSRF}}">
@@ -61,37 +66,77 @@
             <label>{{$.T "chars_target"}}
               <select name="target" required>{{range .Targets}}<option value="{{esc .Value}}">{{esc .Name}}</option>{{end}}</select>
             </label>
-            <button class="btn primary big" type="submit">{{$.T "chars_copy_button"}}</button>
-            <p class="hint">{{$.T "chars_note"}}</p>
+            <button class="btn primary" type="submit">{{$.T "chars_copy_button"}}</button>
           </form>
           {{end}}
-          <div class="alt"><form method="post" action="/characters/sign-out">
-            <input type="hidden" name="csrf" value="{{esc .CSRF}}">
-            <button class="link" type="submit">{{$.T "chars_sign_out"}}</button>
-          </form></div>
-        {{else}}
-          <h2 id="chars-title">{{$.T "chars_sign_in_title"}}</h2>
-          <p class="muted">{{$.T "chars_sign_in_hint"}}</p>
-          {{if .Error}}<p class="alert" role="alert">{{$.T .Error}}</p>{{end}}
-          <form method="post" action="/characters/sign-in" autocomplete="on">
-            <label>{{$.T "email"}}
-              <input type="email" name="email" required maxlength="320" autocomplete="email" value="{{esc .Email}}" placeholder="{{$.T "email_placeholder"}}">
-            </label>
-            <label>{{$.T "password"}}
-              <input type="password" name="password" required maxlength="128" autocomplete="current-password">
-            </label>
-            <button class="btn primary big" type="submit">{{$.T "chars_sign_in_button"}}</button>
-          </form>
-          <p class="alt">{{$.T "chars_no_account"}} <a class="link" href="/#compte">{{$.T "chars_create"}}</a></p>
-        {{end}}
+          </div>
+        </section>
       </div>
-  </main>
 
-  <footer>
-    <div class="foot">
-      <a href="/" class="top-logo"><img src="/static/admin/logo.svg" alt="" width="22" height="22"><strong>FOREVER</strong></a>
-      <nav aria-label="Footer"><a href="/">{{$.T "chars_home"}}</a></nav>
-    </div>
-  </footer>
+      <section class="panel wide" id="characters" aria-labelledby="characters-title">
+        <header><h2 id="characters-title">{{$.T "chars_copy_title"}}</h2></header>
+        <div class="panel-body">
+        {{if not .Characters}}<p class="muted">{{if .Known}}{{$.T "chars_none"}}{{else}}{{$.T "chars_err_db"}}{{end}}</p>
+        {{else}}
+        <table class="chars">
+          <thead><tr><th>{{$.T "chars_character"}}</th><th>{{$.T "chars_realm"}}</th><th></th></tr></thead>
+          <tbody>
+          {{range .Characters}}<tr>
+            <td><span class="char-mark" aria-hidden="true">{{esc (initial .Name)}}</span><span><strong>{{esc .Name}}</strong><small>{{$.T "chars_level" "n" .Level}}{{if .Class}} {{esc .Class}}{{end}}</small></span></td>
+            <td>{{esc .Realm}}</td>
+            <td class="state">{{if .Online}}<span class="on-dot"></span>{{$.T "chars_online"}}{{end}}</td>
+          </tr>{{end}}
+          </tbody>
+        </table>
+        {{end}}
+        <p class="hint">{{$.T "chars_note"}}</p>
+        </div>
+      </section>
+    </main>
+  </div>
 </body>
+{{else}}
+<body class="login-page">
+  <main class="login">
+    <a href="/" class="login-brand" aria-label="{{$.T "chars_home"}}"><img src="/static/admin/logo.svg" alt="" width="44" height="44"><span>FOREVER</span></a>
+
+    <div class="login-box" aria-labelledby="chars-title">
+      {{if not .Open}}
+        <h1 id="chars-title">{{$.T "chars_sign_in_title"}}</h1>
+        <p class="alert" role="alert">{{$.T "chars_closed"}}</p>
+      {{else if eq .Step "code"}}
+        <h1 id="chars-title">{{$.T "chars_code_title"}}</h1>
+        <p class="muted">{{$.T "chars_code_hint" "email" .Email}}</p>
+        {{if .Error}}<p class="alert" role="alert">{{$.T .Error}}</p>{{end}}
+        <form method="post" action="/characters/sign-in/code" autocomplete="off">
+          <label>{{$.T "chars_code"}}
+            <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required autofocus>
+          </label>
+          <button class="btn primary big" type="submit">{{$.T "chars_continue"}}</button>
+        </form>
+      {{else}}
+        <h1 id="chars-title">{{$.T "chars_sign_in_title"}}</h1>
+        <p class="muted">{{$.T "chars_sign_in_hint"}}</p>
+        {{if .Error}}<p class="alert" role="alert">{{$.T .Error}}</p>{{end}}
+        <form method="post" action="/characters/sign-in" autocomplete="on">
+          <label>{{$.T "email"}}
+            <input type="email" name="email" required maxlength="320" autocomplete="email" value="{{esc .Email}}" placeholder="{{$.T "email_placeholder"}}">
+          </label>
+          <label>{{$.T "password"}}
+            <input type="password" name="password" required maxlength="128" autocomplete="current-password">
+          </label>
+          <button class="btn primary big" type="submit">{{$.T "chars_sign_in_button"}}</button>
+        </form>
+        <p class="login-or"><span>{{$.T "chars_or"}}</span></p>
+        <a class="btn outline big login-create" href="/#compte">{{$.T "signup_title"}}</a>
+      {{end}}
+    </div>
+
+    <p class="login-note"><strong>PTR</strong> · {{$.T "chars_intro"}}</p>
+    <div class="langs login-langs" aria-label="Language">
+      {{range .Languages}}<a href="?lang={{esc .Code}}"{{if eq .Code $.Lang}} class="on" aria-current="true"{{end}} hreflang="{{esc .Code}}">{{esc .Name}}</a>{{end}}
+    </div>
+  </main>
+</body>
+{{end}}
 </html>

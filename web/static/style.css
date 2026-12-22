@@ -118,22 +118,95 @@ code { background: var(--field); border: 1px solid var(--line); padding: 1px 6px
   background: rgba(63, 212, 122, 0.12); border: 2px solid var(--ok); color: var(--ok); font-size: 26px; font-weight: 700;
 }
 
-/* the sign-in page: one panel in the middle of the screen */
-.account-page {
-  flex: 1; position: relative; display: grid; place-items: center; align-content: center; gap: 22px;
-  padding: 56px 16px 40px; overflow: hidden;
+/* ------------------------------------------------------------------ line icons and the Account menu */
+.ico { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.acct { position: relative; }
+.acct summary {
+  display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px; list-style: none; cursor: pointer;
+  border-radius: var(--radius); font-weight: 600; font-size: 14px; color: #fff; user-select: none;
 }
-.account-page > :not(.backdrop) { position: relative; z-index: 1; }
-.account-page .account { width: min(440px, 100%); }
-.account-page .intro { max-width: 440px; margin: 0; text-align: center; font-size: 0.92rem; color: var(--muted); }
-.account-page .intro strong { display: block; margin-bottom: 4px; color: var(--text); font-size: 0.8rem; letter-spacing: 0.14em; text-transform: uppercase; }
+.acct summary::-webkit-details-marker { display: none; }
+.acct summary:hover, .acct[open] summary { background: rgba(255, 255, 255, 0.08); }
+.acct .chev { width: 14px; height: 14px; fill: none; stroke: var(--muted); stroke-width: 2; transition: transform 0.15s; }
+.acct[open] .chev { transform: rotate(180deg); }
+.acct-menu {
+  position: absolute; right: 0; top: calc(100% + 10px); width: 290px; z-index: 30;
+  background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 6px; overflow: hidden;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6);
+}
+.acct-menu::before {
+  content: ""; position: absolute; top: -6px; right: 22px; width: 10px; height: 10px; transform: rotate(45deg);
+  background: var(--panel-2); border-left: 1px solid var(--line-2); border-top: 1px solid var(--line-2);
+}
+.acct-top { display: grid; gap: 2px; padding: 20px; }
+.acct-top .btn { width: 100%; margin-bottom: 10px; }
+.acct-item { display: flex; align-items: center; gap: 14px; padding: 10px 4px; color: #d6d9df; font-size: 15px; border-radius: var(--radius); }
+.acct-item:hover { color: #fff; background: rgba(255, 255, 255, 0.05); }
+.acct-item .ico { color: var(--muted); width: 22px; height: 22px; }
+.acct-create { padding: 16px 24px; background: var(--panel); border-top: 1px solid var(--line); border-radius: 0; }
+
+/* ------------------------------------------------------------------ the log-in page: no bar, one column */
+.login-page { background: var(--bg-2); }
+.login { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 72px 16px 40px; }
+.login-brand { display: inline-flex; align-items: center; gap: 12px; color: #fff; margin-bottom: 34px; }
+.login-brand:hover { color: #fff; }
+.login-brand img { filter: drop-shadow(0 6px 18px rgba(20, 142, 255, 0.35)); }
+.login-brand span { font-size: 26px; font-weight: 700; letter-spacing: 0.16em; }
+.login-box { width: min(440px, 100%); }
+.login-box h1 { margin: 0 0 10px; font-size: 2.1rem; font-weight: 700; text-align: center; letter-spacing: -0.02em; }
+.login-box > .muted { margin: 0 0 26px; text-align: center; font-size: 0.92rem; }
+.login-box form .btn.big { width: 100%; margin-top: 6px; }
+.login-or { display: flex; align-items: center; gap: 16px; margin: 30px 0; color: var(--muted); font-size: 0.8rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; }
+.login-or::before, .login-or::after { content: ""; flex: 1; height: 1px; background: var(--line-2); }
+.login-create { width: 100%; }
+.login-note { max-width: 440px; margin: 40px 0 18px; text-align: center; font-size: 0.85rem; color: var(--dim); }
+.login-note strong { color: var(--muted); letter-spacing: 0.12em; }
+
+/* ------------------------------------------------------------------ the account overview: a side menu and panels */
+.overview-page { background:
+  radial-gradient(70% 50% at 50% 0%, rgba(58, 52, 140, 0.35), transparent 70%), var(--bg-2); }
+.overview-page .topbar { background: transparent; border-bottom: 0; position: static; }
+.who { display: inline-flex; align-items: center; gap: 10px; font-weight: 600; font-size: 14px; }
+.avatar { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 13px; background: linear-gradient(135deg, #2b6fd6, #5a3fc0); }
+.overview { flex: 1; width: 100%; max-width: 1240px; margin: 0 auto; display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 48px; padding: 40px clamp(16px, 3vw, 32px) 64px; }
+.side { display: flex; flex-direction: column; gap: 4px; align-self: start; position: sticky; top: 24px; }
+.side a, .side button {
+  display: flex; align-items: center; gap: 16px; padding: 12px 18px; border-left: 3px solid transparent; border-radius: 2px;
+  color: #d6d9df; font: 500 15px Inter, system-ui, sans-serif; background: none; border-top: 0; border-right: 0; border-bottom: 0; cursor: pointer; text-align: left; width: 100%;
+}
+.side a:hover, .side button:hover { color: #fff; background: rgba(255, 255, 255, 0.04); }
+.side a.on { color: #fff; background: rgba(255, 255, 255, 0.07); border-left-color: var(--blue); }
+.side a.accent { color: var(--link); font-weight: 600; }
+.side hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 10px 0; }
+.side form { display: block; }
+.panels { display: grid; gap: 28px; align-content: start; }
+.panels h1 { margin: 0; font-size: 2.6rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
+.panels .lede { margin: -16px 0 0; color: var(--muted); }
+.panels > .alert, .panels > .success { margin: 0; }
+.panel-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; }
+.panel { background: var(--panel); border-radius: 4px; overflow: hidden; scroll-margin-top: 24px; }
+.panel > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 24px 32px; background: var(--panel-2); }
+.panel h2 { margin: 0; font-size: 1.2rem; font-weight: 700; }
+.panel-body { padding: 28px 32px; }
+.panel-body .btn { justify-self: start; }
+.panel .hint { text-align: left; margin-top: 18px; }
+.facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 14px 40px; margin: 0; padding: 28px 32px; }
+.facts dt { color: var(--muted); font-size: 0.9rem; }
+.facts dd { margin: 0; word-break: break-all; }
+table.chars { width: 100%; border-collapse: collapse; }
+.chars th { text-align: left; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--dim); padding: 0 0 10px; border-bottom: 1px solid var(--line); }
+.chars td { padding: 14px 0; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.chars td:first-child { display: flex; align-items: center; gap: 14px; }
+.chars td small { display: block; color: var(--muted); font-size: 0.82rem; }
+.char-mark { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; border: 2px solid #c9a447; color: #e9cf7f; background: #1a1610; }
+.chars .state { text-align: right; color: var(--ok); font-size: 0.88rem; white-space: nowrap; }
+.on-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); margin-right: 8px; box-shadow: 0 0 8px var(--ok); }
 
 /* ------------------------------------------------------------------ hero banner */
 .banner { position: relative; overflow: hidden; border-bottom: 1px solid #1a1d24; }
 .backdrop { position: absolute; inset: 0; z-index: 0; overflow: hidden; }
 .bg { position: absolute; inset: -3%; background-size: cover; background-position: center 35%; opacity: 0; transition: opacity 1.6s ease; }
 .bg.on { opacity: 1; animation: drift 24s ease-out both; }
-.account-page .bg { opacity: 0.55; }
 @keyframes drift { from { transform: scale(1.08); } to { transform: scale(1); } }
 /* neutral art drawn in CSS (no game artwork in this repo); put your own images here if you have the rights */
 .bg.scene-1 { background:
@@ -220,9 +293,13 @@ footer .foot nav { flex: 0 1 auto; height: auto; gap: 18px; }
 footer .foot nav a { height: auto; padding: 0; font-size: 0.82rem; color: var(--muted); border: 0; }
 footer .foot nav a:hover { color: #fff; }
 footer .foot p { margin: 0 0 0 auto; }
-.account-page + footer { margin-top: 0; }
 
 @media (max-width: 960px) {
+  .overview { grid-template-columns: 1fr; gap: 24px; }
+  .side { position: static; flex-direction: row; flex-wrap: wrap; }
+  .side a, .side button { width: auto; }
+  .side hr { display: none; }
+  .panel-row { grid-template-columns: 1fr; }
   .hero { grid-template-columns: minmax(0, 1fr); min-height: 0; gap: 32px; padding-top: 36px; }
   .steps, .news { grid-template-columns: 1fr; }
   .topbar nav, .topbar .status { display: none; }
@@ -230,6 +307,11 @@ footer .foot p { margin: 0 0 0 auto; }
   footer .foot p { margin: 0; }
 }
 @media (max-width: 560px) {
+  .acct summary span { display: none; }
+  .acct-menu { position: fixed; left: 12px; right: 12px; top: 64px; width: auto; }
+  .panels h1 { font-size: 2rem; }
+  .panel > header, .panel-body, .facts { padding-left: 20px; padding-right: 20px; }
+  .who { font-size: 0; gap: 0; }
   .account { padding: 28px 20px 24px; }
   .top-logo small, .topbar .bar-right > .btn { display: none; }
   .topbar { gap: 12px; }

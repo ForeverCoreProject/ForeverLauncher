@@ -32,7 +32,17 @@
         {{else}}{{$.T "status_offline"}}{{end}}
       </span>
     </div>
-    {{if not .Created}}<a class="btn primary small" href="#compte">{{$.T "signup_title"}}</a>{{end}}
+    <details class="acct">
+      <summary><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="10" r="3.2"/><path d="M5.8 18.6c1.4-2.3 3.6-3.4 6.2-3.4s4.8 1.1 6.2 3.4"/></svg><span>{{$.T "nav_account"}}</span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></summary>
+      <div class="acct-menu">
+        <div class="acct-top">
+          {{if .CopyOpen}}<a class="btn primary big" href="/characters">{{$.T "chars_sign_in_button"}}</a>{{end}}
+          {{if .CopyOpen}}<a class="acct-item" href="/characters"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="7" width="11" height="13" rx="1.5"/><path d="M8.5 7V5.5A1.5 1.5 0 0 1 10 4h8.5A1.5 1.5 0 0 1 20 5.5v10a1.5 1.5 0 0 1-1.5 1.5h-4"/></svg>{{$.T "nav_characters"}}</a>{{end}}
+          <a class="acct-item" href="#jouer"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14"/></svg>{{$.T "download_launcher"}}</a>
+        </div>
+        {{if not .Created}}<a class="acct-item acct-create" href="#compte"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15.5 5.5 3 3L9 18H6v-3l9.5-9.5Z"/></svg>{{$.T "signup_title"}}</a>{{end}}
+      </div>
+    </details>
     </div>
   </header>
 

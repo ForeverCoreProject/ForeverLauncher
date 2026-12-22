@@ -228,7 +228,7 @@ func TestTheHomePageLinksToTheCharactersPage(t *testing.T) {
 func TestAPlayerSignsInAndSeesTheirCharacters(t *testing.T) {
 	w := newPlayerWorld(t, true)
 	r := w.send(http.MethodGet, "/characters?lang=en", nil)
-	for _, want := range []string{`action="/characters/sign-in"`, `<a class="link" href="/#compte">Create one</a>`} {
+	for _, want := range []string{`action="/characters/sign-in"`, `<a class="btn outline big login-create" href="/#compte">Create an account</a>`} {
 		if !strings.Contains(r.body, want) {
 			t.Errorf("no %q before sign-in", want)
 		}
