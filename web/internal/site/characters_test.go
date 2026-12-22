@@ -25,8 +25,8 @@ import (
 )
 
 const (
-	copyFromJSON = `[{"name":"Forever","soap":"http://world-normal.wow-forever-live:7878/","characters":"characters"}]`
-	copyToJSON   = `[{"name":"PTR","soap":"http://world-normal.wow-forever-ptr:7878/","characters":"characters_ptr"}]`
+	copyFromList = "Forever,http://world-normal.wow-forever-live:7878/,characters"
+	copyToList   = "PTR, http://world-normal.wow-forever-ptr:7878/ ,characters_ptr"
 	playerLive   = "http://world-normal.wow-forever-live:7878/"
 	playerPTR    = "http://world-normal.wow-forever-ptr:7878/"
 )
@@ -47,7 +47,7 @@ func newPlayerWorld(t *testing.T, open bool) *playerWorld {
 	w := &playerWorld{now: time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC), cookies: map[string]string{}}
 	w.s = testSite(t, func(c *config.Config) {
 		if open {
-			c.CopyFrom, c.CopyTo = copyFromJSON, copyToJSON
+			c.CopyFrom, c.CopyTo = copyFromList, copyToList
 		}
 		c.BNetRESTURL = "https://bnetserver:8081/bnetserver"
 	})
@@ -403,8 +403,21 @@ func TestTheCharactersPageWithoutTheDatabase(t *testing.T) {
 	}
 }
 
+func TestCopyRealmsAreParsed(t *testing.T) {
+	got, err := parseCopyRealms("K", "Forever PvP,http://a:7878/,characters_pvp;PTR,http://b:7878/,characters_ptr")
+	if err != nil || len(got) != 2 || got[0] != (copyRealm{"Forever PvP", "http://a:7878/", "characters_pvp"}) ||
+		got[1].Name != "PTR" {
+		t.Errorf("%v %v", got, err)
+	}
+	for _, none := range []string{"", "-"} {
+		if got, err := parseCopyRealms("K", none); err != nil || got != nil {
+			t.Errorf("%q: %v %v", none, got, err)
+		}
+	}
+}
+
 func TestBadCopyRealmsStopTheStart(t *testing.T) {
-	for _, text := range []string{`{`, `[{"name":"X"}]`, `[{"name":"X","soap":"http://a/","characters":"a;b"}]`} {
+	for _, text := range []string{"X", "X,http://a/", ",http://a/,c", "X,ftp://a/,c", "X,http://a/,a-b", "X,http://a/,c;"} {
 		if _, err := parseCopyRealms("K", text); err == nil {
 			t.Errorf("%s accepted", text)
 		}

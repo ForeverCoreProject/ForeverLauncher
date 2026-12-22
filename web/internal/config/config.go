@@ -43,7 +43,7 @@ type Config struct {
 	ClientIPSecret     string
 	StaticDir          string
 	// The players' Copy character page (/characters): the live realms copied from and the test realms copied to,
-	// each a JSON list of {"name", "soap", "characters"}; off while either is empty. BNetRESTURL is bnetserver's
+	// each "name,soap URL,characters database" entries separated by ";"; off while either is empty or "-". BNetRESTURL is bnetserver's
 	// login REST, where players sign in.
 	CopyFrom    string
 	CopyTo      string

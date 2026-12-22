@@ -8,7 +8,6 @@ import (
 	"context"
 	"crypto/subtle"
 	_ "embed"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -57,26 +56,26 @@ var charactersPage = template.Must(template.New("characters").Funcs(escFuncs).
 	Parse(strings.TrimSuffix(charactersSource, "\n")))
 
 // copyRealm is a realm of CHARACTER_COPY_FROM or CHARACTER_COPY_TO.
-type copyRealm struct {
-	Name       string `json:"name"`
-	SOAP       string `json:"soap"`
-	Characters string `json:"characters"`
-}
+type copyRealm struct{ Name, SOAP, Characters string }
 
-// parseCopyRealms is a JSON list of realms; an entry without a name, a SOAP address or a valid characters database
-// is an error, so a typo shows at start rather than as an empty list.
+// parseCopyRealms is a list of realms, "name,soap URL,characters database" each, separated by ";" (a plain YAML
+// value, which a JSON list is not once a deployment's settings are filled in). "" or "-" is none. An entry without a
+// name, a SOAP URL or a valid characters database is an error, so a typo shows at start rather than as an empty list.
 func parseCopyRealms(key, text string) ([]copyRealm, error) {
-	if text == "" {
+	if text == "" || text == "-" {
 		return nil, nil
 	}
 	var out []copyRealm
-	if err := json.Unmarshal([]byte(text), &out); err != nil {
-		return nil, fmt.Errorf("%s: %w", key, err)
-	}
-	for i, r := range out {
+	for i, entry := range strings.Split(text, ";") {
+		parts := strings.Split(entry, ",")
+		if len(parts) != 3 {
+			return nil, fmt.Errorf("%s: entry %d is not name,soap,characters", key, i)
+		}
+		r := copyRealm{py.Strip(parts[0]), py.Strip(parts[1]), py.Strip(parts[2])}
 		if r.Name == "" || !strings.HasPrefix(r.SOAP, "http") || !charactersDBName(r.Characters) {
 			return nil, fmt.Errorf("%s: entry %d needs a name, a soap URL and a characters database", key, i)
 		}
+		out = append(out, r)
 	}
 	return out, nil
 }
