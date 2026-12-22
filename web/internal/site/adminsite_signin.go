@@ -37,10 +37,15 @@ func (e *bnetUnreachableError) Error() string { return e.err.Error() }
 // so it is verified against the server's own CA without the host name. A CA file that cannot be read is a server
 // error, as ssl.create_default_context raised it.
 func (a *AdminSite) bnetClient() (*http.Client, error) {
-	if a.BNetHTTP != nil {
-		return a.BNetHTTP, nil
+	return bnetClientFor(a.BNetHTTP, a.cfg.CACert)
+}
+
+// bnetClientFor is client when set, else a client of bnetserver that trusts the server's CA (caCert) alone.
+func bnetClientFor(client *http.Client, caCert string) (*http.Client, error) {
+	if client != nil {
+		return client, nil
 	}
-	pem, err := os.ReadFile(a.cfg.CACert)
+	pem, err := os.ReadFile(caCert) //nolint:gosec // CA_CERT, the server's own setting
 	if err != nil {
 		return nil, err
 	}
@@ -82,6 +87,14 @@ func (a *AdminSite) bnetPost(ctx context.Context, path string, cookies [][2]stri
 	if err != nil {
 		return nil, nil, err
 	}
+	return bnetPostTo(ctx, client, a.opts.bnetURL+path, cookies, inputs...)
+}
+
+// bnetPostTo posts a login form step to bnetserver's REST at target: its answer, and the cookies to send with the
+// next step.
+func bnetPostTo(ctx context.Context, client *http.Client, target string, cookies [][2]string, inputs ...[2]string) (
+	any, [][2]string, error,
+) {
 	list := make([]any, len(inputs))
 	for i, in := range inputs {
 		list[i] = pyjson.Obj("input_id", in[0], "value", in[1])
@@ -90,7 +103,7 @@ func (a *AdminSite) bnetPost(ctx context.Context, path string, cookies [][2]stri
 	if err != nil {
 		return nil, nil, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, a.opts.bnetURL+path, bytes.NewReader(payload))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, bytes.NewReader(payload))
 	if err != nil {
 		return nil, nil, &bnetUnreachableError{err}
 	}
@@ -190,8 +203,13 @@ func (a *AdminSite) signIn(w http.ResponseWriter, r *http.Request, _ []string) {
 
 // ticketAccount is the Battle.net account (id, e-mail) of a login ticket still valid; ok false when none.
 func (a *AdminSite) ticketAccount(ctx context.Context, ticket any) (id int64, email string, ok bool, err error) {
+	return ticketAccountIn(ctx, a.DB, ticket)
+}
+
+// ticketAccountIn is the Battle.net account (id, e-mail) of a login ticket bnetserver just handed out.
+func ticketAccountIn(ctx context.Context, db *sql.DB, ticket any) (id int64, email string, ok bool, err error) {
 	var mail any
-	err = a.DB.QueryRowContext(ctx, "SELECT id, email FROM auth.battlenet_accounts WHERE LoginTicket = ? AND "+
+	err = db.QueryRowContext(ctx, "SELECT id, email FROM auth.battlenet_accounts WHERE LoginTicket = ? AND "+
 		"LoginTicketExpiry > UNIX_TIMESTAMP()", ticket).Scan(&id, &mail)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, "", false, nil

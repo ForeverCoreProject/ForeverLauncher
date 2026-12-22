@@ -87,6 +87,7 @@ func run() error {
 	}
 	web.Players = db.PlayersOnline
 	web.SOAP = func(ctx context.Context, command string) (string, error) { return soapClient.Command(ctx, command, "") }
+	web.SOAPAt = soapClient.Command
 	web.Admin.DB = db.DB()
 	web.Admin.SOAP = web.SOAP
 

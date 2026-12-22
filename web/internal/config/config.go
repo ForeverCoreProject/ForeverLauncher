@@ -42,6 +42,12 @@ type Config struct {
 	ClientIPHeader     string
 	ClientIPSecret     string
 	StaticDir          string
+	// The players' Copy character page (/characters): the live realms copied from and the test realms copied to,
+	// each a JSON list of {"name", "soap", "characters"}; off while either is empty. BNetRESTURL is bnetserver's
+	// login REST, where players sign in.
+	CopyFrom    string
+	CopyTo      string
+	BNetRESTURL string
 	// The admin API's (web/app/admin.py, settings.py), read once at start as Python read them at import.
 	BNetHost                string
 	WorldWorkload           string
@@ -107,6 +113,9 @@ func Load() (*Config, error) {
 		ClientIPHeader:          strings.ToLower(py.Strip(env("CLIENT_IP_HEADER", ""))),
 		ClientIPSecret:          py.Strip(env("CLIENT_IP_SECRET", "")),
 		StaticDir:               "static",
+		CopyFrom:                py.Strip(env("CHARACTER_COPY_FROM", "")),
+		CopyTo:                  py.Strip(env("CHARACTER_COPY_TO", "")),
+		BNetRESTURL:             strings.TrimRight(env("BNET_REST_URL", "https://bnetserver:8081/bnetserver"), "/"),
 		Addr:                    ":8000",
 		BNetHost:                env("BNET_HOST", "bnetserver"),
 		WorldWorkload:           or(env("WORLD_WORKLOAD", ""), "worldserver"),

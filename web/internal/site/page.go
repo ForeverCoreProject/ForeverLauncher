@@ -24,7 +24,10 @@ import (
 //go:embed templates/index.html.tmpl
 var indexSource string
 
-var index = template.Must(template.New("index").Funcs(template.FuncMap{"esc": py.Escape}).
+// escFuncs are the public pages' template functions: esc alone.
+var escFuncs = template.FuncMap{"esc": py.Escape}
+
+var index = template.Must(template.New("index").Funcs(escFuncs).
 	// Jinja drops the template's final newline (keep_trailing_newline is off)
 	Parse(strings.TrimSuffix(indexSource, "\n")))
 
@@ -60,6 +63,8 @@ type pageData struct {
 	FormBattletag string
 	Downloads     []download
 	News          []launchernews.Post
+	// CopyOpen shows the link to the Copy character page.
+	CopyOpen bool
 }
 
 // T is a text of the page's language, as HTML: its {name} fields filled with escaped values.
@@ -81,6 +86,7 @@ func (s *Site) page(ctx context.Context, w http.ResponseWriter, r *http.Request,
 		return
 	}
 	p.News = launchernews.Load(s.cfg.NewsDir, p.Lang)
+	p.CopyOpen = s.copyOpen()
 	switch {
 	case p.Status == nil:
 		p.Online = "unknown"

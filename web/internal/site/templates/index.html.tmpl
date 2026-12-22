@@ -25,6 +25,7 @@
       <a href="#compte">{{$.T "nav_account"}}</a>
       <a href="#jouer">{{$.T "nav_play"}}</a>
       <a href="#nouveautes">{{$.T "nav_news"}}</a>
+      {{if .CopyOpen}}<a href="/characters">{{$.T "nav_characters"}}</a>{{end}}
     </nav>
     <div class="langs" aria-label="Language">
       {{range .Languages}}<a href="?lang={{esc .Code}}"{{if eq .Code $.Lang}} class="on" aria-current="true"{{end}} hreflang="{{esc .Code}}">{{esc .Name}}</a>{{end}}

@@ -55,9 +55,18 @@ type Site struct {
 	CurseForge *curseforge.Client
 	// Admin is the launcher's admin API; the caller sets its DB and SOAP.
 	Admin *adminapi.API
+	// SOAPAt runs a console command on the world server at a SOAP URL (the Copy character page's realms).
+	SOAPAt func(ctx context.Context, command, url string) (string, error)
+	// BNetHTTP reaches bnetserver's login REST; nil trusts the server's CA alone.
+	BNetHTTP *http.Client
+	// NewToken is a new random session token.
+	NewToken func() string
 
 	cfg          *config.Config
 	signups      map[string][]time.Time
+	players      playerState
+	copyFrom     []copyRealm
+	copyTo       []copyRealm
 	release      releaseCache
 	assetVersion string
 	routes       []route
@@ -78,7 +87,22 @@ func New(cfg *config.Config) (*Site, error) {
 	}
 	sum := sha1.Sum(css) //nolint:gosec // a cache-busting version
 	pins := map[string]string{"launcher": cfg.LauncherTag}
+	copyFrom, err := parseCopyRealms("CHARACTER_COPY_FROM", cfg.CopyFrom)
+	if err != nil {
+		return nil, err
+	}
+	copyTo, err := parseCopyRealms("CHARACTER_COPY_TO", cfg.CopyTo)
+	if err != nil {
+		return nil, err
+	}
 	s := &Site{
+		copyFrom: copyFrom,
+		copyTo:   copyTo,
+		players: playerState{
+			sessions: map[string]*playerSession{}, pending: map[string]*playerPendingSignIn{},
+			failures: map[string][]time.Time{}, copies: map[string]time.Time{},
+		},
+		NewToken:     func() string { return tokenURLSafe(32) },
 		cfg:          cfg,
 		assetVersion: hex.EncodeToString(sum[:])[:10],
 		signups:      map[string][]time.Time{},
@@ -107,7 +131,7 @@ func New(cfg *config.Config) (*Site, error) {
 	s.Admin = adminapi.New(cfg)
 	s.Admin.ClientIP = s.clientIP
 	s.Admin.WorldOnline = func(ctx context.Context) bool { return s.WorldOnline(ctx) }
-	s.routes = append(s.table(), s.adminRoutes()...)
+	s.routes = append(append(s.characterRoutes(), s.table()...), s.adminRoutes()...)
 	return s, nil
 }
 
