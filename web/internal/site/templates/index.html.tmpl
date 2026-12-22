@@ -12,21 +12,15 @@
   <link rel="stylesheet" href="/static/style.css?v={{esc .AssetVersion}}">
 </head>
 <body>
-  <div class="backdrop" aria-hidden="true">
-    <div class="bg scene-1"></div>
-    <div class="bg scene-2"></div>
-    <div class="bg scene-3"></div>
-    <div class="shade"></div>
-  </div>
-
   <header class="topbar">
-    <a href="/" class="top-logo"><strong>FOREVER</strong><small>WoW 1.60 private server</small></a>
+    <a href="/" class="top-logo"><img src="/static/admin/logo.svg" alt="" width="30" height="30"><span><strong>FOREVER</strong><small>WoW 1.60 private server</small></span></a>
     <nav>
       <a href="#compte">{{$.T "nav_account"}}</a>
       <a href="#jouer">{{$.T "nav_play"}}</a>
       <a href="#nouveautes">{{$.T "nav_news"}}</a>
       {{if .CopyOpen}}<a href="/characters">{{$.T "nav_characters"}}</a>{{end}}
     </nav>
+    <div class="bar-right">
     <div class="langs" aria-label="Language">
       {{range .Languages}}<a href="?lang={{esc .Code}}"{{if eq .Code $.Lang}} class="on" aria-current="true"{{end}} hreflang="{{esc .Code}}">{{esc .Name}}</a>{{end}}
     </div>
@@ -38,9 +32,28 @@
         {{else}}{{$.T "status_offline"}}{{end}}
       </span>
     </div>
+    <details class="acct">
+      <summary><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="10" r="3.2"/><path d="M5.8 18.6c1.4-2.3 3.6-3.4 6.2-3.4s4.8 1.1 6.2 3.4"/></svg><span>{{$.T "nav_account"}}</span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></summary>
+      <div class="acct-menu">
+        <div class="acct-top">
+          {{if .CopyOpen}}<a class="btn primary big" href="/characters">{{$.T "chars_sign_in_button"}}</a>{{end}}
+          {{if .CopyOpen}}<a class="acct-item" href="/characters"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="7" width="11" height="13" rx="1.5"/><path d="M8.5 7V5.5A1.5 1.5 0 0 1 10 4h8.5A1.5 1.5 0 0 1 20 5.5v10a1.5 1.5 0 0 1-1.5 1.5h-4"/></svg>{{$.T "nav_characters"}}</a>{{end}}
+          <a class="acct-item" href="#jouer"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14"/></svg>{{$.T "download_launcher"}}</a>
+        </div>
+        {{if not .Created}}<a class="acct-item acct-create" href="#compte"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15.5 5.5 3 3L9 18H6v-3l9.5-9.5Z"/></svg>{{$.T "signup_title"}}</a>{{end}}
+      </div>
+    </details>
+    </div>
   </header>
 
   <main>
+    <div class="banner">
+    <div class="backdrop" aria-hidden="true">
+      <div class="bg scene-1"></div>
+      <div class="bg scene-2"></div>
+      <div class="bg scene-3"></div>
+      <div class="shade"></div>
+    </div>
     <section class="hero" id="compte">
       <div class="pitch">
         <span class="label">{{$.T "pitch_label"}}</span>
@@ -52,9 +65,10 @@
         </div>
       </div>
 
-      <div class="card signup" aria-labelledby="signup-title">
+      <div class="card account" aria-labelledby="signup-title">
         {{if .Created}}
           <div class="success">
+            <div class="check" aria-hidden="true">✓</div>
             <h2 id="signup-title">{{$.T "created_title"}}</h2>
             <p>{{$.T "created_text" "email" .Created}}</p>
             {{if .CreatedTag}}<p>{{$.T "created_tag" "tag" .CreatedTag}}</p>{{end}}
@@ -63,6 +77,7 @@
             <a class="link" href="/">{{$.T "another_account"}}</a>
           </div>
         {{else}}
+          <div class="account-mark"><img src="/static/admin/logo.svg" alt="" width="52" height="52"></div>
           <h2 id="signup-title">{{$.T "signup_title"}}</h2>
           <p class="muted">{{$.T "signup_hint"}}</p>
           {{if .Error}}<p class="alert" role="alert">{{$.T .Error}}</p>{{end}}
@@ -93,10 +108,11 @@
         {{end}}
       </div>
     </section>
+    </div>
 
     <section class="block" id="jouer" aria-labelledby="play-title">
-      <span class="label">{{$.T "steps_label"}}</span>
-      <h2 id="play-title">{{$.T "how_to_play"}}</h2>
+      <div class="block-head"><div><span class="label">{{$.T "steps_label"}}</span>
+      <h2 id="play-title">{{$.T "how_to_play"}}</h2></div></div>
       <ol class="steps">
         <li class="card">
           <span class="num">1</span>
@@ -130,8 +146,8 @@
     </section>
 
     <section class="block" id="nouveautes" aria-labelledby="news-title">
-      <span class="label">{{$.T "news_label"}}</span>
-      <h2 id="news-title">{{$.T "nav_news"}}</h2>
+      <div class="block-head"><div><span class="label">{{$.T "news_label"}}</span>
+      <h2 id="news-title">{{$.T "nav_news"}}</h2></div></div>
       <div class="news">
         {{if .News}}
         {{range .News}}
@@ -158,7 +174,18 @@
     </section>
   </main>
 
-  <footer>{{$.T "footer"}}</footer>
+  <footer>
+    <div class="foot">
+      <a href="/" class="top-logo"><img src="/static/admin/logo.svg" alt="" width="22" height="22"><strong>FOREVER</strong></a>
+      <nav aria-label="Footer">
+        <a href="#compte">{{$.T "nav_account"}}</a>
+        <a href="#jouer">{{$.T "nav_play"}}</a>
+        <a href="#nouveautes">{{$.T "nav_news"}}</a>
+        {{if .CopyOpen}}<a href="/characters">{{$.T "nav_characters"}}</a>{{end}}
+      </nav>
+      <p>{{$.T "footer"}}</p>
+    </div>
+  </footer>
 
   <script>
     // background slideshow, and the status pill refreshed every 30 s

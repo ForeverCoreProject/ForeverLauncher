@@ -2,6 +2,7 @@
 <div class="stage"><main class="main wide">
   <header class="page-head"><h1>Copy character</h1><p>Copies one of your live characters to a test realm; the live character stays as it is. Log it out first. Every copy is recorded in Activity.</p></header>
   <section class="card">
+    <h2>Copy to a test realm</h2>
     {{if not .AccountsKnown}}<p class="empty">The database can't be reached.</p>{{else if not .Copyable}}<p class="empty">You have no character on a live realm.</p>{{else}}
     <form method="post" action="/copy" class="console-form">
       <input type="hidden" name="csrf" value="{{esc .Session.CSRF}}">

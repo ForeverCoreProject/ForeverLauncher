@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strings"
 	"text/template"
+	"unicode/utf8"
 
 	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/i18n"
 	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/launchernews"
@@ -24,8 +25,16 @@ import (
 //go:embed templates/index.html.tmpl
 var indexSource string
 
-// escFuncs are the public pages' template functions: esc alone.
-var escFuncs = template.FuncMap{"esc": py.Escape}
+// escFuncs are the public pages' template functions: esc, and initial (a name's first letter, upper case, for esc).
+var escFuncs = template.FuncMap{"esc": py.Escape, "initial": initial}
+
+func initial(name string) string {
+	r, _ := utf8.DecodeRuneInString(name)
+	if r == utf8.RuneError {
+		return ""
+	}
+	return strings.ToUpper(string(r))
+}
 
 var index = template.Must(template.New("index").Funcs(escFuncs).
 	// Jinja drops the template's final newline (keep_trailing_newline is off)
