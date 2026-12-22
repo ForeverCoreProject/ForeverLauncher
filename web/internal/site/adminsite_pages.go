@@ -93,6 +93,7 @@ var adminPages = func() map[string]*template.Template {
 		pageAccounts: {pageAccounts},
 		pageSettings: {pageSettings},
 		pageConsole:  {pageConsole},
+		pageCopy:     {pageCopy},
 	} {
 		t := template.Must(base.Clone())
 		for _, f := range files {
@@ -126,6 +127,7 @@ var adminTabs = []adminTab{
 	{pageAccounts, "/accounts", "Accounts"},
 	{pageReleases, "/releases", "Releases"},
 	{pageSettings, "/settings", "Settings"},
+	{pageCopy, pathCopy, "Copy character"},
 	{pageConsole, "/console", "Console"},
 	{pageActivity, "/activity", "Activity"},
 }
@@ -163,6 +165,7 @@ type adminPage struct {
 	Stages        []*stageInfo
 	Recent        []activityRow
 	Characters    []characterRow
+	Copyable      []copyRow
 	Unknown       []string
 	Banned        []banRow
 	Accounts      []accountRow
