@@ -5,6 +5,7 @@ package site
 
 import (
 	"context"
+	"database/sql"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -49,6 +50,9 @@ var classNames = map[int64]string{
 	9: "Warlock", 10: "Monk", 11: "Druid", 12: "Demon Hunter", 13: "Evoker",
 }
 
+// charactersDBName is whether name can be a characters database's, written into a query between backquotes.
+func charactersDBName(name string) bool { return charactersDB.MatchString(name) }
+
 // testRealm is whether a realm group is a test one (the PTR or the LTR), the only ones a copy writes into.
 func testRealm(group string) bool {
 	return strings.HasSuffix(group, "-ptr") || strings.HasSuffix(group, "-ltr")
@@ -84,7 +88,19 @@ func (a *AdminSite) ownCharacters(
 	ids []int64,
 	guid int64,
 ) ([]copyRow, []int64, error) {
-	if len(ids) == 0 || !charactersDB.MatchString(rl.CharactersDB) {
+	return charactersOf(ctx, a.DB, rl.CharactersDB, rl.Realm, rl.Group+"/"+rl.Name+"/", ids, guid)
+}
+
+// charactersOf is the characters of the given game accounts in one characters database, by name, and each one's
+// game account; each row's Key is keyPrefix and its GUID. guid, when not 0, keeps that one alone.
+func charactersOf(
+	ctx context.Context,
+	db *sql.DB,
+	charactersDB, realm, keyPrefix string,
+	ids []int64,
+	guid int64,
+) ([]copyRow, []int64, error) {
+	if len(ids) == 0 || !charactersDBName(charactersDB) {
 		return nil, nil, nil
 	}
 	marks := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
@@ -92,13 +108,13 @@ func (a *AdminSite) ownCharacters(
 	for _, id := range ids {
 		args = append(args, id)
 	}
-	query := "SELECT guid, name, class, level, online, account FROM `" + rl.CharactersDB +
+	query := "SELECT guid, name, class, level, online, account FROM `" + charactersDB +
 		"`.characters WHERE account IN (" + marks + ")"
 	if guid != 0 {
 		query += " AND guid = ?"
 		args = append(args, guid)
 	}
-	rows, err := a.DB.QueryContext(ctx, query+" ORDER BY name", args...)
+	rows, err := db.QueryContext(ctx, query+" ORDER BY name", args...)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -112,8 +128,8 @@ func (a *AdminSite) ownCharacters(
 			return nil, nil, err
 		}
 		out = append(out, copyRow{
-			Name: columnText(name), Class: classNames[class], Level: level, Online: online != 0, Realm: rl.Realm,
-			Key: rl.Group + "/" + rl.Name + "/" + strconv.FormatInt(g, 10),
+			Name: columnText(name), Class: classNames[class], Level: level, Online: online != 0, Realm: realm,
+			Key: keyPrefix + strconv.FormatInt(g, 10),
 		})
 		accounts = append(accounts, account)
 	}
@@ -168,7 +184,12 @@ func findRealm(all []*realmInfo, group, name string) *realmInfo {
 
 // exportCharacter is the character's dump, from its world server.
 func (a *AdminSite) exportCharacter(ctx context.Context, rl *realmInfo, name string) ([]byte, error) {
-	out, err := a.tell(ctx, rl.Group, rl.Name, "pdump export "+name)
+	return exportDump(func(command string) (string, error) { return a.tell(ctx, rl.Group, rl.Name, command) }, name)
+}
+
+// exportDump is a character's dump, from the world server that tell runs commands on.
+func exportDump(tell func(command string) (string, error), name string) ([]byte, error) {
+	out, err := tell("pdump export " + name)
 	if err != nil {
 		return nil, err
 	}
@@ -185,8 +206,12 @@ func (a *AdminSite) exportCharacter(ctx context.Context, rl *realmInfo, name str
 
 // importCharacter loads a dump into a game account on a test realm's world server.
 func (a *AdminSite) importCharacter(ctx context.Context, rl *realmInfo, dump []byte, account int64) (string, error) {
-	return a.tell(ctx, rl.Group, rl.Name,
-		"pdump import "+base64.StdEncoding.EncodeToString(dump)+" "+strconv.FormatInt(account, 10))
+	return a.tell(ctx, rl.Group, rl.Name, importCommand(dump, account))
+}
+
+// importCommand is the console command that loads dump into a game account.
+func importCommand(dump []byte, account int64) string {
+	return "pdump import " + base64.StdEncoding.EncodeToString(dump) + " " + strconv.FormatInt(account, 10)
 }
 
 func (a *AdminSite) copyCharacter(w http.ResponseWriter, r *http.Request, _ []string) {

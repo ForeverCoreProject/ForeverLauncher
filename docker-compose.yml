@@ -35,6 +35,10 @@ services:
       # the launcher's Addons tab (README: "The Addons tab")
       WOWUP_HUB: ${WOWUP_HUB:-1}
       CURSEFORGE_API_KEY: ${CURSEFORGE_API_KEY:-}
+      # the players' Copy character page (/characters); off while either list is empty
+      CHARACTER_COPY_FROM: ${CHARACTER_COPY_FROM:-}
+      CHARACTER_COPY_TO: ${CHARACTER_COPY_TO:-}
+      BNET_REST_URL: ${BNET_REST_URL:-https://bnetserver:8081/bnetserver}
     expose:
       - "8000"
     # local access only (the public domain goes through the reverse proxy)
