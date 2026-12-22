@@ -63,7 +63,7 @@ jobs:
     if: needs.release-please.outputs.release_created == 'true'
     permissions:
       contents: read
-      id-token: write
+      packages: write
     uses: ./.github/workflows/web-image.yml
     with:
       tag: ${{ needs.release-please.outputs.tag_name }}
