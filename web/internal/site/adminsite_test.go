@@ -25,11 +25,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/blairham/ForeverLauncher/web/internal/config"
-	"github.com/blairham/ForeverLauncher/web/internal/fakehttp"
-	"github.com/blairham/ForeverLauncher/web/internal/fakesql"
-	"github.com/blairham/ForeverLauncher/web/internal/pyjson"
-	"github.com/blairham/ForeverLauncher/web/internal/pyyaml"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/config"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/fakehttp"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/fakesql"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/pyjson"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/pyyaml"
 )
 
 // The admin page's tests, ported from web/tests/test_admin_site.py. Nothing reaches the network or a real database:

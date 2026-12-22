@@ -8,7 +8,7 @@ import (
 	"errors"
 	"net/url"
 
-	"github.com/blairham/ForeverLauncher/web/internal/pyjson"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/pyjson"
 )
 
 // What the admin page (package site's admin site, web/app/admin_site.py) uses of admin.py and settings.py: the

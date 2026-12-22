@@ -14,10 +14,10 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/blairham/ForeverLauncher/web/internal/accounts"
-	"github.com/blairham/ForeverLauncher/web/internal/adminapi"
-	"github.com/blairham/ForeverLauncher/web/internal/py"
-	"github.com/blairham/ForeverLauncher/web/internal/pyjson"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/accounts"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/adminapi"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/py"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/pyjson"
 )
 
 // table is the admin page's routes, in FastAPI's order.

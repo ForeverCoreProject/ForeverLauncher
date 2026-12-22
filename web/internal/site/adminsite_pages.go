@@ -15,9 +15,9 @@ import (
 	"strings"
 	"text/template"
 
-	"github.com/blairham/ForeverLauncher/web/internal/accounts"
-	"github.com/blairham/ForeverLauncher/web/internal/py"
-	"github.com/blairham/ForeverLauncher/web/internal/pyjson"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/accounts"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/py"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/pyjson"
 )
 
 // The admin page's templates are web/app/templates/admin's, one for one, in text/template: as on the public page,

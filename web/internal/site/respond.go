@@ -20,9 +20,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/blairham/ForeverLauncher/web/internal/closer"
-	"github.com/blairham/ForeverLauncher/web/internal/py"
-	"github.com/blairham/ForeverLauncher/web/internal/pyjson"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/closer"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/py"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/pyjson"
 )
 
 // The responses below are written byte for byte as Starlette wrote them, so clients (the launcher, the game, the

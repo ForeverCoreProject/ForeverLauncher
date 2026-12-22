@@ -20,9 +20,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/blairham/ForeverLauncher/web/internal/fakehttp"
-	"github.com/blairham/ForeverLauncher/web/internal/gallery"
-	"github.com/blairham/ForeverLauncher/web/internal/pyjson"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/fakehttp"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/gallery"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/pyjson"
 )
 
 // test_community.py, against a stand-in GitHub shaped like the real one: releases/latest with assets carrying a

@@ -10,7 +10,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/blairham/ForeverLauncher/web/internal/closer"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/closer"
 )
 
 // healthURL is the website's own /healthz, from inside its container.

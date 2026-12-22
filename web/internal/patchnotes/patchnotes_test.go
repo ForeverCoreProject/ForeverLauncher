@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/blairham/ForeverLauncher/web/internal/fakehttp"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/fakehttp"
 )
 
 // test_patchnotes.py, against a stand-in GitHub serving /repos/<repo>/releases.
@@ -210,8 +210,8 @@ func TestLongNotesAreCut(t *testing.T) {
 
 // test_validators.py: the allowlist refuses a trailing newline.
 func TestRepoRefusesATrailingNewline(t *testing.T) {
-	if !Repo.MatchString("blairham/ForeverCore") || Repo.MatchString("blairham/ForeverCore\n") ||
-		Repo.MatchString("blairham/ForeverCore\r\n") {
+	if !Repo.MatchString("ForeverCoreProject/ForeverCore") || Repo.MatchString("ForeverCoreProject/ForeverCore\n") ||
+		Repo.MatchString("ForeverCoreProject/ForeverCore\r\n") {
 		t.Error("Repo")
 	}
 }

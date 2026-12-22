@@ -23,9 +23,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/blairham/ForeverLauncher/web/internal/closer"
-	"github.com/blairham/ForeverLauncher/web/internal/config"
-	"github.com/blairham/ForeverLauncher/web/internal/pyjson"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/closer"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/config"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/pyjson"
 )
 
 // AdminLevel is the security level of an administrator.

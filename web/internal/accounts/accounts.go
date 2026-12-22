@@ -15,8 +15,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/blairham/ForeverLauncher/web/internal/closer"
-	"github.com/blairham/ForeverLauncher/web/internal/pyjson"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/closer"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/pyjson"
 )
 
 const (

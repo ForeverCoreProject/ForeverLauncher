@@ -10,10 +10,10 @@ import (
 	"net/http"
 	"sync"
 
-	"github.com/blairham/ForeverLauncher/web/internal/accounts"
-	"github.com/blairham/ForeverLauncher/web/internal/logsafe"
-	"github.com/blairham/ForeverLauncher/web/internal/py"
-	"github.com/blairham/ForeverLauncher/web/internal/pyjson"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/accounts"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/logsafe"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/py"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/pyjson"
 )
 
 // Find accounts and set their security levels, on every realm or on one. Reading is SQL on the auth database

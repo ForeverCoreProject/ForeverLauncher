@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/blairham/ForeverLauncher/web/internal/fakesql"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/fakesql"
 )
 
 // test_accounts.py's data tests; its route tests belong with the admin API's port.

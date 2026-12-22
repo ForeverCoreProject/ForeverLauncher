@@ -12,9 +12,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/blairham/ForeverLauncher/web/internal/config"
-	"github.com/blairham/ForeverLauncher/web/internal/i18n"
-	"github.com/blairham/ForeverLauncher/web/internal/soap"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/config"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/i18n"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/soap"
 )
 
 // test_register.py: the player names the account (its BattleTag) along with the e-mail and password. The worldserver

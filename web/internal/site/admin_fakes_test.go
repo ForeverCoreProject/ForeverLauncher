@@ -21,10 +21,10 @@ import (
 
 	"github.com/go-sql-driver/mysql"
 
-	"github.com/blairham/ForeverLauncher/web/internal/config"
-	"github.com/blairham/ForeverLauncher/web/internal/fakehttp"
-	"github.com/blairham/ForeverLauncher/web/internal/fakesql"
-	"github.com/blairham/ForeverLauncher/web/internal/soap"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/config"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/fakehttp"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/fakesql"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/soap"
 )
 
 // The admin API's tests, ported from web/tests/test_admin.py, test_accounts.py, test_settings.py and

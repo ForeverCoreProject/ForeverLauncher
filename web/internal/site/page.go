@@ -11,9 +11,9 @@ import (
 	"strings"
 	"text/template"
 
-	"github.com/blairham/ForeverLauncher/web/internal/i18n"
-	"github.com/blairham/ForeverLauncher/web/internal/launchernews"
-	"github.com/blairham/ForeverLauncher/web/internal/py"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/i18n"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/launchernews"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/py"
 )
 
 // The page is text/template, not html/template, and every value is escaped by hand with esc (markupsafe's escape).

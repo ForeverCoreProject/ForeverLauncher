@@ -11,7 +11,7 @@ import (
 
 	xhtml "golang.org/x/net/html"
 
-	"github.com/blairham/ForeverLauncher/web/internal/py"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/py"
 )
 
 var (

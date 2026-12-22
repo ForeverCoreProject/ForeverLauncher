@@ -17,7 +17,7 @@ import (
 	"testing"
 	"text/template/parse"
 
-	"github.com/blairham/ForeverLauncher/web/internal/config"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/config"
 )
 
 // testSite is the website with every outside call faked: no database, no worldserver, no network.

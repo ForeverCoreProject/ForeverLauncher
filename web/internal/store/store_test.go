@@ -15,7 +15,7 @@ import (
 
 	"github.com/go-sql-driver/mysql"
 
-	"github.com/blairham/ForeverLauncher/web/internal/fakesql"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/fakesql"
 )
 
 // test_status.py's database half: the player count on the home page and at /api/status. A database that cannot be

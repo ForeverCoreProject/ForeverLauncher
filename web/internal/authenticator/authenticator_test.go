@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/blairham/ForeverLauncher/web/internal/fakesql"
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/fakesql"
 )
 
 // account is one row of the SELECT: id, has an authenticator, highest level on every realm.
