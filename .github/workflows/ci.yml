@@ -59,11 +59,16 @@ jobs:
           SITE_DOMAIN=play.example.com docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.traefik.yml config -q
 
   launcher:
-    name: Launcher tests (${{ matrix.os }})
+    name: Launcher tests (${{ matrix.check || matrix.os }})
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, macos-latest, windows-latest]
+        # macos-15, not macos-latest: macos-latest is now the macOS 26 image, whose arm64 runners were short enough
+        # that jobs never got one. The check keeps its old name, which main's ruleset requires.
+        os: [ubuntu-22.04, macos-15, windows-latest]
+        include:
+          - os: macos-15
+            check: macos-latest
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
