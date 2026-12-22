@@ -179,7 +179,7 @@ func (s *Site) playerFailed(ip, why string) {
 	s.mu.Lock()
 	s.players.failures[ip] = append(s.players.failures[ip], s.Now())
 	s.mu.Unlock()
-	slog.Info("player sign-in refused", "reason", why, "ip", logsafe.Clean(ip))
+	slog.Info("player sign-in refused", "reason", why)
 }
 
 // secure is whether the page's cookies are Secure: when the visitor's request was HTTPS, here or at a proxy in front.
