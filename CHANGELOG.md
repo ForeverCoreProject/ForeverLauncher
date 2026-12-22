@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.1.0](https://github.com/ForeverCoreProject/ForeverLauncher/compare/v2.0.0...v2.1.0) (2026-12-22)
+
+
+### Added
+
+* **admin:** copy a live character to the PTR or the LTR ([#79](https://github.com/ForeverCoreProject/ForeverLauncher/issues/79)) ([57ef87d](https://github.com/ForeverCoreProject/ForeverLauncher/commit/57ef87d874fb5868214b7714b0d2b1d68401f965))
+* **web:** players copy a live character to the PTR ([#81](https://github.com/ForeverCoreProject/ForeverLauncher/issues/81)) ([8cd1194](https://github.com/ForeverCoreProject/ForeverLauncher/commit/8cd1194edc384d5f876509a8183050e14ffbf898))
+
 ## [2.0.0](https://github.com/blairham/ForeverLauncher/compare/v1.15.0...v2.0.0) (2026-12-21)
 
 
