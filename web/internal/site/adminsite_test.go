@@ -93,6 +93,7 @@ type adminWorld struct {
 	bnetLog    []string
 	banned     []banEntry
 	finds      [][]driver.Value
+	copyChars  map[string][][]driver.Value
 	tokens     int
 	mu         sync.Mutex
 }
@@ -329,6 +330,14 @@ func (w *adminWorld) answer(query string, args []driver.Value) fakesql.Answer {
 			return fakesql.Answer{Err: w.playersDB}
 		}
 		return rows(1, []driver.Value{int64(len(w.players[db]) + 3)})
+	case strings.HasPrefix(query, "SELECT guid, name, class, level, online, account FROM `"):
+		var out [][]driver.Value
+		for _, row := range w.copyChars[db] {
+			if !strings.Contains(query, "guid = ?") || row[0] == args[len(args)-1] {
+				out = append(out, row)
+			}
+		}
+		return rows(6, out...)
 	case strings.HasPrefix(query, "SELECT c.name FROM `"):
 		var out [][]driver.Value
 		for _, p := range w.players[db] {
