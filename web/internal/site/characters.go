@@ -59,10 +59,10 @@ var charactersPage = template.Must(template.New("characters").Funcs(escFuncs).
 type copyRealm struct{ Name, SOAP, Characters string }
 
 // parseCopyRealms is a list of realms, "name,soap URL,characters database" each, separated by ";" (a plain YAML
-// value, which a JSON list is not once a deployment's settings are filled in). "" or "-" is none. An entry without a
+// value, which a JSON list is not once a deployment's settings are filled in). "" or "none" is none. An entry without a
 // name, a SOAP URL or a valid characters database is an error, so a typo shows at start rather than as an empty list.
 func parseCopyRealms(key, text string) ([]copyRealm, error) {
-	if text == "" || text == "-" {
+	if text == "" || text == "none" {
 		return nil, nil
 	}
 	var out []copyRealm

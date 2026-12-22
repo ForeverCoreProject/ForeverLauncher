@@ -409,7 +409,7 @@ func TestCopyRealmsAreParsed(t *testing.T) {
 		got[1].Name != "PTR" {
 		t.Errorf("%v %v", got, err)
 	}
-	for _, none := range []string{"", "-"} {
+	for _, none := range []string{"", "none"} {
 		if got, err := parseCopyRealms("K", none); err != nil || got != nil {
 			t.Errorf("%q: %v %v", none, got, err)
 		}
