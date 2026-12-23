@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.2.0](https://github.com/ForeverCoreProject/ForeverLauncher/compare/v2.1.0...v2.2.0) (2026-12-22)
+
+
+### Added
+
+* **web:** an account-site look for every page ([#82](https://github.com/ForeverCoreProject/ForeverLauncher/issues/82)) ([e9f48a5](https://github.com/ForeverCoreProject/ForeverLauncher/commit/e9f48a5a56ffd8dff7eac21ded12389010cd73b5))
+
 ## [2.1.0](https://github.com/ForeverCoreProject/ForeverLauncher/compare/v2.0.0...v2.1.0) (2026-12-22)
 
 
