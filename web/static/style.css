@@ -143,7 +143,14 @@ code { background: var(--field); border: 1px solid var(--line); padding: 1px 6px
 .acct-item { display: flex; align-items: center; gap: 14px; padding: 10px 4px; color: #d6d9df; font-size: 15px; border-radius: var(--radius); }
 .acct-item:hover { color: #fff; background: rgba(255, 255, 255, 0.05); }
 .acct-item .ico { color: var(--muted); width: 22px; height: 22px; }
-.acct-create { padding: 16px 24px; background: var(--panel); border-top: 1px solid var(--line); border-radius: 0; }
+.acct-band { display: block; margin: 0; background: #22252d; border-top: 1px solid var(--line); }
+a.acct-band, .acct-band .acct-item { padding: 18px 24px; border-radius: 0; }
+.acct-band .acct-item { width: 100%; }
+button.acct-item { font: inherit; font-size: 15px; background: none; border: 0; cursor: pointer; text-align: left; }
+.acct-who { margin: 2px 4px 14px; font-size: 19px; font-weight: 700; line-height: 1.3; }
+.acct-who strong { color: var(--link); }
+.acct-who span { margin-left: 4px; color: var(--dim); }
+.acct-who small { display: block; margin-top: 6px; font-size: 14px; font-weight: 400; color: var(--muted); }
 
 /* ------------------------------------------------------------------ the log-in page: no bar, one column */
 .login-page { background: var(--bg-2); }
@@ -159,6 +166,11 @@ code { background: var(--field); border: 1px solid var(--line); padding: 1px 6px
 .login-or { display: flex; align-items: center; gap: 16px; margin: 30px 0; color: var(--muted); font-size: 0.8rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; }
 .login-or::before, .login-or::after { content: ""; flex: 1; height: 1px; background: var(--line-2); }
 .login-create { width: 100%; }
+.account .switch { width: 100%; }
+.account .pane > .muted { margin: 0 0 22px; font-size: 0.92rem; text-align: center; }
+#account-card { padding-top: 30px; }
+.account .login-or { margin: 24px 0; }
+.account[data-mode="signin"] .pane-signup, .account[data-mode="signup"] .pane-signin { display: none; }
 .login-note { max-width: 440px; margin: 40px 0 18px; text-align: center; font-size: 0.85rem; color: var(--dim); }
 .login-note strong { color: var(--muted); letter-spacing: 0.12em; }
 
@@ -317,3 +329,39 @@ footer .foot p { margin: 0 0 0 auto; }
   .topbar { gap: 12px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } html { scroll-behavior: auto; } }
+
+/* the home page without the account card: the pitch alone */
+.hero.solo { grid-template-columns: minmax(0, 1fr); }
+.hero.solo .pitch { max-width: 720px; }
+a.acct-band { display: flex; }
+/* the log-in page's two sides */
+.login-box[data-mode="signin"] .pane-signup, .login-box[data-mode="signup"] .pane-signin { display: none; }
+.login-box .hint { margin-top: 4px; }
+.login-box .success { display: grid; gap: 14px; text-align: center; }
+.login-box .success .btn { width: 100%; }
+/* Create an account: a wide panel, one step at a time (the title and why on the left, the fields on the right) */
+.login-box[data-mode="signup"] { width: min(1000px, 100%); }
+.signup { display: block; padding: 44px 56px 40px; background: var(--panel); border: 1px solid var(--line-2); border-radius: 8px; }
+.signup .step { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px 72px; align-items: start; min-height: 230px; }
+.signup.stepped .step:not(.on) { display: none; }
+.signup:not(.stepped) .step + .step { margin-top: 36px; padding-top: 36px; border-top: 1px solid var(--line); }
+.signup .step-intro h1 { margin: 0 0 14px; font-size: 2.3rem; font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; text-align: left; }
+.signup .step-intro p { margin: 0 0 14px; color: #d6d9df; font-size: 1.02rem; line-height: 1.6; }
+.signup .step-fields { display: grid; gap: 22px; }
+.signup label { font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.signup label .field-hint { text-transform: none; letter-spacing: 0; }
+.step-actions { display: flex; align-items: center; gap: 28px; margin-top: 28px; }
+.step-actions .dots { display: flex; gap: 10px; margin-right: auto; }
+.step-actions .dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--line-2); }
+.step-actions .dots i.on { width: 12px; height: 12px; background: var(--blue); }
+.signup:not(.stepped) .dots { visibility: hidden; }
+.step-actions .link { font-size: 1.05rem; font-weight: 600; }
+.step-actions .btn { min-width: 170px; min-height: 52px; font-size: 1.05rem; }
+@media (max-width: 760px) {
+  .signup { padding: 28px 22px; }
+  .signup .step { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+  .signup .step-intro h1 { font-size: 1.8rem; }
+  .step-actions { flex-wrap: wrap; gap: 16px; }
+  .step-actions .btn { flex: 1; }
+}
+.login-langs { margin-top: 28px; }

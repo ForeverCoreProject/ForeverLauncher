@@ -43,6 +43,10 @@ const (
 
 	// the page's steps
 	stepSignIn = "sign-in"
+	// stepSignUp is the page on its Create an account side, and sign-up's answers
+	stepSignUp = "sign-up"
+	// whyExpired is /characters?why=, after a session or a pending log-in ran out
+	whyExpired = "expired"
 	stepCode   = fieldCode
 	stepCopy   = "copy"
 	// bnetserver's login state that asks for the authenticator's code
@@ -52,8 +56,8 @@ const (
 //go:embed templates/characters.html.tmpl
 var charactersSource string
 
-var charactersPage = template.Must(template.New("characters").Funcs(escFuncs).
-	Parse(strings.TrimSuffix(charactersSource, "\n")))
+var charactersPage = template.Must(template.Must(template.New("characters").Funcs(escFuncs).
+	Parse(strings.TrimSuffix(charactersSource, "\n"))).Parse(accountMenuSource))
 
 // copyRealm is a realm of CHARACTER_COPY_FROM or CHARACTER_COPY_TO.
 type copyRealm struct{ Name, SOAP, Characters string }
@@ -86,7 +90,9 @@ type playerSession struct {
 	flash   *playerFlash
 	email   string
 	csrf    string
-	bnetID  int64
+	// battleTag is the account's "Name#1234", looked up at sign-in; "" without one
+	battleTag string
+	bnetID    int64
 }
 
 // playerFlash is what the last action did, shown once: a text key, its {name} and {realm}, and whether it went well.
@@ -127,6 +133,24 @@ type charactersView struct {
 	Targets    []copyOption
 	Open       bool
 	Known      bool
+	Menu       *accountMenu
+	// the Create an account side: the form's values after a refusal, or the account made
+	FormEmail, FormBattletag               string
+	Created, CreatedTag, TagError, TagName string
+	// SignupStep is the Create an account step the page opens on: 1 (e-mail), 2 (account name) or 3 (password),
+	// the one a refusal is about
+	SignupStep string
+}
+
+// signupStepOf is the Create an account step that a refusal's text key is about.
+func signupStepOf(errKey string) string {
+	switch errKey {
+	case "err_battletag":
+		return "2"
+	case "err_password", "err_mismatch":
+		return "3"
+	}
+	return "1"
 }
 
 // T is a text of the page's language, as HTML.
@@ -189,8 +213,8 @@ func secure(r *http.Request) bool {
 }
 
 func setPlayerCookie(w http.ResponseWriter, r *http.Request, name, value string, maxAge time.Duration) {
-	c := fmt.Sprintf("%s=%s; HttpOnly; Max-Age=%d; Path=%s; SameSite=strict", name, value, int64(maxAge.Seconds()),
-		pathCharacters)
+	// Path=/: the home page's Account menu shows who is signed in
+	c := fmt.Sprintf("%s=%s; HttpOnly; Max-Age=%d; Path=/; SameSite=strict", name, value, int64(maxAge.Seconds()))
 	if secure(r) {
 		c += "; Secure"
 	}
@@ -198,6 +222,8 @@ func setPlayerCookie(w http.ResponseWriter, r *http.Request, name, value string,
 }
 
 func clearPlayerCookie(w http.ResponseWriter, name string) {
+	w.Header().Add("Set-Cookie", name+`=""; Max-Age=0; Path=/; SameSite=strict`)
+	// and the cookie of before Path=/, if the browser still has it
 	w.Header().Add("Set-Cookie", name+`=""; Max-Age=0; Path=`+pathCharacters+"; SameSite=strict")
 }
 
@@ -206,6 +232,11 @@ func (s *Site) characters(w http.ResponseWriter, r *http.Request, code int, v *c
 	q := query(r)
 	v.Lang = i18n.PickLanguage(q["lang"], cookie(r, "lang"), r.Header.Get("Accept-Language"))
 	v.Languages, v.ServerName, v.Asset, v.Open = i18n.Languages, s.cfg.ServerName, s.assetVersion, s.copyOpen()
+	v.SignupStep = signupStepOf(v.Error)
+	v.Menu = s.menuOf(v.Lang, nil)
+	if v.Step == stepCopy {
+		v.Menu = s.menuOf(v.Lang, s.playerSessionOf(r))
+	}
 	var out bytes.Buffer
 	if err := charactersPage.Execute(&out, v); err != nil {
 		s.fail(w, "characters", err)
@@ -220,9 +251,13 @@ func (s *Site) characters(w http.ResponseWriter, r *http.Request, code int, v *c
 func (s *Site) charactersGet(w http.ResponseWriter, r *http.Request, _ []string) {
 	found := s.playerSessionOf(r)
 	if found == nil {
+		// logging in is the home page's account card; this page shows only why a session ended
 		v := &charactersView{Step: stepSignIn}
-		if why := query(r)["why"]; why == "expired" {
+		switch q := query(r); {
+		case q["why"] == whyExpired:
 			v.Error = "chars_err_expired"
+		case q["create"] != "":
+			v.Step = stepSignUp
 		}
 		s.characters(w, r, http.StatusOK, v)
 		return
@@ -329,7 +364,7 @@ func (s *Site) playerSignInCode(w http.ResponseWriter, r *http.Request, _ []stri
 		s.mu.Lock()
 		delete(s.players.pending, pid)
 		s.mu.Unlock()
-		seeOther(w, pathCharacters+"?why=expired")
+		seeOther(w, pathCharacters+"?why="+whyExpired)
 		return
 	}
 	code := notDigit.ReplaceAllString(f[fieldCode], "")
@@ -361,7 +396,7 @@ func (s *Site) playerSignInCode(w http.ResponseWriter, r *http.Request, _ []stri
 		s.mu.Lock()
 		delete(s.players.pending, pid)
 		s.mu.Unlock()
-		seeOther(w, pathCharacters+"?why=expired")
+		seeOther(w, pathCharacters+"?why="+whyExpired)
 		return
 	}
 	s.mu.Lock()
@@ -384,9 +419,20 @@ func (s *Site) startPlayerSession(w http.ResponseWriter, r *http.Request, ticket
 		s.characters(w, r, http.StatusServiceUnavailable, &charactersView{Step: stepSignIn, Error: "chars_err_db"})
 		return
 	}
+	tag, err := s.Admin.BattleTag(r.Context(), id)
+	if err != nil {
+		slog.Warn("player sign-in: no BattleTag", "error", adminapi.ErrorName(err))
+	}
 	sid, now := s.NewToken(), s.Now()
 	s.mu.Lock()
-	s.players.sessions[sid] = &playerSession{bnetID: id, email: email, csrf: s.NewToken(), created: now, seen: now}
+	s.players.sessions[sid] = &playerSession{
+		bnetID:    id,
+		email:     email,
+		battleTag: tag,
+		csrf:      s.NewToken(),
+		created:   now,
+		seen:      now,
+	}
 	s.mu.Unlock()
 	setPlayerCookie(w, r, playerCookie, sid, playerSessionAge)
 	seeOther(w, pathCharacters)
@@ -430,7 +476,7 @@ func (s *Site) playerCopy(w http.ResponseWriter, r *http.Request, _ []string) {
 	f := form(r)
 	found := s.actingPlayer(r, f["csrf"])
 	if found == nil {
-		seeOther(w, pathCharacters+"?why=expired")
+		seeOther(w, pathCharacters+"?why="+whyExpired)
 		return
 	}
 	src, guid, ok := parseCopyKey(f["character"], len(s.copyFrom))

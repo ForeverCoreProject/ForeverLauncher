@@ -163,7 +163,7 @@ func TestTheNameErrorIsInEveryLanguage(t *testing.T) {
 }
 
 func TestTheFormAsksForTheNameWithTheServersRule(t *testing.T) {
-	page := testSite(t).get("/?lang=en", nil).body
+	page := testSite(t).get("/characters?lang=en&create=1", nil).body
 	if !strings.Contains(page, `name="battletag" required minlength="2" maxlength="12"`) ||
 		!strings.Contains(page, `pattern="[A-Za-z][A-Za-z0-9]{1,11}"`) {
 		t.Error("the form's rule")
@@ -305,6 +305,26 @@ func TestTheServersRefusalsAreThePages(t *testing.T) {
 		}
 		if !strings.Contains(r.body, `value="player@example.com"`) {
 			t.Error("the form keeps the e-mail")
+		}
+	}
+}
+
+func TestARefusalOpensTheFormOnItsStep(t *testing.T) {
+	s := testSite(t)
+	for _, c := range []struct {
+		step string
+		over []string
+	}{
+		{over: []string{"email", "not-an-address"}, step: "1"},
+		{over: []string{"battletag", "1abc"}, step: "2"},
+		{over: []string{"confirm", "something-else"}, step: "3"},
+	} {
+		r := s.post("/register", signupForm(c.over...), map[string]string{"Accept-Language": "en"})
+		if !strings.Contains(
+			r.body,
+			`<form class="signup" method="post" action="/register" autocomplete="on" data-step="`+c.step+`">`,
+		) {
+			t.Errorf("%v: not on step %s", c.over, c.step)
 		}
 	}
 }

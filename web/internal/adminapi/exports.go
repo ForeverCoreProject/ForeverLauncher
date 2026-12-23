@@ -32,6 +32,11 @@ func (a *API) GameAccounts(ctx context.Context, bnetID int64) ([]*pyjson.Object,
 	return a.gameAccounts(ctx, bnetID)
 }
 
+// BattleTag is the Battle.net account's BattleTag ("Name#1234"), or "" when it has none.
+func (a *API) BattleTag(ctx context.Context, bnetID int64) (string, error) {
+	return a.battleTag(ctx, bnetID)
+}
+
 // WorkloadReady is admin.workload_ready.
 func WorkloadReady(kind string, workload any) bool { return workloadReady(kind, workload) }
 

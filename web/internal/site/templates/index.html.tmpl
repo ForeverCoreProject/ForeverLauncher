@@ -15,7 +15,7 @@
   <header class="topbar">
     <a href="/" class="top-logo"><img src="/static/admin/logo.svg" alt="" width="30" height="30"><span><strong>FOREVER</strong><small>WoW 1.60 private server</small></span></a>
     <nav>
-      <a href="#compte">{{$.T "nav_account"}}</a>
+      <a href="/characters">{{$.T "nav_account"}}</a>
       <a href="#jouer">{{$.T "nav_play"}}</a>
       <a href="#nouveautes">{{$.T "nav_news"}}</a>
       {{if .CopyOpen}}<a href="/characters">{{$.T "nav_characters"}}</a>{{end}}
@@ -32,17 +32,7 @@
         {{else}}{{$.T "status_offline"}}{{end}}
       </span>
     </div>
-    <details class="acct">
-      <summary><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="10" r="3.2"/><path d="M5.8 18.6c1.4-2.3 3.6-3.4 6.2-3.4s4.8 1.1 6.2 3.4"/></svg><span>{{$.T "nav_account"}}</span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></summary>
-      <div class="acct-menu">
-        <div class="acct-top">
-          {{if .CopyOpen}}<a class="btn primary big" href="/characters">{{$.T "chars_sign_in_button"}}</a>{{end}}
-          {{if .CopyOpen}}<a class="acct-item" href="/characters"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="7" width="11" height="13" rx="1.5"/><path d="M8.5 7V5.5A1.5 1.5 0 0 1 10 4h8.5A1.5 1.5 0 0 1 20 5.5v10a1.5 1.5 0 0 1-1.5 1.5h-4"/></svg>{{$.T "nav_characters"}}</a>{{end}}
-          <a class="acct-item" href="#jouer"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14"/></svg>{{$.T "download_launcher"}}</a>
-        </div>
-        {{if not .Created}}<a class="acct-item acct-create" href="#compte"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15.5 5.5 3 3L9 18H6v-3l9.5-9.5Z"/></svg>{{$.T "signup_title"}}</a>{{end}}
-      </div>
-    </details>
+    {{template "account-menu" .Menu}}
     </div>
   </header>
 
@@ -54,7 +44,7 @@
       <div class="bg scene-3"></div>
       <div class="shade"></div>
     </div>
-    <section class="hero" id="compte">
+    <section class="hero solo" id="compte">
       <div class="pitch">
         <span class="label">{{$.T "pitch_label"}}</span>
         <h1>{{$.T "pitch_title" "server" .ServerName}}</h1>
@@ -65,48 +55,6 @@
         </div>
       </div>
 
-      <div class="card account" aria-labelledby="signup-title">
-        {{if .Created}}
-          <div class="success">
-            <div class="check" aria-hidden="true">✓</div>
-            <h2 id="signup-title">{{$.T "created_title"}}</h2>
-            <p>{{$.T "created_text" "email" .Created}}</p>
-            {{if .CreatedTag}}<p>{{$.T "created_tag" "tag" .CreatedTag}}</p>{{end}}
-            {{if .TagError}}<p class="alert" role="alert">{{$.T .TagError "name" .TagName}}</p>{{end}}
-            <a class="btn primary" href="#jouer">{{$.T "download_launcher"}}</a>
-            <a class="link" href="/">{{$.T "another_account"}}</a>
-          </div>
-        {{else}}
-          <div class="account-mark"><img src="/static/admin/logo.svg" alt="" width="52" height="52"></div>
-          <h2 id="signup-title">{{$.T "signup_title"}}</h2>
-          <p class="muted">{{$.T "signup_hint"}}</p>
-          {{if .Error}}<p class="alert" role="alert">{{$.T .Error}}</p>{{end}}
-          <form method="post" action="/register" autocomplete="on">
-            <label>{{$.T "email"}}
-              <input type="email" name="email" required maxlength="320" autocomplete="email"
-                     value="{{esc .FormEmail}}" placeholder="{{$.T "email_placeholder"}}">
-            </label>
-            <label>{{$.T "battletag"}}
-              <input type="text" name="battletag" required minlength="2" maxlength="12"
-                     pattern="[A-Za-z][A-Za-z0-9]{1,11}" autocomplete="nickname" spellcheck="false"
-                     value="{{esc .FormBattletag}}" placeholder="{{$.T "battletag_placeholder"}}"
-                     title="{{$.T "battletag_rule"}}">
-              <small class="field-hint">{{$.T "battletag_hint"}}</small>
-            </label>
-            <label>{{$.T "password"}}
-              <input type="password" name="password" required minlength="8" maxlength="64"
-                     pattern="[\x21-\x7E]{8,64}" autocomplete="new-password"
-                     title="{{$.T "password_rule"}}">
-            </label>
-            <label>{{$.T "confirm"}}
-              <input type="password" name="confirm" required minlength="8" maxlength="64" autocomplete="new-password">
-            </label>
-            <label class="hp" aria-hidden="true">Site web <input type="text" name="website" tabindex="-1" autocomplete="off"></label>
-            <button class="btn primary big" type="submit">{{$.T "signup_button"}}</button>
-            <p class="hint">{{$.T "signup_note"}}</p>
-          </form>
-        {{end}}
-      </div>
     </section>
     </div>
 
@@ -178,7 +126,7 @@
     <div class="foot">
       <a href="/" class="top-logo"><img src="/static/admin/logo.svg" alt="" width="22" height="22"><strong>FOREVER</strong></a>
       <nav aria-label="Footer">
-        <a href="#compte">{{$.T "nav_account"}}</a>
+        <a href="/characters">{{$.T "nav_account"}}</a>
         <a href="#jouer">{{$.T "nav_play"}}</a>
         <a href="#nouveautes">{{$.T "nav_news"}}</a>
         {{if .CopyOpen}}<a href="/characters">{{$.T "nav_characters"}}</a>{{end}}
@@ -188,6 +136,7 @@
   </footer>
 
   <script>
+
     // background slideshow, and the status pill refreshed every 30 s
     (function () {
       const T = {{.JSTexts}};

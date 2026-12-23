@@ -91,6 +91,11 @@ func (w *playerWorld) answer(query string, args []driver.Value) fakesql.Answer {
 			return rows(2, []driver.Value{int64(6), "GUARDED@EXAMPLE.COM"})
 		}
 		return rows(2)
+	case strings.HasPrefix(query, "SELECT battle_tag FROM auth.battlenet_accounts"):
+		if args[0] == int64(5) {
+			return rows(1, []driver.Value{"Thrall#1234"})
+		}
+		return rows(1, []driver.Value{nil})
 	case strings.HasPrefix(query, "SELECT a.id, a.username, COALESCE(MAX(aa.SecurityLevel), 0) FROM auth.account a"):
 		bnet, _ := args[0].(int64)
 		return rows(3, []driver.Value{bnet + 7, "1#1", int64(0)})
@@ -171,7 +176,9 @@ func (w *playerWorld) send(method, target string, data url.Values) answer {
 		}
 	}
 	if a.code == http.StatusSeeOther {
-		return w.send(http.MethodGet, a.header.Get("Location"), nil)
+		// a browser keeps the #fragment to itself
+		location, _, _ := strings.Cut(a.header.Get("Location"), "#")
+		return w.send(http.MethodGet, location, nil)
 	}
 	return a
 }
@@ -206,15 +213,58 @@ func (w *playerWorld) sent() []soapCall {
 	return append([]soapCall(nil), w.soap...)
 }
 
-func TestTheCharactersPageIsClosedWithoutRealms(t *testing.T) {
+func TestWithoutRealmsAPlayerStillLogsInButCopiesNothing(t *testing.T) {
 	w := newPlayerWorld(t, false)
-	r := w.send(http.MethodGet, "/characters?lang=en", nil)
-	if r.code != http.StatusOK || !strings.Contains(r.body, "Copying characters is closed right now.") ||
-		strings.Contains(r.body, `action="/characters/sign-in"`) {
-		t.Errorf("code %d body %s", r.code, r.body)
+	if home := w.send(
+		http.MethodGet,
+		"/?lang=en",
+		nil,
+	).body; !strings.Contains(
+		home,
+		`<a class="btn primary big" href="/characters">Log in</a>`,
+	) ||
+		strings.Contains(home, "Copy to PTR") {
+		t.Error("the home page's Account menu does not offer to log in, or offers copying, which is off")
 	}
-	if strings.Contains(w.s.get("/?lang=en", nil).body, `href="/characters"`) {
-		t.Error("the home page links to a closed page")
+	if page := w.send(
+		http.MethodGet,
+		"/characters?lang=en",
+		nil,
+	).body; !strings.Contains(
+		page,
+		`action="/characters/sign-in"`,
+	) {
+		t.Error("the account page does not offer to log in")
+	}
+	r := w.signIn(t, "player@example.com")
+	if !strings.Contains(r.body, "Logged in as <strong>PLAYER@EXAMPLE.COM</strong>") {
+		t.Errorf("not the account overview: %s", r.body)
+	}
+	for _, unwanted := range []string{`action="/characters/copy"`, `href="#copy"`, `id="characters"`} {
+		if strings.Contains(r.body, unwanted) {
+			t.Errorf("%q, with copying off", unwanted)
+		}
+	}
+}
+
+func TestTheAccountMenuShowsWhoIsSignedIn(t *testing.T) {
+	w := newPlayerWorld(t, true)
+	if home := w.send(http.MethodGet, "/?lang=en", nil).body; strings.Contains(home, `class="acct-who"`) ||
+		!strings.Contains(home, `<span>Account</span>`) {
+		t.Error("signed out, the menu shows someone")
+	}
+	w.signIn(t, "player@example.com")
+	for _, page := range []string{"/?lang=en", "/characters?lang=en"} {
+		body := w.send(http.MethodGet, page, nil).body
+		for _, want := range []string{
+			`<span>Thrall</span>`,
+			`<p class="acct-who"><strong>Thrall</strong><span>#1234</span><small>PLAYER@EXAMPLE.COM</small></p>`,
+			`<form class="acct-band" method="post" action="/characters/sign-out">`,
+		} {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s: no %q", page, want)
+			}
+		}
 	}
 }
 
@@ -228,10 +278,29 @@ func TestTheHomePageLinksToTheCharactersPage(t *testing.T) {
 func TestAPlayerSignsInAndSeesTheirCharacters(t *testing.T) {
 	w := newPlayerWorld(t, true)
 	r := w.send(http.MethodGet, "/characters?lang=en", nil)
-	for _, want := range []string{`action="/characters/sign-in"`, `<a class="btn outline big login-create" href="/#compte">Create an account</a>`} {
+	for _, want := range []string{
+		`<div class="login-box" id="account-card" data-mode="signin"`,
+		`action="/characters/sign-in"`,
+		`action="/register"`,
+		`<a class="btn outline big login-create" href="/characters?create=1" data-mode-to="signup">Create an account</a>`,
+		`<a class="link back-login" href="/characters" data-mode-to="signin">Back to log in</a>`,
+	} {
 		if !strings.Contains(r.body, want) {
 			t.Errorf("no %q before sign-in", want)
 		}
+	}
+	if created := w.send(
+		http.MethodGet,
+		"/characters?lang=en&create=1",
+		nil,
+	); !strings.Contains(
+		created.body,
+		`data-mode="signup"`,
+	) {
+		t.Error("?create=1 does not open the page on its Create an account side")
+	}
+	if strings.Contains(w.send(http.MethodGet, "/?lang=en", nil).body, `action="/register"`) {
+		t.Error("the home page still has the sign-up form")
 	}
 	r = w.signIn(t, "player@example.com")
 	for _, want := range []string{
@@ -257,7 +326,8 @@ func TestTheSessionCookieIsStrict(t *testing.T) {
 	a := w.s.post("/characters/sign-in", url.Values{"email": {"player@example.com"}, "password": {"right"}},
 		map[string]string{"X-Forwarded-Proto": "https"})
 	c := a.header.Get("Set-Cookie")
-	for _, want := range []string{"HttpOnly", "SameSite=strict", "Path=/characters", "Secure"} {
+	// Path=/, so that the home page's Account menu sees who is signed in
+	for _, want := range []string{"HttpOnly", "SameSite=strict", "Path=/;", "Secure"} {
 		if !strings.Contains(c, want) {
 			t.Errorf("cookie %q has no %s", c, want)
 		}
@@ -428,7 +498,7 @@ func TestEveryCharactersPageActionIsEscaped(t *testing.T) {
 	bad, checked := unescaped(charactersPage.Root, func(n parse.Node) string {
 		loc, _ := charactersPage.ErrorContext(n)
 		return loc
-	})
+	}, charactersPage.Lookup)
 	for _, b := range bad {
 		t.Error(b)
 	}
