@@ -15,6 +15,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"text/template"
 	"text/template/parse"
 
 	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/config"
@@ -88,9 +89,13 @@ func decode(t *testing.T, a answer) any {
 }
 
 // unescaped walks a template's parse tree and returns every output that is not escaped, and how many actions it
-// checked. It descends into every node that holds others ({{if}}, {{range}}, {{with}}) and refuses {{template}} and
-// {{block}} outright: what they write is another tree's, which this walk would not see.
-func unescaped(root parse.Node, where func(parse.Node) string) (bad []string, checked int) {
+// checked. It descends into every node that holds others ({{if}}, {{range}}, {{with}}) and into the templates that
+// {{template}} names (lookup finds them), refusing one it cannot find.
+func unescaped(
+	root parse.Node,
+	where func(parse.Node) string,
+	lookup ...func(string) *template.Template,
+) (bad []string, checked int) {
 	var walk func(parse.Node)
 	walk = func(n parse.Node) {
 		switch n := n.(type) {
@@ -110,14 +115,22 @@ func unescaped(root parse.Node, where func(parse.Node) string) (bad []string, ch
 			walk(n.List)
 			walk(n.ElseList)
 		case *parse.TemplateNode:
-			bad = append(bad, fmt.Sprintf("another template %s at %s", n, where(n)))
+			var found *template.Template
+			if len(lookup) > 0 {
+				found = lookup[0](n.Name)
+			}
+			if found == nil || found.Tree == nil {
+				bad = append(bad, fmt.Sprintf("another template %s at %s", n, where(n)))
+				return
+			}
+			walk(found.Root)
 		case *parse.ActionNode:
 			checked++
 			cmds := n.Pipe.Cmds
 			first := cmds[0].Args[0]
 			switch {
 			case len(cmds) == 1 && first.String() == "esc":
-			case len(cmds) == 1 && (first.String() == "$.T" || first.String() == ".JSTexts"):
+			case len(cmds) == 1 && (first.String() == "$.T" || first.String() == ".T" || first.String() == ".JSTexts"):
 			default:
 				bad = append(bad, fmt.Sprintf("unescaped output %s at %s", n, where(n)))
 			}
@@ -134,7 +147,7 @@ func TestEveryActionIsEscaped(t *testing.T) {
 	bad, checked := unescaped(index.Root, func(n parse.Node) string {
 		loc, _ := index.ErrorContext(n)
 		return loc
-	})
+	}, index.Lookup)
 	for _, b := range bad {
 		t.Error(b)
 	}

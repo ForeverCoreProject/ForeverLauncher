@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
-  <title>{{if eq .Step "copy"}}{{$.T "chars_overview"}}{{else}}{{$.T "chars_sign_in_title"}}{{end}} · {{esc .ServerName}}</title>
+  <title>{{if eq .Step "copy"}}{{$.T "chars_overview"}}{{else if eq .Step "sign-up"}}{{$.T "signup_title"}}{{else}}{{$.T "chars_sign_in_title"}}{{end}} · {{esc .ServerName}}</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -22,7 +22,7 @@
       <div class="langs" aria-label="Language">
         {{range .Languages}}<a href="?lang={{esc .Code}}"{{if eq .Code $.Lang}} class="on" aria-current="true"{{end}} hreflang="{{esc .Code}}">{{esc .Name}}</a>{{end}}
       </div>
-      <span class="who"><span class="avatar" aria-hidden="true">{{esc (initial .Email)}}</span>{{esc .Email}}</span>
+      {{template "account-menu" .Menu}}
     </div>
   </header>
 
@@ -106,9 +106,9 @@
   <main class="login">
     <a href="/" class="login-brand" aria-label="{{$.T "chars_home"}}"><img src="/static/admin/logo.svg" alt="" width="44" height="44"><span>FOREVER</span></a>
 
-    <div class="login-box" aria-labelledby="chars-title">
+    <div class="login-box" id="account-card" data-mode="{{if eq .Step "sign-up"}}signup{{else}}signin{{end}}" aria-live="polite">
       {{if eq .Step "code"}}
-        <h1 id="chars-title">{{$.T "chars_code_title"}}</h1>
+        <h1>{{$.T "chars_code_title"}}</h1>
         <p class="muted">{{$.T "chars_code_hint" "email" .Email}}</p>
         {{if .Error}}<p class="alert" role="alert">{{$.T .Error}}</p>{{end}}
         <form method="post" action="/characters/sign-in/code" autocomplete="off">
@@ -117,29 +117,134 @@
           </label>
           <button class="btn primary big" type="submit">{{$.T "chars_continue"}}</button>
         </form>
+      {{else if .Created}}
+        <div class="success">
+          <div class="check" aria-hidden="true">✓</div>
+          <h1>{{$.T "created_title"}}</h1>
+          <p>{{$.T "created_text" "email" .Created}}</p>
+          {{if .CreatedTag}}<p>{{$.T "created_tag" "tag" .CreatedTag}}</p>{{end}}
+          {{if .TagError}}<p class="alert" role="alert">{{$.T .TagError "name" .TagName}}</p>{{end}}
+          <a class="btn primary big" href="/#jouer">{{$.T "download_launcher"}}</a>
+          <a class="btn outline big" href="/characters">{{$.T "chars_sign_in_button"}}</a>
+        </div>
       {{else}}
-        <h1 id="chars-title">{{$.T "chars_sign_in_title"}}</h1>
-        <p class="muted">{{$.T "chars_sign_in_hint"}}</p>
-        {{if .Error}}<p class="alert" role="alert">{{$.T .Error}}</p>{{end}}
-        <form method="post" action="/characters/sign-in" autocomplete="on">
-          <label>{{$.T "email"}}
-            <input type="email" name="email" required maxlength="320" autocomplete="email" value="{{esc .Email}}" placeholder="{{$.T "email_placeholder"}}">
-          </label>
-          <label>{{$.T "password"}}
-            <input type="password" name="password" required maxlength="128" autocomplete="current-password">
-          </label>
-          <button class="btn primary big" type="submit">{{$.T "chars_sign_in_button"}}</button>
-        </form>
-        <p class="login-or"><span>{{$.T "chars_or"}}</span></p>
-        <a class="btn outline big login-create" href="/?create=1#compte">{{$.T "signup_title"}}</a>
+        <div class="pane pane-signin">
+          <h1>{{$.T "chars_sign_in_title"}}</h1>
+          <p class="muted">{{$.T "chars_sign_in_hint"}}</p>
+          {{if and .Error (ne .Step "sign-up")}}<p class="alert" role="alert">{{$.T .Error}}</p>{{end}}
+          <form method="post" action="/characters/sign-in" autocomplete="on">
+            <label>{{$.T "email"}}
+              <input type="email" name="email" required maxlength="320" autocomplete="email" value="{{if ne .Step "sign-up"}}{{esc .Email}}{{end}}" placeholder="{{$.T "email_placeholder"}}">
+            </label>
+            <label>{{$.T "password"}}
+              <input type="password" name="password" required maxlength="128" autocomplete="current-password">
+            </label>
+            <button class="btn primary big" type="submit">{{$.T "chars_sign_in_button"}}</button>
+          </form>
+          <p class="login-or"><span>{{$.T "chars_or"}}</span></p>
+          <a class="btn outline big login-create" href="/characters?create=1" data-mode-to="signup">{{$.T "signup_title"}}</a>
+        </div>
+        <div class="pane pane-signup">
+          <form class="signup" method="post" action="/register" autocomplete="on" data-step="{{esc .SignupStep}}">
+            <section class="step" data-step="1">
+              <div class="step-intro">
+                <h1>{{$.T "signup_title"}}</h1>
+                <p>{{$.T "signup_hint"}} {{$.T "signup_note"}}</p>
+                {{if and .Error (eq .Step "sign-up") (eq .SignupStep "1")}}<p class="alert" role="alert">{{$.T .Error}}</p>{{end}}
+              </div>
+              <div class="step-fields">
+                <label>{{$.T "email"}}
+                  <input type="email" name="email" required maxlength="320" autocomplete="email"
+                         value="{{esc .FormEmail}}" placeholder="{{$.T "email_placeholder"}}">
+                </label>
+                <label class="hp" aria-hidden="true">Site web <input type="text" name="website" tabindex="-1" autocomplete="off"></label>
+              </div>
+            </section>
+            <section class="step" data-step="2">
+              <div class="step-intro">
+                <h1>{{$.T "signup_name_title"}}</h1>
+                <p>{{$.T "battletag_hint"}}</p>
+                {{if and .Error (eq .SignupStep "2")}}<p class="alert" role="alert">{{$.T .Error}}</p>{{end}}
+              </div>
+              <div class="step-fields">
+                <label>{{$.T "battletag"}}
+                  <input type="text" name="battletag" required minlength="2" maxlength="12"
+                         pattern="[A-Za-z][A-Za-z0-9]{1,11}" autocomplete="nickname" spellcheck="false"
+                         value="{{esc .FormBattletag}}" placeholder="{{$.T "battletag_placeholder"}}"
+                         title="{{$.T "battletag_rule"}}">
+                  <small class="field-hint">{{$.T "battletag_rule"}}</small>
+                </label>
+              </div>
+            </section>
+            <section class="step" data-step="3">
+              <div class="step-intro">
+                <h1>{{$.T "signup_password_title"}}</h1>
+                <p>{{$.T "password_rule"}}.</p>
+                {{if and .Error (eq .SignupStep "3")}}<p class="alert" role="alert">{{$.T .Error}}</p>{{end}}
+              </div>
+              <div class="step-fields">
+                <label>{{$.T "password"}}
+                  <input type="password" name="password" required minlength="8" maxlength="64"
+                         pattern="[\x21-\x7E]{8,64}" autocomplete="new-password"
+                         title="{{$.T "password_rule"}}">
+                </label>
+                <label>{{$.T "confirm"}}
+                  <input type="password" name="confirm" required minlength="8" maxlength="64" autocomplete="new-password">
+                </label>
+              </div>
+            </section>
+            <div class="step-actions">
+              <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+              <a class="link back-login" href="/characters" data-mode-to="signin">{{$.T "signup_back_login"}}</a>
+              <button class="link go-back" type="button" hidden>{{$.T "signup_go_back"}}</button>
+              <button class="btn primary next" type="button" hidden>{{$.T "chars_continue"}}</button>
+              <button class="btn primary submit" type="submit">{{$.T "signup_button"}}</button>
+            </div>
+          </form>
+        </div>
       {{end}}
     </div>
 
-    <p class="login-note"><strong>PTR</strong> · {{$.T "chars_intro"}}</p>
     <div class="langs login-langs" aria-label="Language">
       {{range .Languages}}<a href="?lang={{esc .Code}}"{{if eq .Code $.Lang}} class="on" aria-current="true"{{end}} hreflang="{{esc .Code}}">{{esc .Name}}</a>{{end}}
     </div>
   </main>
+  <script>
+    // log in or create an account, switched in place (the links load the other side without a script)
+    (function () {
+      const card = document.getElementById('account-card');
+      document.querySelectorAll('[data-mode-to]').forEach((link) => link.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        card.dataset.mode = link.dataset.modeTo;
+        history.replaceState(null, '', link.getAttribute('href'));
+        card.querySelector('.pane-' + card.dataset.mode + ' input[type=email]')?.focus();
+      }));
+      // Create an account, one step at a time: each step's fields are checked before the next
+      const form = card.querySelector('form.signup');
+      if (!form) return;
+      const steps = [...form.querySelectorAll('.step')], last = steps.length;
+      const $ = (sel) => form.querySelector(sel);
+      const show = (n) => {
+        form.dataset.step = n;
+        steps.forEach((st) => st.classList.toggle('on', Number(st.dataset.step) === n));
+        form.querySelectorAll('.dots i').forEach((d, k) => d.classList.toggle('on', k === n - 1));
+        $('.back-login').hidden = n !== 1;
+        $('.go-back').hidden = n === 1;
+        $('.next').hidden = n === last;
+        $('.submit').hidden = n !== last;
+        steps[n - 1].querySelector('input:not([tabindex="-1"])')?.focus({ preventScroll: true });
+      };
+      const valid = (n) => [...steps[n - 1].querySelectorAll('input:not([tabindex="-1"])')].every((i) => i.reportValidity());
+      form.classList.add('stepped');
+      $('.next').addEventListener('click', () => { const n = Number(form.dataset.step); if (valid(n)) show(n + 1); });
+      $('.go-back').addEventListener('click', () => show(Number(form.dataset.step) - 1));
+      form.addEventListener('submit', (ev) => {
+        const n = Number(form.dataset.step);
+        if (n < last) { ev.preventDefault(); if (valid(n)) show(n + 1); }
+      });
+      show(Math.min(Math.max(Number(form.dataset.step) || 1, 1), last));
+    })();
+  </script>
 </body>
 {{end}}
 </html>

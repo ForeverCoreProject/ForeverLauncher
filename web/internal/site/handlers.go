@@ -575,7 +575,12 @@ func (s *Site) register(w http.ResponseWriter, r *http.Request, _ []string) {
 	password, confirm := f["password"], f["confirm"]
 	ctx := r.Context()
 	fail := func(message string, code int) {
-		s.page(ctx, w, r, code, &pageData{Error: message, FormEmail: email, FormBattletag: battletag})
+		s.characters(
+			w,
+			r,
+			code,
+			&charactersView{Step: stepSignUp, Error: message, FormEmail: email, FormBattletag: battletag},
+		)
 	}
 	switch {
 	case f["website"] != "": // honeypot field, invisible to humans
@@ -633,7 +638,10 @@ func (s *Site) register(w http.ResponseWriter, r *http.Request, _ []string) {
 	s.signedUp(ip)
 	slog.Info("account created", "email", logsafe.Clean(email), "ip", logsafe.Clean(ip))
 	tag, tagError := s.setBattleTag(ctx, email, battletag)
-	s.page(ctx, w, r, http.StatusOK, &pageData{Created: email, CreatedTag: tag, TagError: tagError, TagName: battletag})
+	s.characters(w, r, http.StatusOK, &charactersView{
+		Step: stepSignUp, Created: email, CreatedTag: tag, TagError: tagError,
+		TagName: battletag,
+	})
 }
 
 // setBattleTag names the new account (bnetaccount set battletag, which adds a free number): its BattleTag, or the
