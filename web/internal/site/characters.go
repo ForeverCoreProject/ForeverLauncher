@@ -43,6 +43,8 @@ const (
 
 	// the page's steps
 	stepSignIn = "sign-in"
+	// whyExpired is /characters?why=, after a session or a pending log-in ran out
+	whyExpired = "expired"
 	stepCode   = fieldCode
 	stepCopy   = "copy"
 	// bnetserver's login state that asks for the authenticator's code
@@ -220,11 +222,17 @@ func (s *Site) characters(w http.ResponseWriter, r *http.Request, code int, v *c
 func (s *Site) charactersGet(w http.ResponseWriter, r *http.Request, _ []string) {
 	found := s.playerSessionOf(r)
 	if found == nil {
-		v := &charactersView{Step: stepSignIn}
-		if why := query(r)["why"]; why == "expired" {
-			v.Error = "chars_err_expired"
+		// logging in is the home page's account card; this page shows only why a session ended
+		if expired := query(r)["why"] == whyExpired; expired || !s.copyOpen() {
+			v := &charactersView{Step: stepSignIn}
+			if expired {
+				v.Error = "chars_err_expired"
+			}
+			s.characters(w, r, http.StatusOK, v)
+			return
 		}
-		s.characters(w, r, http.StatusOK, v)
+		w.Header().Set("Location", "/#compte")
+		w.WriteHeader(http.StatusSeeOther)
 		return
 	}
 	s.mu.Lock()
@@ -329,7 +337,7 @@ func (s *Site) playerSignInCode(w http.ResponseWriter, r *http.Request, _ []stri
 		s.mu.Lock()
 		delete(s.players.pending, pid)
 		s.mu.Unlock()
-		seeOther(w, pathCharacters+"?why=expired")
+		seeOther(w, pathCharacters+"?why="+whyExpired)
 		return
 	}
 	code := notDigit.ReplaceAllString(f[fieldCode], "")
@@ -361,7 +369,7 @@ func (s *Site) playerSignInCode(w http.ResponseWriter, r *http.Request, _ []stri
 		s.mu.Lock()
 		delete(s.players.pending, pid)
 		s.mu.Unlock()
-		seeOther(w, pathCharacters+"?why=expired")
+		seeOther(w, pathCharacters+"?why="+whyExpired)
 		return
 	}
 	s.mu.Lock()
@@ -430,7 +438,7 @@ func (s *Site) playerCopy(w http.ResponseWriter, r *http.Request, _ []string) {
 	f := form(r)
 	found := s.actingPlayer(r, f["csrf"])
 	if found == nil {
-		seeOther(w, pathCharacters+"?why=expired")
+		seeOther(w, pathCharacters+"?why="+whyExpired)
 		return
 	}
 	src, guid, ok := parseCopyKey(f["character"], len(s.copyFrom))

@@ -171,7 +171,9 @@ func (w *playerWorld) send(method, target string, data url.Values) answer {
 		}
 	}
 	if a.code == http.StatusSeeOther {
-		return w.send(http.MethodGet, a.header.Get("Location"), nil)
+		// a browser keeps the #fragment to itself
+		location, _, _ := strings.Cut(a.header.Get("Location"), "#")
+		return w.send(http.MethodGet, location, nil)
 	}
 	return a
 }
@@ -227,11 +229,29 @@ func TestTheHomePageLinksToTheCharactersPage(t *testing.T) {
 
 func TestAPlayerSignsInAndSeesTheirCharacters(t *testing.T) {
 	w := newPlayerWorld(t, true)
-	r := w.send(http.MethodGet, "/characters?lang=en", nil)
-	for _, want := range []string{`action="/characters/sign-in"`, `<a class="btn outline big login-create" href="/#compte">Create an account</a>`} {
+	if r := w.s.get("/characters?lang=en", nil); r.code != http.StatusSeeOther || r.header.Get("Location") != "/#compte" {
+		t.Errorf("signed out, /characters answers %d %q, not the home page's account card", r.code, r.header.Get("Location"))
+	}
+	r := w.send(http.MethodGet, "/?lang=en", nil)
+	for _, want := range []string{
+		`<div class="card account" id="account-card" data-mode="signin"`,
+		`action="/characters/sign-in"`,
+		`<a class="btn outline big switch" href="/?create=1#compte" data-mode-to="signup">Create an account</a>`,
+		`<a class="btn outline big switch" href="/#compte" data-mode-to="signin">Log in</a>`,
+	} {
 		if !strings.Contains(r.body, want) {
 			t.Errorf("no %q before sign-in", want)
 		}
+	}
+	if created := w.send(
+		http.MethodGet,
+		"/?lang=en&create=1",
+		nil,
+	); !strings.Contains(
+		created.body,
+		`data-mode="signup"`,
+	) {
+		t.Error("?create=1 does not open the card on its sign-up side")
 	}
 	r = w.signIn(t, "player@example.com")
 	for _, want := range []string{

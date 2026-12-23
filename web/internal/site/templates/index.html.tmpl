@@ -36,11 +36,11 @@
       <summary><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="10" r="3.2"/><path d="M5.8 18.6c1.4-2.3 3.6-3.4 6.2-3.4s4.8 1.1 6.2 3.4"/></svg><span>{{$.T "nav_account"}}</span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></summary>
       <div class="acct-menu">
         <div class="acct-top">
-          {{if .CopyOpen}}<a class="btn primary big" href="/characters">{{$.T "chars_sign_in_button"}}</a>{{end}}
+          {{if .CopyOpen}}<a class="btn primary big" href="/#compte" data-mode-to="signin">{{$.T "chars_sign_in_button"}}</a>{{end}}
           {{if .CopyOpen}}<a class="acct-item" href="/characters"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="7" width="11" height="13" rx="1.5"/><path d="M8.5 7V5.5A1.5 1.5 0 0 1 10 4h8.5A1.5 1.5 0 0 1 20 5.5v10a1.5 1.5 0 0 1-1.5 1.5h-4"/></svg>{{$.T "nav_characters"}}</a>{{end}}
           <a class="acct-item" href="#jouer"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14"/></svg>{{$.T "download_launcher"}}</a>
         </div>
-        {{if not .Created}}<a class="acct-item acct-create" href="#compte"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15.5 5.5 3 3L9 18H6v-3l9.5-9.5Z"/></svg>{{$.T "signup_title"}}</a>{{end}}
+        {{if not .Created}}<a class="acct-item acct-create" href="/?create=1#compte" data-mode-to="signup"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15.5 5.5 3 3L9 18H6v-3l9.5-9.5Z"/></svg>{{$.T "signup_title"}}</a>{{end}}
       </div>
     </details>
     </div>
@@ -65,7 +65,7 @@
         </div>
       </div>
 
-      <div class="card account" aria-labelledby="signup-title">
+      <div class="card account" id="account-card" data-mode="{{esc .Mode}}" aria-live="polite">
         {{if .Created}}
           <div class="success">
             <div class="check" aria-hidden="true">✓</div>
@@ -78,33 +78,56 @@
           </div>
         {{else}}
           <div class="account-mark"><img src="/static/admin/logo.svg" alt="" width="52" height="52"></div>
-          <h2 id="signup-title">{{$.T "signup_title"}}</h2>
-          <p class="muted">{{$.T "signup_hint"}}</p>
-          {{if .Error}}<p class="alert" role="alert">{{$.T .Error}}</p>{{end}}
-          <form method="post" action="/register" autocomplete="on">
-            <label>{{$.T "email"}}
-              <input type="email" name="email" required maxlength="320" autocomplete="email"
-                     value="{{esc .FormEmail}}" placeholder="{{$.T "email_placeholder"}}">
-            </label>
-            <label>{{$.T "battletag"}}
-              <input type="text" name="battletag" required minlength="2" maxlength="12"
-                     pattern="[A-Za-z][A-Za-z0-9]{1,11}" autocomplete="nickname" spellcheck="false"
-                     value="{{esc .FormBattletag}}" placeholder="{{$.T "battletag_placeholder"}}"
-                     title="{{$.T "battletag_rule"}}">
-              <small class="field-hint">{{$.T "battletag_hint"}}</small>
-            </label>
-            <label>{{$.T "password"}}
-              <input type="password" name="password" required minlength="8" maxlength="64"
-                     pattern="[\x21-\x7E]{8,64}" autocomplete="new-password"
-                     title="{{$.T "password_rule"}}">
-            </label>
-            <label>{{$.T "confirm"}}
-              <input type="password" name="confirm" required minlength="8" maxlength="64" autocomplete="new-password">
-            </label>
-            <label class="hp" aria-hidden="true">Site web <input type="text" name="website" tabindex="-1" autocomplete="off"></label>
-            <button class="btn primary big" type="submit">{{$.T "signup_button"}}</button>
-            <p class="hint">{{$.T "signup_note"}}</p>
-          </form>
+          {{if .CopyOpen}}
+          <div class="pane pane-signin">
+            <h2>{{$.T "chars_sign_in_title"}}</h2>
+            <p class="muted">{{$.T "chars_sign_in_hint"}}</p>
+            <form method="post" action="/characters/sign-in" autocomplete="on">
+              <label>{{$.T "email"}}
+                <input type="email" name="email" required maxlength="320" autocomplete="email" placeholder="{{$.T "email_placeholder"}}">
+              </label>
+              <label>{{$.T "password"}}
+                <input type="password" name="password" required maxlength="128" autocomplete="current-password">
+              </label>
+              <button class="btn primary big" type="submit">{{$.T "chars_sign_in_button"}}</button>
+            </form>
+            <p class="login-or"><span>{{$.T "chars_or"}}</span></p>
+            <a class="btn outline big switch" href="/?create=1#compte" data-mode-to="signup">{{$.T "signup_title"}}</a>
+          </div>
+          {{end}}
+          <div class="pane pane-signup">
+            <h2 id="signup-title">{{$.T "signup_title"}}</h2>
+            <p class="muted">{{$.T "signup_hint"}}</p>
+            {{if .Error}}<p class="alert" role="alert">{{$.T .Error}}</p>{{end}}
+            <form method="post" action="/register" autocomplete="on">
+              <label>{{$.T "email"}}
+                <input type="email" name="email" required maxlength="320" autocomplete="email"
+                       value="{{esc .FormEmail}}" placeholder="{{$.T "email_placeholder"}}">
+              </label>
+              <label>{{$.T "battletag"}}
+                <input type="text" name="battletag" required minlength="2" maxlength="12"
+                       pattern="[A-Za-z][A-Za-z0-9]{1,11}" autocomplete="nickname" spellcheck="false"
+                       value="{{esc .FormBattletag}}" placeholder="{{$.T "battletag_placeholder"}}"
+                       title="{{$.T "battletag_rule"}}">
+                <small class="field-hint">{{$.T "battletag_hint"}}</small>
+              </label>
+              <label>{{$.T "password"}}
+                <input type="password" name="password" required minlength="8" maxlength="64"
+                       pattern="[\x21-\x7E]{8,64}" autocomplete="new-password"
+                       title="{{$.T "password_rule"}}">
+              </label>
+              <label>{{$.T "confirm"}}
+                <input type="password" name="confirm" required minlength="8" maxlength="64" autocomplete="new-password">
+              </label>
+              <label class="hp" aria-hidden="true">Site web <input type="text" name="website" tabindex="-1" autocomplete="off"></label>
+              <button class="btn primary big" type="submit">{{$.T "signup_button"}}</button>
+              <p class="hint">{{$.T "signup_note"}}</p>
+            </form>
+            {{if .CopyOpen}}
+            <p class="login-or"><span>{{$.T "chars_or"}}</span></p>
+            <a class="btn outline big switch" href="/#compte" data-mode-to="signin">{{$.T "chars_sign_in_button"}}</a>
+            {{end}}
+          </div>
         {{end}}
       </div>
     </section>
@@ -188,6 +211,20 @@
   </footer>
 
   <script>
+    // the account card: log in or create an account, switched in place (the links reload into the other side without
+    // a script)
+    (function () {
+      const card = document.getElementById('account-card');
+      if (!card || !card.querySelector('.pane-signin')) return;
+      document.querySelectorAll('[data-mode-to]').forEach((link) => link.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        card.dataset.mode = link.dataset.modeTo;
+        link.closest('details')?.removeAttribute('open');
+        document.getElementById('compte').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        card.querySelector('.pane-' + card.dataset.mode + ' input:not([type=hidden]):not([tabindex="-1"])')?.focus({ preventScroll: true });
+      }));
+    })();
+
     // background slideshow, and the status pill refreshed every 30 s
     (function () {
       const T = {{.JSTexts}};

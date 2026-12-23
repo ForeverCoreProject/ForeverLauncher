@@ -72,8 +72,10 @@ type pageData struct {
 	FormBattletag string
 	Downloads     []download
 	News          []launchernews.Post
-	// CopyOpen shows the link to the Copy character page.
+	// CopyOpen shows the link to the Copy character page, and the account card's log-in.
 	CopyOpen bool
+	// Mode is the account card's side: "signin" (log in), or "signup" (create an account).
+	Mode string
 }
 
 // T is a text of the page's language, as HTML: its {name} fields filled with escaped values.
@@ -96,6 +98,10 @@ func (s *Site) page(ctx context.Context, w http.ResponseWriter, r *http.Request,
 	}
 	p.News = launchernews.Load(s.cfg.NewsDir, p.Lang)
 	p.CopyOpen = s.copyOpen()
+	p.Mode = "signin"
+	if !p.CopyOpen || p.Error != "" || p.Created != "" || q["create"] != "" {
+		p.Mode = "signup"
+	}
 	switch {
 	case p.Status == nil:
 		p.Online = "unknown"

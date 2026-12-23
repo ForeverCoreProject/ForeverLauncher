@@ -159,6 +159,10 @@ code { background: var(--field); border: 1px solid var(--line); padding: 1px 6px
 .login-or { display: flex; align-items: center; gap: 16px; margin: 30px 0; color: var(--muted); font-size: 0.8rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; }
 .login-or::before, .login-or::after { content: ""; flex: 1; height: 1px; background: var(--line-2); }
 .login-create { width: 100%; }
+.account .switch { width: 100%; }
+.account .pane > .muted { margin: 0 0 24px; font-size: 0.92rem; text-align: center; }
+.account .login-or { margin: 24px 0; }
+.account[data-mode="signin"] .pane-signup, .account[data-mode="signup"] .pane-signin { display: none; }
 .login-note { max-width: 440px; margin: 40px 0 18px; text-align: center; font-size: 0.85rem; color: var(--dim); }
 .login-note strong { color: var(--muted); letter-spacing: 0.12em; }
 
