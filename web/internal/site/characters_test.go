@@ -208,15 +208,23 @@ func (w *playerWorld) sent() []soapCall {
 	return append([]soapCall(nil), w.soap...)
 }
 
-func TestTheCharactersPageIsClosedWithoutRealms(t *testing.T) {
+func TestWithoutRealmsAPlayerStillLogsInButCopiesNothing(t *testing.T) {
 	w := newPlayerWorld(t, false)
-	r := w.send(http.MethodGet, "/characters?lang=en", nil)
-	if r.code != http.StatusOK || !strings.Contains(r.body, "Copying characters is closed right now.") ||
-		strings.Contains(r.body, `action="/characters/sign-in"`) {
-		t.Errorf("code %d body %s", r.code, r.body)
+	home := w.send(http.MethodGet, "/?lang=en", nil).body
+	if !strings.Contains(home, `data-mode="signin"`) || !strings.Contains(home, `action="/characters/sign-in"`) {
+		t.Error("the home page's card does not offer to log in")
 	}
-	if strings.Contains(w.s.get("/?lang=en", nil).body, `href="/characters"`) {
-		t.Error("the home page links to a closed page")
+	if strings.Contains(home, `href="/characters"`) {
+		t.Error("the home page links to copying, which is off")
+	}
+	r := w.signIn(t, "player@example.com")
+	if !strings.Contains(r.body, "Logged in as <strong>PLAYER@EXAMPLE.COM</strong>") {
+		t.Errorf("not the account overview: %s", r.body)
+	}
+	for _, unwanted := range []string{`action="/characters/copy"`, `href="#copy"`, `id="characters"`} {
+		if strings.Contains(r.body, unwanted) {
+			t.Errorf("%q, with copying off", unwanted)
+		}
 	}
 }
 

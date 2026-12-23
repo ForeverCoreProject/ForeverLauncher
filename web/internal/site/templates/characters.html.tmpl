@@ -11,7 +11,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/style.css?v={{esc .Asset}}">
 </head>
-{{if and .Open (eq .Step "copy")}}
+{{if eq .Step "copy"}}
 <body class="overview-page">
   <header class="topbar">
     <a href="/" class="top-logo"><img src="/static/admin/logo.svg" alt="" width="30" height="30"><span><strong>FOREVER</strong><small>WoW 1.60 private server</small></span></a>
@@ -29,8 +29,10 @@
   <div class="overview">
     <aside class="side" aria-label="{{$.T "nav_account"}}">
       <a class="on" href="#info" aria-current="page"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5h-5v5H5a1 1 0 0 1-1-1z"/></svg>{{$.T "chars_overview"}}</a>
+      {{if .Open}}
       <a href="#characters"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg>{{$.T "chars_copy_title"}}</a>
       <a href="#copy"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="7" width="11" height="13" rx="1.5"/><path d="M8.5 7V5.5A1.5 1.5 0 0 1 10 4h8.5A1.5 1.5 0 0 1 20 5.5v10a1.5 1.5 0 0 1-1.5 1.5h-4"/></svg>{{$.T "nav_characters"}}</a>
+      {{end}}
       <hr>
       <a class="accent" href="/#jouer"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14"/></svg>{{$.T "download_launcher"}}</a>
       <form method="post" action="/characters/sign-out">
@@ -52,6 +54,7 @@
           </dl>
         </section>
 
+        {{if .Open}}
         <section class="panel" id="copy" aria-labelledby="copy-title">
           <header><h2 id="copy-title">{{$.T "chars_title"}}</h2></header>
           <div class="panel-body">
@@ -71,8 +74,10 @@
           {{end}}
           </div>
         </section>
+        {{end}}
       </div>
 
+      {{if .Open}}
       <section class="panel wide" id="characters" aria-labelledby="characters-title">
         <header><h2 id="characters-title">{{$.T "chars_copy_title"}}</h2></header>
         <div class="panel-body">
@@ -92,6 +97,7 @@
         <p class="hint">{{$.T "chars_note"}}</p>
         </div>
       </section>
+      {{end}}
     </main>
   </div>
 </body>
@@ -101,10 +107,7 @@
     <a href="/" class="login-brand" aria-label="{{$.T "chars_home"}}"><img src="/static/admin/logo.svg" alt="" width="44" height="44"><span>FOREVER</span></a>
 
     <div class="login-box" aria-labelledby="chars-title">
-      {{if not .Open}}
-        <h1 id="chars-title">{{$.T "chars_sign_in_title"}}</h1>
-        <p class="alert" role="alert">{{$.T "chars_closed"}}</p>
-      {{else if eq .Step "code"}}
+      {{if eq .Step "code"}}
         <h1 id="chars-title">{{$.T "chars_code_title"}}</h1>
         <p class="muted">{{$.T "chars_code_hint" "email" .Email}}</p>
         {{if .Error}}<p class="alert" role="alert">{{$.T .Error}}</p>{{end}}

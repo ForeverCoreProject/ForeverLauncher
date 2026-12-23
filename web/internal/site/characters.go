@@ -223,12 +223,8 @@ func (s *Site) charactersGet(w http.ResponseWriter, r *http.Request, _ []string)
 	found := s.playerSessionOf(r)
 	if found == nil {
 		// logging in is the home page's account card; this page shows only why a session ended
-		if expired := query(r)["why"] == whyExpired; expired || !s.copyOpen() {
-			v := &charactersView{Step: stepSignIn}
-			if expired {
-				v.Error = "chars_err_expired"
-			}
-			s.characters(w, r, http.StatusOK, v)
+		if query(r)["why"] == whyExpired {
+			s.characters(w, r, http.StatusOK, &charactersView{Step: stepSignIn, Error: "chars_err_expired"})
 			return
 		}
 		w.Header().Set("Location", "/#compte")
