@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.3.0](https://github.com/ForeverCoreProject/ForeverLauncher/compare/v2.2.0...v2.3.0) (2026-12-23)
+
+
+### Added
+
+* **web:** log in and create an account from the Account menu ([#85](https://github.com/ForeverCoreProject/ForeverLauncher/issues/85)) ([e69b50e](https://github.com/ForeverCoreProject/ForeverLauncher/commit/e69b50e757d6f5d1a09a795388513330180070a1))
+
 ## [2.2.0](https://github.com/ForeverCoreProject/ForeverLauncher/compare/v2.1.0...v2.2.0) (2026-12-22)
 
 
