@@ -415,6 +415,13 @@ function shownRealms() {
   const up = realms.filter((r) => r.online !== false);
   return up.length ? up : realms;
 }
+// The realm Play opens: the one chosen, else the first offered.
+function chosenRealm() {
+  const realms = shownRealms();
+  return realms.find((r) => sameRealm(r, { id: state.settings.realmId, login: state.settings.realmLogin })) || realms[0];
+}
+// A test realm (PTR, LTR) runs the server's release candidates, a live realm only its releases: the Patch Notes follow.
+const onTestRealm = () => { if (!state?.settings) return false; const r = chosenRealm(); return !!r && isTest(r); };
 function realmChoices(realms, chosen) {
   const choice = (r) => ({
     value: { game: 'forever', realm: r.id, login: r.login || '' },
@@ -431,7 +438,9 @@ function realmChoices(realms, chosen) {
 function renderPickers() {
   const games = state.games || [];
   const realms = shownRealms();
-  const realm = realms.find((r) => sameRealm(r, { id: state.settings.realmId, login: state.settings.realmLogin })) || realms[0];
+  const realm = chosenRealm();
+  // the server's notes shown depend on the realm (onTestRealm)
+  if (window.renderPatchNotes) window.renderPatchNotes();
   const pickRealm = (realms.length > 1 || state.testLogin === 'login') && state.gameFound;
   const choices = games.length > 1
     ? games.flatMap((g) => {

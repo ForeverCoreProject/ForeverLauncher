@@ -138,6 +138,9 @@
     const date = new Date(`${d}T12:00:00`);
     return Number.isNaN(date.getTime()) ? d : date.toLocaleDateString(lang, { year: 'numeric', month: 'short', day: 'numeric' });
   };
+  // A live realm runs only the server's releases, so it is shown only their notes; a test realm (PTR, LTR) runs its
+  // release candidates (prereleases) and is shown those too. The launcher's own notes are always shown.
+  const forRealm = (n) => n.kind !== 'server' || !n.prerelease || (typeof onTestRealm === 'function' && onTestRealm());
   const kindLabel = (k) => t(k === 'launcher' ? 'patchLauncher' : 'patchServer');
   const noteId = (n, i) => `patch-${i}`;
 
@@ -153,7 +156,7 @@
   // ---------------------------------------------------------------------------------------------- featured
   function renderFeature() {
     const card = $('feature');
-    const n = notes.find((x) => x.kind === 'server') || notes[0];
+    const n = notes.find((x) => x.kind === 'server' && forRealm(x)) || notes.find(forRealm);
     card.hidden = !n;
     if (!n) return;
     $('feature-art').style.backgroundImage = `url(${SCENES[(n.version.length + n.date.length) % SCENES.length]})`;
@@ -206,12 +209,12 @@
       list.replaceChildren(empty(t('patchLoading')));
       return;
     }
-    if (!notes.length) {
+    if (!notes.some(forRealm)) {
       index.replaceChildren();
       list.replaceChildren(empty(t('patchEmpty')));
       return;
     }
-    const shown = notes.map((n, i) => [n, i]).filter(([n]) => matches(n));
+    const shown = notes.map((n, i) => [n, i]).filter(([n]) => forRealm(n) && matches(n));
     if (!shown.length) {
       index.replaceChildren();
       list.replaceChildren(empty(t('patchNone')));
@@ -257,6 +260,12 @@
     if (force) { notes = []; loadedAt = 0; }
     if (tab === 'patchnotes') render();   // "loading…" while the website answers
     await fetchNotes(force);
+    renderFeature();
+    if (tab === 'patchnotes') render();
+  };
+  /// Draws the notes again without asking the website, as when another realm is chosen.
+  window.renderPatchNotes = () => {
+    if (!notes.length) return;
     renderFeature();
     if (tab === 'patchnotes') render();
   };
