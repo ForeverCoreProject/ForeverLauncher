@@ -138,6 +138,14 @@
     const date = new Date(`${d}T12:00:00`);
     return Number.isNaN(date.getTime()) ? d : date.toLocaleDateString(lang, { year: 'numeric', month: 'short', day: 'numeric' });
   };
+  // A server's notes are its own: a test realm (PTR, LTR) runs release candidates, which ForeverCore publishes as GitHub
+  // prereleases, and live runs only final releases. So a test realm shows the core's prereleases and live the others;
+  // the launcher's notes are the same everywhere.
+  const forRealm = (n) => {
+    if (n.kind !== 'server') return true;
+    const realm = typeof chosenRealm === 'function' ? chosenRealm() : null;
+    return realm && isTest(realm) ? !!n.prerelease : !n.prerelease;
+  };
   const kindLabel = (k) => t(k === 'launcher' ? 'patchLauncher' : 'patchServer');
   const noteId = (n, i) => `patch-${i}`;
 
@@ -153,7 +161,8 @@
   // ---------------------------------------------------------------------------------------------- featured
   function renderFeature() {
     const card = $('feature');
-    const n = notes.find((x) => x.kind === 'server') || notes[0];
+    const mine = notes.filter(forRealm);
+    const n = mine.find((x) => x.kind === 'server') || mine[0];
     card.hidden = !n;
     if (!n) return;
     $('feature-art').style.backgroundImage = `url(${SCENES[(n.version.length + n.date.length) % SCENES.length]})`;
@@ -165,6 +174,7 @@
 
   // ---------------------------------------------------------------------------------------------- tab
   function matches(n) {
+    if (!forRealm(n)) return false;
     if (kind && n.kind !== kind) return false;
     if (!query) return true;
     return `${n.title} ${n.version} ${n.body}`.toLowerCase().includes(query);
@@ -206,7 +216,7 @@
       list.replaceChildren(empty(t('patchLoading')));
       return;
     }
-    if (!notes.length) {
+    if (!notes.some(forRealm)) {
       index.replaceChildren();
       list.replaceChildren(empty(t('patchEmpty')));
       return;
@@ -257,6 +267,11 @@
     if (force) { notes = []; loadedAt = 0; }
     if (tab === 'patchnotes') render();   // "loading…" while the website answers
     await fetchNotes(force);
+    renderFeature();
+    if (tab === 'patchnotes') render();
+  };
+  /// Draws the notes again for the realm now chosen, without asking the website.
+  window.redrawPatchNotes = () => {
     renderFeature();
     if (tab === 'patchnotes') render();
   };

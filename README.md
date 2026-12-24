@@ -154,7 +154,8 @@ address ever changes, publish a new launcher.
 notes of your server core and of the launcher, newest first. Set `PATCH_NOTES_REPO=<owner>/<repo>` (the core's
 repository) in `.env`; the launcher's own notes come from `LAUNCHER_REPO`. Write each release's notes in Markdown on
 GitHub: headings, lists, bold, code and links are drawn; version numbers are highlighted. The website asks GitHub at
-most every 10 minutes (`/api/patchnotes`).
+most every 10 minutes (`/api/patchnotes`). The server's notes follow the realm chosen in the launcher: a test realm
+(PTR, LTR) shows only the core's prereleases (its release candidates), live only its final releases.
 
 **News**: the News cards on the website and on the launcher's home page (`/api/news`) come from `launcher_news.json`
 in `NEWS_DIR` (beside the Breaking News files; in EKS the `forever-breaking-news` ConfigMap, `k8s/README.md`), read
