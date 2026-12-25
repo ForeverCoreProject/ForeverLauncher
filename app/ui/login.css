@@ -22,6 +22,8 @@ body.login { background: #16181f; overflow: hidden; font-size: 16px; }
 .login .eye { position: absolute; right: 6px; top: 4px; width: 31px; height: 31px; display: grid; place-items: center; background: none; border: 0; border-radius: 4px; color: #3d8bfd; cursor: pointer; }
 .login .eye:hover { color: #6aa6ff; }
 .login .eye:focus-visible { outline: 2px solid #3d8bfd; }
+.login .code-hint { margin: 0 0 14px; font-size: 15px; line-height: 20px; text-align: center; color: #a9adb8; }
+.login #code { font-size: 20px; letter-spacing: 0.2em; text-align: center; }
 .login .error { margin-top: 14px; }
 .login .btn.big { width: 100%; height: 40px; padding: 0; border: 0; border-radius: 4px; font-size: 17px; font-weight: 600; }
 .login .btn.primary { background: #2f74d9; }

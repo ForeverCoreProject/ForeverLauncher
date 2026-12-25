@@ -14,7 +14,7 @@
   <main>
     <div class="login-logo"><img src="art/logo.svg" alt=""><strong>TRINITYCORE</strong></div>
     <h1 id="title"></h1>
-    <p class="who" id="who" hidden><span id="who-email"></span> <a href="#" id="switch" data-i18n="switchAccount">Switch account</a></p>
+    <p class="who" id="who" hidden><span id="who-email"></span> <a href="#" id="switch" data-i18n="switchAccount">Switch account</a><a href="#" id="back" data-i18n="backToPassword" hidden>Back to the password</a></p>
     <form id="form">
       <input id="email" type="email" required autocomplete="username" data-i18n-placeholder="email" data-i18n-title="email">
       <div class="password">
@@ -23,6 +23,9 @@
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M12 5C6.5 5 2.6 9.2 1 12c1.6 2.8 5.5 7 11 7s9.4-4.2 11-7c-1.6-2.8-5.5-7-11-7Zm0 11.5a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9Zm0-2.2a2.3 2.3 0 1 0 0-4.6 2.3 2.3 0 0 0 0 4.6Z"/></svg>
         </button>
       </div>
+      <!-- the authenticator step (login_code): after the password, for an account that has one -->
+      <p class="code-hint" id="code-hint" data-i18n="codeHint" hidden></p>
+      <input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" spellcheck="false" hidden data-i18n-placeholder="code" data-i18n-title="code">
       <p class="error" id="error" role="alert" hidden></p>
       <button class="btn primary big" type="submit" id="submit" data-i18n="loginButton">Log in</button>
       <div class="keep"><label><input type="checkbox" id="keep" checked><span data-i18n="keepLogged">Keep me logged in</span></label>

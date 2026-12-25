@@ -1,4 +1,5 @@
-//! bnetserver REST API (port 8081): login, 30-day launcher token, login tickets, server status.
+//! bnetserver REST API (port 8081): login (with its authenticator step), 30-day launcher token, login tickets, server
+//! status.
 //!
 //! The portal host name is resolved to the configured server address here, and only the embedded CA is trusted,
 //! so this works before the hosts file and the system certificate store are set up.
@@ -133,9 +134,18 @@ impl Api {
     }
 
     async fn post(&self, path: &str, body: Option<serde_json::Value>, ticket: Option<&str>) -> Result<(u16, String)> {
+        let (status, text, _) = self.send(path, body, ticket, &[]).await?;
+        Ok((status, text))
+    }
+
+    /// Posts with `cookies` and answers the status, the body and the cookies once the answer's are added.
+    async fn send(&self, path: &str, body: Option<serde_json::Value>, ticket: Option<&str>, cookies: &[Cookie]) -> Result<(u16, String, Vec<Cookie>)> {
         let mut req = self.client.post(format!("{}{path}", self.base));
         if let Some(t) = ticket {
             req = req.header("Authorization", basic(t));
+        }
+        if !cookies.is_empty() {
+            req = req.header("Cookie", cookies.iter().map(|(n, v)| format!("{n}={v}")).collect::<Vec<_>>().join("; "));
         }
         req = match body {
             Some(b) => req.json(&b),
@@ -143,24 +153,20 @@ impl Api {
         };
         let res = req.send().await.map_err(describe)?;
         let status = res.status().as_u16();
-        Ok((status, res.text().await.map_err(describe)?))
+        let kept = keep_cookies(cookies, res.headers().get_all(reqwest::header::SET_COOKIE).iter().filter_map(|v| v.to_str().ok()));
+        Ok((status, res.text().await.map_err(describe)?, kept))
     }
 
-    /// Returns a login ticket, or an error message for the user.
-    pub async fn login(&self, email: &str, password: &str) -> Result<String> {
-        let body = json!({"version": "1.0", "inputs": [
-            {"input_id": "account_name", "value": email},
-            {"input_id": "password", "value": password},
-        ]});
-        let (_, text) = self.post("/login/", Some(body), None).await?;
-        let v: serde_json::Value = serde_json::from_str(&text).map_err(|_| t("unexpected_answer").to_string())?;
-        if let Some(t) = v.get("login_ticket").and_then(|t| t.as_str()) {
-            return Ok(t.to_string());
-        }
-        if v.get("authentication_state").and_then(|s| s.as_str()) == Some("AUTHENTICATOR") {
-            return Err(t("authenticator").into());
-        }
-        Err(t("bad_login").into())
+    /// Checks the e-mail and password: a login ticket, or the authenticator step. Errors are messages for the user.
+    pub async fn login(&self, email: &str, password: &str) -> Result<Login> {
+        let (_, text, cookies) = self.send("/login/", Some(inputs(&[("account_name", email), ("password", password)])), None, &[]).await?;
+        login_answer(&text, cookies)
+    }
+
+    /// The authenticator step of a `Login::Code`: its `code` (`authenticator_code`), sent with the login's cookies.
+    pub async fn authenticator(&self, cookies: &[Cookie], code: &str) -> std::result::Result<String, CodeRefused> {
+        let (_, text, _) = self.send("/login/authenticator/", Some(inputs(&[("authenticator_input", code)])), None, cookies).await.map_err(CodeRefused::Other)?;
+        code_answer(&text)
     }
 
     pub async fn remember(&self, ticket: &str) -> Result<Remembered> {
@@ -182,6 +188,98 @@ impl Api {
     pub async fn forget(&self, token: &str) {
         let _ = self.post("/launcher/forget/", None, Some(token)).await;
     }
+}
+
+/// A cookie of bnetserver's login session: name, value.
+pub type Cookie = (String, String);
+
+/// What `/login/` answers for the right e-mail and password.
+#[derive(Debug, PartialEq)]
+pub enum Login {
+    Ticket(String),
+    /// The account has an authenticator: its code goes to `Api::authenticator` with these cookies, bnetserver's login
+    /// session.
+    Code(Vec<Cookie>),
+}
+
+/// Why `Api::authenticator` gave no ticket.
+#[derive(Debug, PartialEq)]
+pub enum CodeRefused {
+    /// The code is wrong: the same login can try another.
+    Wrong,
+    /// The login's session is gone (expired, or too many tries): log in again from the password.
+    Expired,
+    /// The server could not be asked (a message for the user): the same login can try again.
+    Other(String),
+}
+
+impl CodeRefused {
+    pub fn message(&self) -> String {
+        match self {
+            Self::Wrong => t("authenticator_wrong").into(),
+            Self::Expired => t("authenticator_expired").into(),
+            Self::Other(m) => m.clone(),
+        }
+    }
+}
+
+/// bnetserver's login form: `{"version":"1.0","inputs":[{"input_id","value"}…]}`.
+fn inputs(fields: &[(&str, &str)]) -> serde_json::Value {
+    json!({"version": "1.0", "inputs": fields.iter().map(|(id, value)| json!({"input_id": id, "value": value})).collect::<Vec<_>>()})
+}
+
+const AUTHENTICATOR: &str = "AUTHENTICATOR";
+
+fn answer_of(text: &str) -> Result<(Option<String>, bool)> {
+    let v: serde_json::Value = serde_json::from_str(text).map_err(|_| t("unexpected_answer").to_string())?;
+    let ticket = v.get("login_ticket").and_then(|t| t.as_str()).filter(|t| !t.is_empty()).map(String::from);
+    Ok((ticket, v.get("authentication_state").and_then(|s| s.as_str()) == Some(AUTHENTICATOR)))
+}
+
+fn login_answer(text: &str, cookies: Vec<Cookie>) -> Result<Login> {
+    match answer_of(text)? {
+        (Some(ticket), _) => Ok(Login::Ticket(ticket)),
+        (None, true) => Ok(Login::Code(cookies)),
+        (None, false) => Err(t("bad_login").into()),
+    }
+}
+
+fn code_answer(text: &str) -> std::result::Result<String, CodeRefused> {
+    match answer_of(text).map_err(CodeRefused::Other)? {
+        (Some(ticket), _) => Ok(ticket),
+        // still asking for the code: it was wrong
+        (None, true) => Err(CodeRefused::Wrong),
+        (None, false) => Err(CodeRefused::Expired),
+    }
+}
+
+/// The code as typed (spaces and dashes allowed), as bnetserver takes it: its 6 digits.
+pub fn authenticator_code(typed: &str) -> Result<String> {
+    let code: String = typed.chars().filter(|c| !c.is_whitespace() && *c != '-').collect();
+    if code.len() == 6 && code.bytes().all(|b| b.is_ascii_digit()) {
+        Ok(code)
+    } else {
+        Err(t("authenticator_format").into())
+    }
+}
+
+/// The cookies sent, then each `Set-Cookie` of the answer (one of the same name replaces it). The launcher keeps no
+/// cookie store: only the authenticator step needs the login's.
+fn keep_cookies<'a>(sent: &[Cookie], set: impl Iterator<Item = &'a str>) -> Vec<Cookie> {
+    let mut kept = sent.to_vec();
+    for header in set {
+        let pair = header.split(';').next().unwrap_or("");
+        let Some((name, value)) = pair.split_once('=') else { continue };
+        let (name, value) = (name.trim(), value.trim());
+        if name.is_empty() {
+            continue;
+        }
+        match kept.iter_mut().find(|(n, _)| n == name) {
+            Some(c) => c.1 = value.into(),
+            None => kept.push((name.into(), value.into())),
+        }
+    }
+    kept
 }
 
 fn describe(e: reqwest::Error) -> String {
@@ -318,6 +416,46 @@ mod tests {
 
     fn parse(text: &str) -> LauncherLogin {
         serde_json::from_str(text).unwrap()
+    }
+
+    fn cookies(pairs: &[(&str, &str)]) -> Vec<Cookie> {
+        pairs.iter().map(|(n, v)| (n.to_string(), v.to_string())).collect()
+    }
+
+    #[test]
+    fn an_authenticator_asks_for_the_code_with_the_logins_cookies() {
+        let kept = cookies(&[("JSESSIONID", "S1")]);
+        assert_eq!(login_answer(r#"{"login_ticket":"TC-1"}"#, kept.clone()), Ok(Login::Ticket("TC-1".into())));
+        assert_eq!(login_answer(r#"{"authentication_state":"AUTHENTICATOR"}"#, kept.clone()), Ok(Login::Code(kept)));
+        assert!(login_answer(r#"{"authentication_state":"LOGIN","error_code":"UNABLE_TO_DECODE"}"#, vec![]).is_err(), "wrong password");
+        assert!(login_answer("<html>", vec![]).is_err());
+    }
+
+    #[test]
+    fn a_wrong_code_can_be_tried_again_and_a_lost_session_cannot() {
+        assert_eq!(code_answer(r#"{"authentication_state":"DONE","login_ticket":"TC-2"}"#), Ok("TC-2".into()));
+        assert_eq!(code_answer(r#"{"authentication_state":"AUTHENTICATOR"}"#), Err(CodeRefused::Wrong));
+        assert_eq!(code_answer(r#"{"authentication_state":"LOGIN"}"#), Err(CodeRefused::Expired));
+        assert_eq!(code_answer(r#"{"authentication_state":"AUTHENTICATOR","login_ticket":""}"#), Err(CodeRefused::Wrong));
+        assert!(matches!(code_answer("not json"), Err(CodeRefused::Other(_))));
+    }
+
+    #[test]
+    fn the_code_is_its_six_digits() {
+        assert_eq!(authenticator_code(" 123 456 "), Ok("123456".into()));
+        assert_eq!(authenticator_code("123-456"), Ok("123456".into()));
+        assert!(authenticator_code("12345").is_err());
+        assert!(authenticator_code("1234567").is_err());
+        assert!(authenticator_code("12a456").is_err());
+        assert!(authenticator_code("١٢٣٤٥٦").is_err(), "digits bnetserver would not read");
+    }
+
+    #[test]
+    fn the_answers_cookies_join_the_ones_sent() {
+        let sent = cookies(&[("JSESSIONID", "OLD"), ("lang", "en")]);
+        let kept = keep_cookies(&sent, ["JSESSIONID=NEW; Path=/bnetserver; Secure; HttpOnly", "XSRF = T1 ;Path=/", "broken", "=nameless"].into_iter());
+        assert_eq!(kept, cookies(&[("JSESSIONID", "NEW"), ("lang", "en"), ("XSRF", "T1")]));
+        assert_eq!(keep_cookies(&[], std::iter::empty()), vec![]);
     }
 
     #[test]
