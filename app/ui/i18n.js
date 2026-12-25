@@ -6,11 +6,6 @@ const LANGUAGES = { fr: 'Français', en: 'English', es: 'Español', pt: 'Portugu
 
 const TEXTS = {
   fr: {
-    checking: 'Vérification du serveur…',
-    online: 'Serveur en ligne',
-    starting: 'Serveur en démarrage',
-    offline: 'Serveur hors ligne',
-    unreachable: 'Serveur injoignable',
     connectedTo: 'Connecté à : {server}',
     copyTag: 'Copier le BattleTag',
     tagCopied: 'BattleTag copié',
@@ -383,11 +378,6 @@ const TEXTS = {
     addonUpdatedOn: "Mis à jour le {date}",
   },
   en: {
-    checking: 'Checking the server…',
-    online: 'Server online',
-    starting: 'Server starting',
-    offline: 'Server offline',
-    unreachable: 'Server unreachable',
     connectedTo: 'Connected to: {server}',
     copyTag: 'Copy BattleTag',
     tagCopied: 'BattleTag copied',
@@ -760,11 +750,6 @@ const TEXTS = {
     addonUpdatedOn: "Updated {date}",
   },
   es: {
-    checking: 'Comprobando el servidor…',
-    online: 'Servidor en línea',
-    starting: 'Servidor iniciando',
-    offline: 'Servidor fuera de línea',
-    unreachable: 'Servidor inaccesible',
     connectedTo: 'Conectado a: {server}',
     copyTag: 'Copiar el BattleTag',
     tagCopied: 'BattleTag copiado',
@@ -1137,11 +1122,6 @@ const TEXTS = {
     addonUpdatedOn: "Actualizado el {date}",
   },
   pt: {
-    checking: 'Verificando o servidor…',
-    online: 'Servidor online',
-    starting: 'Servidor iniciando',
-    offline: 'Servidor offline',
-    unreachable: 'Servidor inacessível',
     connectedTo: 'Conectado a: {server}',
     copyTag: 'Copiar o BattleTag',
     tagCopied: 'BattleTag copiado',
