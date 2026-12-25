@@ -68,7 +68,11 @@ jobs:
               app/src-tauri/target/release/bundle/nsis/*.exe
               app/src-tauri/target/release/bundle/nsis/*.exe.sig
               app/src-tauri/target/release/forever-launcher.exe
-          - os: macos-latest
+          # GitHub's Intel macOS runner: its Apple silicon runners (macos-latest) often wait past the 15 minutes after
+          # which GitHub gives up on a queued job, for lack of capacity. The Rust toolchain has both Mac targets, so
+          # the universal build (one .app for both kinds of Mac) is the same from either. macos-15-intel is GitHub's
+          # last Intel image (to August 2027): move back to an Apple silicon label before then.
+          - os: macos-15-intel
             # app: the .app.tar.gz the updater installs, beside the dmg players download
             bundles: app,dmg
             target: universal-apple-darwin
@@ -144,8 +148,12 @@ jobs:
           path: ${{ matrix.files }}
           if-no-files-found: error
 
+  # Runs once every build has finished, even when one failed or GitHub gave up on it (no runner): Linux and Windows
+  # are released without waiting on macOS. "Re-run failed jobs" builds the missing system and runs this job again,
+  # which attaches its files to the same release and writes latest.json again with it. Until then that system has no
+  # download and its launchers are offered no update: move the website's LAUNCHER_TAG only once all three are there.
   release:
-    if: inputs.version != '' || inputs.tag != ''
+    if: ${{ (success() || failure()) && (inputs.version != '' || inputs.tag != '') }}
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -173,6 +181,19 @@ jobs:
           find . -mindepth 1 -type d -empty -delete
           for f in *' '*; do [ -e "$f" ] && mv "$f" "${f// /.}"; done
           ls -l
+
+      # Linux and Windows are what a release cannot go without; macOS may follow on a re-run.
+      - name: Systems built
+        working-directory: dist
+        shell: bash
+        run: |
+          shopt -s nullglob
+          linux=(*.AppImage) windows=(*-setup.exe) mac=(*.dmg)
+          [ ${#linux[@]} -gt 0 ] && [ ${#windows[@]} -gt 0 ] || { echo "::error::the Linux or Windows build is missing"; exit 1; }
+          if [ ${#mac[@]} -eq 0 ]; then
+            echo "::warning::no macOS build: re-run this run's failed jobs to attach it (and add it to latest.json)"
+            echo "### No macOS build yet"$'\n'"Re-run the failed jobs to attach it. Keep the website's LAUNCHER_TAG until it is here." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       # The updater's manifest (Tauri's static format): one entry per system, each with the signature of its file.
       # The website (LAUNCHER_REPO) reads it and answers the launchers; without signatures there is nothing to write.
