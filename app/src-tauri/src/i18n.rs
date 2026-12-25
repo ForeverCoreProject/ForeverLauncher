@@ -92,7 +92,9 @@ const MESSAGES: &[(&str, Texts)] = &[
     // server API
     ("address_not_found", ["adresse du serveur introuvable ({})", "server address not found ({})", "dirección del servidor no encontrada ({})", "endereço do servidor não encontrado ({})"]),
     ("unexpected_answer", ["réponse inattendue du serveur", "unexpected answer from the server", "respuesta inesperada del servidor", "resposta inesperada do servidor"]),
-    ("authenticator", ["ce compte utilise un authentificateur, non géré par le launcher", "this account uses an authenticator, which the launcher does not support", "esta cuenta usa un autenticador, que el launcher no admite", "esta conta usa um autenticador, que o launcher não suporta"]),
+    ("authenticator_format", ["le code est les 6 chiffres affichés par votre authentificateur", "the code is the 6 digits your authenticator shows", "el código son los 6 dígitos que muestra tu autenticador", "o código são os 6 dígitos que seu autenticador mostra"]),
+    ("authenticator_wrong", ["code incorrect : réessayez avec le code affiché maintenant", "wrong code: try again with the code shown now", "código incorrecto: inténtalo de nuevo con el código que se muestra ahora", "código incorreto: tente de novo com o código mostrado agora"]),
+    ("authenticator_expired", ["la connexion a expiré : saisissez de nouveau votre mot de passe", "the login has expired: enter your password again", "el inicio de sesión ha caducado: vuelve a escribir tu contraseña", "o login expirou: digite sua senha novamente"]),
     ("bad_login", ["e-mail ou mot de passe incorrect", "wrong e-mail or password", "correo o contraseña incorrectos", "e-mail ou senha incorretos"]),
     ("remember_refused", ["le serveur refuse la connexion automatique (HTTP {})", "the server refuses automatic login (HTTP {})", "el servidor rechaza el inicio de sesión automático (HTTP {})", "o servidor recusa o login automático (HTTP {})"]),
     ("banned", ["compte banni", "account banned", "cuenta suspendida", "conta banida"]),

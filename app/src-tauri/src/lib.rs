@@ -42,6 +42,8 @@ struct AppState {
     /// The LTR's login (`Server::test_login`) as last asked: "off" (not an administrator, or not running), "login"
     /// (running, not logged in), "up" (its realms are in the picker).
     test_login: Mutex<&'static str>,
+    /// The login waiting for its authenticator code.
+    pending_login: Mutex<Option<PendingLogin>>,
 }
 
 /// Every realm the picker offers: the launcher's own login's, then the LTR's while it is up (administrators only).
@@ -460,16 +462,79 @@ fn show_main(app: &AppHandle) {
     }
 }
 
-/// The login window's form. `keep`: stay logged in after the launcher quits.
+/// A login whose password was right, waiting for its authenticator code (`login_code`).
+struct PendingLogin {
+    api: api::Api,
+    server: Server,
+    /// bnetserver's login session.
+    cookies: Vec<api::Cookie>,
+    /// The LTR's login.
+    test: bool,
+}
+
+/// The login window's form. `keep`: stay logged in after the launcher quits. `test`: the LTR's login (its own account,
+/// kept in its own session file; the launcher's own login is left as it is). Answers "done", or "code" when the
+/// account has an authenticator: its code goes to `login_code`.
 #[tauri::command]
-async fn login(app: AppHandle, state: State<'_, AppState>, email: String, password: String, keep: bool, test: Option<bool>) -> Result<String, String> {
-    if test == Some(true) {
-        return test_login(&app, &state, email, password, keep).await;
-    }
-    let server = state.settings.lock().unwrap().server.clone();
+async fn login(app: AppHandle, state: State<'_, AppState>, email: String, password: String, keep: bool, test: Option<bool>) -> Result<&'static str, String> {
+    let test = test == Some(true);
+    *state.pending_login.lock().unwrap() = None;
+    let server = if test { Server::test_login().ok_or_else(|| t("login_first"))? } else { state.settings.lock().unwrap().server.clone() };
     let api = api::Api::new(&server).await?;
-    let ticket = api.login(email.trim(), &password).await?;
-    let token = api.remember(&ticket).await?;
+    match api.login(email.trim(), &password).await? {
+        api::Login::Ticket(ticket) => {
+            logged_in(&app, &state, &server, &api, &ticket, keep, test).await?;
+            Ok("done")
+        }
+        api::Login::Code(cookies) => {
+            *state.pending_login.lock().unwrap() = Some(PendingLogin { api, server, cookies, test });
+            Ok("code")
+        }
+    }
+}
+
+/// Why `login_code` did not log in. `restart`: the login is gone (expired, or another started): back to the password.
+#[derive(Serialize)]
+struct CodeError {
+    message: String,
+    restart: bool,
+}
+
+impl From<String> for CodeError {
+    fn from(message: String) -> Self {
+        Self { message, restart: false }
+    }
+}
+
+/// The authenticator step of the login `login` started. A wrong code can be tried again.
+#[tauri::command]
+async fn login_code(app: AppHandle, state: State<'_, AppState>, code: String, keep: bool) -> Result<&'static str, CodeError> {
+    let code = api::authenticator_code(&code)?;
+    let Some(pending) = state.pending_login.lock().unwrap().take() else {
+        return Err(CodeError { message: t("authenticator_expired").into(), restart: true });
+    };
+    match pending.api.authenticator(&pending.cookies, &code).await {
+        Ok(ticket) => {
+            logged_in(&app, &state, &pending.server, &pending.api, &ticket, keep, pending.test).await?;
+            Ok("done")
+        }
+        Err(api::CodeRefused::Expired) => Err(CodeError { message: api::CodeRefused::Expired.message(), restart: true }),
+        Err(refused) => {
+            let message = refused.message();
+            // the same login tries again, unless the player started another meanwhile
+            let mut slot = state.pending_login.lock().unwrap();
+            if slot.is_none() {
+                *slot = Some(pending);
+            }
+            Err(message.into())
+        }
+    }
+}
+
+/// After the login ticket: the 30-day launcher token, the session file, then the launcher's window (the LTR's login:
+/// its realms in the picker).
+async fn logged_in(app: &AppHandle, state: &AppState, server: &Server, api: &api::Api, ticket: &str, keep: bool, test: bool) -> Result<(), String> {
+    let token = api.remember(ticket).await?;
     let check = api.launcher_login(&token.token).await?;
     let admin = check.is_admin();
     let session = Session {
@@ -482,6 +547,25 @@ async fn login(app: AppHandle, state: State<'_, AppState>, email: String, passwo
         battle_tag: String::new(),
         until_quit: !keep,
     };
+    if test {
+        session.save_test().map_err(|e| tf("session_save", &[&e]))?;
+        *state.test_login.lock().unwrap() = "up";
+        {
+            // choosing "LTR" in the picker is what opened this login: its realm becomes the chosen one, or the picker
+            // would fall back to the live realm chosen before
+            let mut settings = state.settings.lock().unwrap();
+            if choose_test_realm(&mut settings, &check.realms) {
+                let _ = settings.save();
+            }
+        }
+        if let Some(login) = app.get_webview_window("login") {
+            let _ = login.close();
+        }
+        if let Some(main) = app.get_webview_window("main") {
+            let _ = main.emit("logged-in", ());
+        }
+        return Ok(());
+    }
     session.save().map_err(|e| tf("session_save", &[&e]))?;
     state.admin.store(admin, Ordering::SeqCst);
     refresh_battle_tag(&server.website, &session.token).await;
@@ -490,45 +574,8 @@ async fn login(app: AppHandle, state: State<'_, AppState>, email: String, passwo
         settings.last_email = check.email.to_lowercase();
         let _ = settings.save();
     }
-    show_main(&app);
-    Ok(check.email.to_lowercase())
-}
-
-/// Logs in to the LTR's login: its own account (the test server's), kept in its own session file. The launcher's own
-/// login is left as it is.
-async fn test_login(app: &AppHandle, state: &AppState, email: String, password: String, keep: bool) -> Result<String, String> {
-    let server = Server::test_login().ok_or_else(|| t("login_first"))?;
-    let api = api::Api::new(&server).await?;
-    let ticket = api.login(email.trim(), &password).await?;
-    let token = api.remember(&ticket).await?;
-    let check = api.launcher_login(&token.token).await?;
-    let session = Session {
-        email: check.email.clone(),
-        token: token.token,
-        expires: token.expires,
-        admin: check.is_admin(),
-        game_accounts: check.account_names(),
-        realms: check.realms.clone(),
-        battle_tag: String::new(),
-        until_quit: !keep,
-    };
-    session.save_test().map_err(|e| tf("session_save", &[&e]))?;
-    *state.test_login.lock().unwrap() = "up";
-    {
-        // choosing "LTR" in the picker is what opened this login: its realm becomes the chosen one, or the picker would
-        // fall back to the live realm chosen before
-        let mut settings = state.settings.lock().unwrap();
-        if choose_test_realm(&mut settings, &check.realms) {
-            let _ = settings.save();
-        }
-    }
-    if let Some(login) = app.get_webview_window("login") {
-        let _ = login.close();
-    }
-    if let Some(main) = app.get_webview_window("main") {
-        let _ = main.emit("logged-in", ());
-    }
-    Ok(check.email.to_lowercase())
+    show_main(app);
+    Ok(())
 }
 
 /// After a login to the LTR: its first realm that is up (else its first) becomes the one Play opens. False when it
@@ -956,9 +1003,10 @@ pub fn run() {
             stop_install: AtomicBool::new(false),
             admin: AtomicBool::new(Session::load().is_some_and(|s| s.admin)),
             test_login: Mutex::new("off"),
+            pending_login: Mutex::new(None),
         })
         .invoke_handler(tauri::generate_handler![
-            get_state, save_settings, set_language, detect_locale, games, set_game, set_realm, install_info, install_realm, install_stop, find_game, open_battle_net, show_login, show_test_login, test_login_refresh, login, logout, quit, news, patch_notes, set_game_account, checks, repair, play,
+            get_state, save_settings, set_language, detect_locale, games, set_game, set_realm, install_info, install_realm, install_stop, find_game, open_battle_net, show_login, show_test_login, test_login_refresh, login, login_code, logout, quit, news, patch_notes, set_game_account, checks, repair, play,
             addons_installed, addons_catalog, addon_install, addon_remove,
             addons_cf_status, addons_cf_search, addons_cf_featured, addons_cf_mod,
             bots::bots_hardware, bots::bots_catalog, bots::bots_status, bots::bots_enable, bots::bots_disable,
