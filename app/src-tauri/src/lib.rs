@@ -621,19 +621,6 @@ async fn admin_refresh(state: State<'_, AppState>) -> Result<bool, String> {
     }
 }
 
-#[derive(Serialize)]
-struct Status {
-    online: bool,
-    login: bool,
-}
-
-#[tauri::command]
-async fn server_status(state: State<'_, AppState>) -> Result<Status, String> {
-    let s = state.settings.lock().unwrap().server.clone();
-    let (world, bnet) = tokio::join!(api::port_open(&s.address, s.world_port), api::port_open(&s.address, s.bnet_port));
-    Ok(Status { online: world, login: bnet })
-}
-
 /// The website's news in `lang`, the language the UI resolved (the setting, or the system's when it is empty).
 #[tauri::command]
 async fn news(state: State<'_, AppState>, lang: Option<String>) -> Result<Vec<api::NewsItem>, String> {
@@ -971,7 +958,7 @@ pub fn run() {
             test_login: Mutex::new("off"),
         })
         .invoke_handler(tauri::generate_handler![
-            get_state, save_settings, set_language, detect_locale, games, set_game, set_realm, install_info, install_realm, install_stop, find_game, open_battle_net, show_login, show_test_login, test_login_refresh, login, logout, quit, server_status, news, patch_notes, set_game_account, checks, repair, play,
+            get_state, save_settings, set_language, detect_locale, games, set_game, set_realm, install_info, install_realm, install_stop, find_game, open_battle_net, show_login, show_test_login, test_login_refresh, login, logout, quit, news, patch_notes, set_game_account, checks, repair, play,
             addons_installed, addons_catalog, addon_install, addon_remove,
             addons_cf_status, addons_cf_search, addons_cf_featured, addons_cf_mod,
             bots::bots_hardware, bots::bots_catalog, bots::bots_status, bots::bots_enable, bots::bots_disable,

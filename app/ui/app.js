@@ -120,19 +120,6 @@ async function refreshTestLogin() {
   if (answer !== state.testLogin) await refresh();
 }
 
-async function refreshStatus() {
-  refreshTestLogin();
-  const pill = $('status');
-  try {
-    const s = await invoke('server_status');
-    pill.dataset.state = s.online && s.login ? 'online' : s.online || s.login ? 'partial' : 'offline';
-    $('status-text').textContent = t(s.online && s.login ? 'online' : s.online || s.login ? 'starting' : 'offline');
-  } catch {
-    pill.dataset.state = 'offline';
-    $('status-text').textContent = t('unreachable');
-  }
-}
-
 async function refreshChecks() {
   try {
     const c = await invoke('checks');
@@ -540,7 +527,7 @@ $('save-settings').addEventListener('click', async () => {
     await invoke('save_settings', { settings: draft });
     closeSettings();
     await refresh();
-    refreshStatus();
+    refreshTestLogin();
     refreshChecks();
     refreshNews();
     refreshGames();
@@ -1673,7 +1660,7 @@ rotateBackground();
 scatterMotes();
 (async () => {
   await refresh();
-  refreshStatus();
+  refreshTestLogin();
   refreshNews();
   refreshGames();
   // the home page's featured patch; patchnotes.js loads after this file, so wait until every script has run
@@ -1689,7 +1676,7 @@ scatterMotes();
     });
   }
   initBots();   // at every start, admin or not: bot chat left on gets its local Ollama back
-  setInterval(refreshStatus, 20000);
+  setInterval(refreshTestLogin, 20000);
   setInterval(refreshBots, 20000);
   checkUpdate();
   setInterval(checkUpdate, 6 * 3600 * 1000);
