@@ -68,11 +68,9 @@ jobs:
               app/src-tauri/target/release/bundle/nsis/*.exe
               app/src-tauri/target/release/bundle/nsis/*.exe.sig
               app/src-tauri/target/release/forever-launcher.exe
-          # GitHub's Intel macOS runner: its Apple silicon runners (macos-latest) often wait past the 15 minutes after
-          # which GitHub gives up on a queued job, for lack of capacity. The Rust toolchain has both Mac targets, so
-          # the universal build (one .app for both kinds of Mac) is the same from either. macos-15-intel is GitHub's
-          # last Intel image (to August 2027): move back to an Apple silicon label before then.
-          - os: macos-15-intel
+          # Apple silicon. GitHub sometimes gives up on a queued macOS job for lack of runners (no runner within ~15
+          # minutes): retry-runners.yml re-runs it, and the release job below does not wait for it.
+          - os: macos-latest
             # app: the .app.tar.gz the updater installs, beside the dmg players download
             bundles: app,dmg
             target: universal-apple-darwin
