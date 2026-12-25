@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.4.0](https://github.com/ForeverCoreProject/ForeverLauncher/compare/v2.3.0...v2.4.0) (2026-12-25)
+
+
+### Added
+
+* **app:** show each realm its own patch notes ([#88](https://github.com/ForeverCoreProject/ForeverLauncher/issues/88)) ([4cd892a](https://github.com/ForeverCoreProject/ForeverLauncher/commit/4cd892a2acd62e48fac53185524f902c20eff55b))
+
+
+### Fixed
+
+* **app:** remove the server status pill ([#92](https://github.com/ForeverCoreProject/ForeverLauncher/issues/92)) ([6b8f88b](https://github.com/ForeverCoreProject/ForeverLauncher/commit/6b8f88b6d371b5ef3f73a6988b13a71cb89fb6d1))
+
 ## [2.3.0](https://github.com/ForeverCoreProject/ForeverLauncher/compare/v2.2.0...v2.3.0) (2026-12-23)
 
 
