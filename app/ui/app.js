@@ -428,10 +428,16 @@ function realmChoices(realms, chosen) {
   return test.length && live.length ? [...test, { divider: true }, ...live] : [...test, ...live];
 }
 
+// The realm Play opens: the one chosen, else the first one offered.
+function chosenRealm() {
+  const realms = shownRealms();
+  return realms.find((r) => sameRealm(r, { id: state.settings.realmId, login: state.settings.realmLogin })) || realms[0];
+}
+
 function renderPickers() {
   const games = state.games || [];
   const realms = shownRealms();
-  const realm = realms.find((r) => sameRealm(r, { id: state.settings.realmId, login: state.settings.realmLogin })) || realms[0];
+  const realm = chosenRealm();
   const pickRealm = (realms.length > 1 || state.testLogin === 'login') && state.gameFound;
   const choices = games.length > 1
     ? games.flatMap((g) => {
@@ -489,6 +495,8 @@ function renderPickers() {
       toast(String(e));
     }
   });
+  // the patch notes follow the realm: a test realm's release candidates, or live's releases
+  if (window.redrawPatchNotes) window.redrawPatchNotes();
 }
 
 function closeSettings() {
