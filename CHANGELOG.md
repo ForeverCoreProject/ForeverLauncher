@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.5.0](https://github.com/ForeverCoreProject/ForeverLauncher/compare/v2.4.0...v2.5.0) (2026-12-25)
+
+
+### Added
+
+* **launcher:** log in to accounts that use an authenticator ([#91](https://github.com/ForeverCoreProject/ForeverLauncher/issues/91)) ([a3739a7](https://github.com/ForeverCoreProject/ForeverLauncher/commit/a3739a77ad0105fbad6c77865eb569fea76f1bbe))
+
 ## [2.4.0](https://github.com/ForeverCoreProject/ForeverLauncher/compare/v2.3.0...v2.4.0) (2026-12-25)
 
 
