@@ -142,6 +142,19 @@ jobs:
           [ "$json" != "{}" ] && config=(--config "$json")
           npx --yes @tauri-apps/cli@2 build --bundles ${{ matrix.bundles }} ${{ matrix.target && format('--target {0}', matrix.target) || '' }} "${config[@]}"
 
+      # The macOS build is universal, whatever the runner's own CPU: its executable must carry both slices, or Apple
+      # silicon (or Intel) Macs would get a launcher that does not run.
+      - name: Both Mac architectures
+        if: runner.os == 'macOS'
+        working-directory: app/src-tauri/target/universal-apple-darwin/release
+        run: |
+          set -eu
+          exe="$(find bundle/macos -path '*.app/Contents/MacOS/*' -type f -perm -u+x | head -1)"
+          lipo -info "$exe"
+          for arch in arm64 x86_64; do
+            lipo "$exe" -verify_arch "$arch" || { echo "::error::$exe has no $arch slice"; exit 1; }
+          done
+
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ${{ matrix.artifact }}
