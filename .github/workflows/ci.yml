@@ -63,6 +63,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # a macOS job GitHub found no runner for is re-run by retry-runners.yml
         os: [ubuntu-22.04, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
