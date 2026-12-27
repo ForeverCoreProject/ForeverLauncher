@@ -1,0 +1,10 @@
+[
+  {"repo": "ForeverCoreProject/ForeverGMPanel", "tags": ["GM Tools"]},
+  {"repo": "ForeverCoreProject/Passport", "tags": ["Utility"]},
+  {"repo": "ForeverCoreProject/ForeverBinds", "tags": ["Utility"]},
+  {"repo": "ForeverCoreProject/Sellswords", "tags": ["Bots", "Map"]},
+  {"repo": "ForeverCoreProject/ForeverBotsAddon", "tags": ["Bots"]},
+  {"repo": "ForeverCoreProject/ForeverBotsPanel", "tags": ["Bots"]},
+  {"repo": "ForeverCoreProject/ForeverDots", "tags": ["Combat"]},
+  {"repo": "ForeverCoreProject/ForeverCombatNameplates", "tags": ["Combat"]}
+]

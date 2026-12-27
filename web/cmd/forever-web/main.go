@@ -14,6 +14,9 @@
 //
 // `forever-web addons DIR` writes DIR/catalog.json from the addon zips in DIR.
 //
+// `forever-web index [-code] [-sources FILE] [-zips FILE] [-limit N] OUT` builds the WoW Forever addon index from
+// GitHub into OUT (package addonindex).
+//
 // `forever-web healthcheck` asks the website's own http://127.0.0.1:8000/healthz and exits 0
 // on a 200: the image's HEALTHCHECK, which has no shell or HTTP client of its own to ask with.
 package main
@@ -44,6 +47,9 @@ func main() {
 	}
 	if len(os.Args) > 1 && os.Args[1] == "addons" {
 		os.Exit(addonsCatalog(os.Args[1:], os.Stdout, os.Stderr))
+	}
+	if len(os.Args) > 1 && os.Args[1] == "index" {
+		os.Exit(addonIndex(os.Args[2:], os.Stderr))
 	}
 	if len(os.Args) > 1 && os.Args[1] == "admin" {
 		if err := admin(os.Args[2:]); err != nil {

@@ -25,6 +25,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/addonindex"
 	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/adminapi"
 	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/closer"
 	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/community"
@@ -52,6 +53,7 @@ type Site struct {
 	PatchNotes *patchnotes.PatchNotes
 	Community  *community.Community
 	WowUp      *wowup.HubSource
+	Index      *addonindex.Remote
 	CurseForge *curseforge.Client
 	// Admin is the launcher's admin API; the caller sets its DB and SOAP.
 	Admin *adminapi.API
@@ -116,6 +118,7 @@ func New(cfg *config.Config) (*Site, error) {
 		}, cfg.GitHubToken, pins),
 		Community:  community.New(cfg.AddonsDir, cfg.CommunityCache, community.NewGitHub(cfg.GitHubToken)),
 		WowUp:      wowup.New(cfg.WowUpCache),
+		Index:      addonindex.NewRemote(cfg.AddonsIndexURL, cfg.AddonsIndexCache),
 		CurseForge: curseforge.New(curseforge.APIKey()),
 	}
 	s.WorldOnline = func(ctx context.Context) bool {
@@ -135,11 +138,14 @@ func New(cfg *config.Config) (*Site, error) {
 	return s, nil
 }
 
-// Background runs the addon syncs until ctx ends: the community addons when sources.json lists any, WowUp Hub unless
-// WOWUP_HUB=0.
+// Background runs the addon syncs until ctx ends: the community addons when sources.json lists any, the addon index
+// when ADDONS_INDEX_URL names one, WowUp Hub unless WOWUP_HUB=0.
 func (s *Site) Background(ctx context.Context) {
 	if len(community.LoadSources(s.cfg.AddonsDir)) > 0 {
 		go s.Community.RunForever(ctx)
+	}
+	if s.cfg.AddonsIndexURL != "" {
+		go s.Index.RunForever(ctx)
 	}
 	if s.cfg.WowUpOn {
 		go s.WowUp.RunForever(ctx)

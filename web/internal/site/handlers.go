@@ -233,11 +233,18 @@ func (s *Site) curseForgeDownload(w http.ResponseWriter, r *http.Request, p []st
 }
 
 func (s *Site) addons(w http.ResponseWriter, _ *http.Request, _ []string) {
-	// the server's own first, then the curated GitHub list, then WowUp Hub; a folder already listed isn't repeated
+	// the server's own first, then the curated GitHub list, the addon index, then WowUp Hub; a folder already listed
+	// isn't repeated
 	listed, err := community.Merged(addons.LoadCatalog(s.cfg.AddonsDir), s.Community.Entries())
 	if err != nil {
 		s.fail(w, "addons", err)
 		return
+	}
+	if s.cfg.AddonsIndexURL != "" {
+		if listed, err = community.Merged(listed, s.Index.Entries()); err != nil {
+			s.fail(w, "addons", err)
+			return
+		}
 	}
 	hub := []any{}
 	if s.cfg.WowUpOn {
