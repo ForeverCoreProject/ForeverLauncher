@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.6.0](https://github.com/ForeverCoreProject/ForeverLauncher/compare/v2.5.0...v2.6.0) (2026-12-28)
+
+
+### Added
+
+* **web:** a WoW Forever addon index built from GitHub ([#95](https://github.com/ForeverCoreProject/ForeverLauncher/issues/95)) ([aa1e684](https://github.com/ForeverCoreProject/ForeverLauncher/commit/aa1e684a5ab7b64c89fc15ee071f496be77cf2c4))
+* **web:** categories for the addon index's finds, from their GitHub topics ([#97](https://github.com/ForeverCoreProject/ForeverLauncher/issues/97)) ([7647a87](https://github.com/ForeverCoreProject/ForeverLauncher/commit/7647a8736bb831295168b8da31184564b71521d1))
+
 ## [2.5.0](https://github.com/ForeverCoreProject/ForeverLauncher/compare/v2.4.0...v2.5.0) (2026-12-25)
 
 
