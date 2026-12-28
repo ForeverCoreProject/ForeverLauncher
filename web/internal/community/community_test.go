@@ -19,6 +19,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/fakehttp"
 	"github.com/ForeverCoreProject/ForeverLauncher/web/internal/gallery"
@@ -520,4 +521,75 @@ func TestRepoRefusesATrailingNewline(t *testing.T) {
 		Repo.MatchString("funkydude/BugSack\r\n") {
 		t.Error("Repo")
 	}
+}
+
+func TestLimitWait(t *testing.T) {
+	now := time.Unix(1000, 0)
+	type answer struct {
+		header http.Header
+		status int
+	}
+	resp := func(status int, h ...string) answer {
+		a := answer{status: status, header: http.Header{}}
+		for i := 0; i < len(h); i += 2 {
+			a.header.Set(h[i], h[i+1])
+		}
+		return a
+	}
+	cases := []struct {
+		r    answer
+		want time.Duration
+	}{
+		{resp(200, "X-RateLimit-Remaining", "0", "X-RateLimit-Reset", "1060"), 0},
+		{resp(403), 0}, // forbidden, not limited
+		{resp(403, "X-RateLimit-Remaining", "0", "X-RateLimit-Reset", "1060"), 61 * time.Second},
+		{resp(429, "Retry-After", "30"), 31 * time.Second},
+		{resp(403, "X-RateLimit-Remaining", "0", "X-RateLimit-Reset", "999999"), maxLimitWait},
+	}
+	for i, c := range cases {
+		if got := limitWait(c.r.status, c.r.header, now); got != c.want {
+			t.Errorf("case %d: %v, want %v", i, got, c.want)
+		}
+	}
+}
+
+func TestZipCacheCarriesToTheNextRun(t *testing.T) {
+	e := setup()
+	data := makeZip("", "", nil)
+	e.gh.add("funkydude/BugSack", [][2]any{{"BugSack-v1.zip", data}}, nil, nil)
+	if got, _ := e.entry(t, "funkydude/BugSack"); got == nil {
+		t.Fatal("no entry")
+	}
+	cache, err := e.github.ZipCache()
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := setup()
+	next.gh.add("funkydude/BugSack", [][2]any{{"BugSack-v1.zip", data}}, nil, nil)
+	if err := next.github.SeedZips(cache); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := next.entry(t, "funkydude/BugSack"); got == nil {
+		t.Fatal("no entry from the cache")
+	}
+	if n := next.gh.downloads(); n != 0 {
+		t.Fatalf("downloaded %d zips again", n)
+	}
+	if err := next.github.SeedZips([]byte(`{"short": null}`)); err != nil {
+		t.Fatal(err)
+	}
+	if next.github.SeedZips([]byte("not json")) == nil {
+		t.Fatal("a malformed cache was taken")
+	}
+}
+
+// downloads is how many release zips were downloaded.
+func (g *fakeGitHub) downloads() int {
+	n := 0
+	for _, u := range g.seen {
+		if strings.HasPrefix(u, "https://github.com/") && strings.HasSuffix(u, ".zip") {
+			n++
+		}
+	}
+	return n
 }

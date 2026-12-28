@@ -1,0 +1,63 @@
+# The WoW Forever addon index (web/internal/addonindex): every GitHub repository whose release carries an addon for
+# WoW Forever, rebuilt every six hours and published on GitHub Pages as addons-index.json, which a website reads with
+# ADDONS_INDEX_URL. zips.json is what each release zip said, so the next run downloads only new versions.
+name: Addon index
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: addon-index
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'ForeverCoreProject/ForeverLauncher'
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      # The release App's token: GitHub's code search needs one, and its rate limit is five times a workflow's.
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: app
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: read
+      - name: The previous run's zips.json
+        env:
+          PAGES_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+        run: curl -fsSL "${PAGES_URL,,}/zips.json" -o "$RUNNER_TEMP/zips.json" || echo 'no previous zips.json, every zip is read'
+      - name: Build the index
+        env:
+          GITHUB_TOKEN: ${{ steps.app.outputs.token }}
+        run: >-
+          go run ./web/cmd/forever-web index -code
+          -sources addon-index/sources.json -zips "$RUNNER_TEMP/zips.json" site
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}addons-index.json
+    steps:
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        id: deployment

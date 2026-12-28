@@ -41,6 +41,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -67,6 +68,7 @@ var (
 	// Repo is an owner/repo.
 	Repo           = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,64}/[A-Za-z0-9_.-]{1,100}\z`)
 	githubDownload = regexp.MustCompile(`^https://github\.com/[^/]+/[^/]+/releases/download/`)
+	sha256Hex      = regexp.MustCompile(`^[0-9a-f]{64}\z`)
 	digits         = regexp.MustCompile(`\d+`)
 )
 
@@ -81,7 +83,12 @@ func ReleaseURL(source *pyjson.Object) string {
 
 // LoadSources is sources.json's entries with a well-formed repo.
 func LoadSources(folder string) []*pyjson.Object {
-	data, err := os.ReadFile(filepath.Join(folder, "sources.json")) //nolint:gosec // the operator's addons folder
+	return LoadSourcesFile(filepath.Join(folder, "sources.json"))
+}
+
+// LoadSourcesFile is the entries with a well-formed repo of a sources.json at path.
+func LoadSourcesFile(path string) []*pyjson.Object {
+	data, err := os.ReadFile(path) //nolint:gosec // the operator's addons folder, or the index's curated list
 	if err != nil || !utf8.Valid(data) {
 		return nil
 	}
@@ -116,7 +123,56 @@ type GitHub struct {
 	HTTP  *http.Client
 	zips  map[string]*zipInfo // asset digest -> what the zip said (nil: unusable), so a version is downloaded once
 	Token string
-	mu    sync.Mutex
+	// WaitOnLimit waits out GitHub's rate limit (the reset its headers name, at most an hour) and asks again, rather
+	// than taking the refusal as the answer: the addon index's long runs set it, the website does not.
+	WaitOnLimit bool
+	mu          sync.Mutex
+}
+
+// maxLimitWait is the longest a rate-limited request waits before it is asked again.
+const maxLimitWait = 65 * time.Minute
+
+// limitWait is how long GitHub asks a refused request to wait (Retry-After, or the primary limit's reset), zero when
+// the answer is not a rate limit.
+func limitWait(status int, header http.Header, now time.Time) time.Duration {
+	if status != http.StatusForbidden && status != http.StatusTooManyRequests {
+		return 0
+	}
+	if s, err := strconv.Atoi(header.Get("Retry-After")); err == nil && s >= 0 {
+		return min(time.Duration(s+1)*time.Second, maxLimitWait)
+	}
+	if header.Get("X-RateLimit-Remaining") != "0" {
+		return 0
+	}
+	reset, err := strconv.ParseInt(header.Get("X-RateLimit-Reset"), 10, 64)
+	if err != nil {
+		return 0
+	}
+	return min(max(time.Unix(reset, 0).Sub(now)+time.Second, time.Second), maxLimitWait)
+}
+
+// ZipCache is what every zip read so far said, by digest (null: unusable), as JSON: the addon index carries it from
+// one run to the next, so each version is downloaded once rather than once a run.
+func (g *GitHub) ZipCache() ([]byte, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return json.Marshal(g.zips)
+}
+
+// SeedZips adds a ZipCache's entries; a malformed cache adds nothing.
+func (g *GitHub) SeedZips(data []byte) error {
+	var known map[string]*zipInfo
+	if err := json.Unmarshal(data, &known); err != nil {
+		return err
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for digest, info := range known {
+		if sha256Hex.MatchString(digest) && (info == nil || len(info.Folders) > 0 && addons.AllSafe(info.Folders)) {
+			g.zips[digest] = info
+		}
+	}
+	return nil
 }
 
 // NewGitHub reads releases with the token; an empty token reads GITHUB_TOKEN.
@@ -128,22 +184,39 @@ func NewGitHub(token string) *GitHub {
 }
 
 func (g *GitHub) get(ctx context.Context, url string) (int, []byte, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, http.NoBody)
-	if err != nil {
-		return 0, nil, err
+	for attempt := 0; ; attempt++ {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, http.NoBody)
+		if err != nil {
+			return 0, nil, err
+		}
+		req.Header.Set("Accept", "application/vnd.github+json")
+		req.Header.Set("User-Agent", "forever-web")
+		if g.Token != "" {
+			req.Header.Set("Authorization", "Bearer "+g.Token)
+		}
+		resp, err := g.HTTP.Do(req)
+		if err != nil {
+			return 0, nil, err
+		}
+		if wait := limitWait(resp.StatusCode, resp.Header, time.Now()); g.WaitOnLimit && wait > 0 && attempt < 3 {
+			closer.Check(resp.Body.Close())
+			slog.Info("community: rate limited, waiting", "for", wait.Round(time.Second))
+			select {
+			case <-ctx.Done():
+				return 0, nil, ctx.Err()
+			case <-time.After(wait):
+			}
+			continue
+		}
+		body, err := io.ReadAll(io.LimitReader(resp.Body, maxZip+1))
+		closer.Check(resp.Body.Close())
+		return resp.StatusCode, body, err
 	}
-	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("User-Agent", "forever-web")
-	if g.Token != "" {
-		req.Header.Set("Authorization", "Bearer "+g.Token)
-	}
-	resp, err := g.HTTP.Do(req)
-	if err != nil {
-		return 0, nil, err
-	}
-	defer func() { closer.Check(resp.Body.Close()) }()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxZip+1))
-	return resp.StatusCode, body, err
+}
+
+// GetJSON is a GitHub API answer: its status and its JSON (pyjson values).
+func (g *GitHub) GetJSON(ctx context.Context, url string) (int, any, error) {
+	return g.getJSON(ctx, url)
 }
 
 func (g *GitHub) getJSON(ctx context.Context, url string) (int, any, error) {

@@ -35,6 +35,8 @@ type Config struct {
 	CommunityCache     string
 	Addr               string
 	WowUpCache         string
+	AddonsIndexURL     string
+	AddonsIndexCache   string
 	LauncherRepo       string
 	GamesFile          string
 	GitHubToken        string
@@ -106,6 +108,8 @@ func Load() (*Config, error) {
 		CommunityCache:          env("COMMUNITY_CACHE", "/tmp/forever-community.json"),
 		WowUpCache:              env("WOWUP_CACHE", "/tmp/forever-wowup.json"),
 		WowUpOn:                 env("WOWUP_HUB", "1") != "0",
+		AddonsIndexURL:          py.Strip(env("ADDONS_INDEX_URL", "")),
+		AddonsIndexCache:        env("ADDONS_INDEX_CACHE", "/tmp/forever-addons-index.json"),
 		LauncherRepo:            env("LAUNCHER_REPO", ""),
 		LauncherTag:             py.Strip(env("LAUNCHER_TAG", "")),
 		GitHubToken:             env("GITHUB_TOKEN", ""),
