@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.6.1](https://github.com/ForeverCoreProject/ForeverLauncher/compare/v2.6.0...v2.6.1) (2026-12-28)
+
+
+### Fixed
+
+* **web:** keep the addon index's finds from one run to the next ([#99](https://github.com/ForeverCoreProject/ForeverLauncher/issues/99)) ([e810421](https://github.com/ForeverCoreProject/ForeverLauncher/commit/e8104216d12179da1dd3db844b1ebd2eed4c4f4c))
+
 ## [2.6.0](https://github.com/ForeverCoreProject/ForeverLauncher/compare/v2.5.0...v2.6.0) (2026-12-28)
 
 
