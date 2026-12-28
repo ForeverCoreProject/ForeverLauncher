@@ -69,7 +69,10 @@ func (f *fakeGitHub) serve(r *http.Request) *http.Response {
 	case strings.HasSuffix(p, "/readme"):
 		return fakehttp.JSON(404, map[string]any{})
 	case strings.HasPrefix(p, "/repos/"):
-		return fakehttp.JSON(200, map[string]any{"description": "d", "owner": map[string]any{"login": "o"}})
+		return fakehttp.JSON(200, map[string]any{
+			"description": "d", "owner": map[string]any{"login": "o"},
+			"topics": []any{"wow-forever", "Bags", "unknown-topic"},
+		})
 	case r.URL.Host == "github.com":
 		repo := strings.Join(strings.Split(strings.TrimPrefix(p, "/"), "/")[:2], "/")
 		return fakehttp.Bytes(200, f.zips[repo])
@@ -85,8 +88,8 @@ func newFake() (*fakeGitHub, *community.GitHub) {
 	return f, g
 }
 
-func repoHit(name string, stars int) any {
-	return map[string]any{"full_name": name, "stargazers_count": stars}
+func repoHit(name string, stars int, topics ...any) any {
+	return map[string]any{"full_name": name, "stargazers_count": stars, "topics": topics}
 }
 
 func codeHit(name string) any { return map[string]any{"repository": map[string]any{"full_name": name}} }
@@ -233,5 +236,36 @@ func TestRemoteSyncsCachesAndKeepsTheListWhenTheIndexFails(t *testing.T) {
 	}
 	if again := NewRemote(r.URL, cache); len(again.Entries()) != 1 {
 		t.Fatalf("the cache gave %d entries", len(again.Entries()))
+	}
+}
+
+func TestCategoriesMapTopicsOnceEach(t *testing.T) {
+	got := Categories([]string{"wow-forever", "Unit-Frames", "raid-frames", "bags", "lua"})
+	if want := []any{"Unit Frames", "Bags & Inventory"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("%v, want %v", got, want)
+	}
+}
+
+func TestDiscoveredEntriesGetCategoriesCuratedKeepTheirTags(t *testing.T) {
+	f, g := newFake()
+	f.zips["me/Mine"] = addonZip("Mine", "16001")
+	f.zips["s/Searched"] = addonZip("Searched", "16001")
+	f.zips["c/Coded"] = addonZip("Coded", "16001")
+	f.repoHits = []any{repoHit("s/Searched", 3, "quests", "map")}
+	f.codeHits = []any{codeHit("c/Coded")}
+	index := Build(context.Background(), g, Options{Code: true, Sources: []*pyjson.Object{
+		pyjson.Obj("repo", "me/Mine", "tags", []any{"GM Tools"}),
+	}})
+	got := map[string]any{}
+	for _, e := range pyjson.As[[]any](pyjson.Get(index, "addons")) {
+		got[pyjson.Str(pyjson.Get(e, "repo"))] = pyjson.Get(e, "tags")
+	}
+	want := map[string]any{
+		"me/Mine":    []any{"GM Tools"},
+		"s/Searched": []any{"Quests & Leveling", "Map & Minimap"},
+		"c/Coded":    []any{"Bags & Inventory"}, // the repository's own topics
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("tags %v, want %v", got, want)
 	}
 }
