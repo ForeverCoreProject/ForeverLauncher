@@ -56,9 +56,10 @@ var (
 
 // A Candidate is a repository that may carry a WoW Forever addon.
 type Candidate struct {
-	Repo  string
-	Stars int
-	Code  bool // found by code search only (its stars are unknown)
+	Repo   string
+	Topics []string // its GitHub topics, when the repository search found it
+	Stars  int
+	Code   bool // found by code search only (its stars and topics are unknown)
 }
 
 // Discover is the repositories GitHub's searches find, the most starred first and code search's after them, each
@@ -81,7 +82,7 @@ func Discover(ctx context.Context, g *community.GitHub, code bool) ([]Candidate,
 			if err != nil {
 				stars = 0
 			}
-			add(Candidate{Repo: pyjson.Str(pyjson.Get(item, "full_name")), Stars: stars})
+			add(Candidate{Repo: pyjson.Str(pyjson.Get(item, "full_name")), Stars: stars, Topics: topicsOf(item)})
 		})
 		if err != nil {
 			failed[q] = err.Error()
@@ -163,6 +164,12 @@ func Build(ctx context.Context, g *community.GitHub, opts Options) *pyjson.Objec
 		sources = append(sources, s)
 	}
 	found, failed := Discover(ctx, g, opts.Code)
+	topics := map[string][]string{}
+	for _, c := range found {
+		if !c.Code {
+			topics[strings.ToLower(c.Repo)] = c.Topics
+		}
+	}
 	discovered := 0
 	for _, c := range found {
 		key := strings.ToLower(c.Repo)
@@ -191,6 +198,9 @@ func Build(ctx context.Context, g *community.GitHub, opts Options) *pyjson.Objec
 			key += " (" + pyjson.Str(a) + ")"
 		}
 		if e != nil {
+			if !pyjson.Has(source, "tags") { // a curated entry's own tags win over its topics
+				categorize(ctx, g, e, topics)
+			}
 			entries = append(entries, e)
 		} else {
 			skipped.Set(key, why)
