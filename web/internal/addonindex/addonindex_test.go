@@ -269,3 +269,39 @@ func TestDiscoveredEntriesGetCategoriesCuratedKeepTheirTags(t *testing.T) {
 		t.Fatalf("tags %v, want %v", got, want)
 	}
 }
+
+func TestTheLastIndexsAddonsAreCheckedAgain(t *testing.T) {
+	f, g := newFake()
+	f.zips["s/Searched"] = addonZip("Searched", "16001")
+	f.zips["gone/FromSearch"] = addonZip("Kept", "16001")
+	f.zips["no/Thanks"] = addonZip("Thanks", "16001")
+	f.repoHits = []any{repoHit("s/Searched", 3)}
+	last := []byte(`{"format": 1, "addons": [{"repo": "gone/FromSearch"}, {"repo": "S/Searched"}, {"repo": "no/Thanks"},
+		{"repo": "lost/Release"}, {"repo": "not a repo"}, {"repo": "gone/FromSearch"}]}`)
+	previous, err := PreviousRepos(last)
+	if err != nil || !reflect.DeepEqual(previous, []string{"gone/FromSearch", "S/Searched", "no/Thanks", "lost/Release"}) {
+		t.Fatalf("previous %v %v", previous, err)
+	}
+	index := Build(context.Background(), g, Options{Previous: previous, Sources: []*pyjson.Object{
+		pyjson.Obj("repo", "no/thanks", "skip", true),
+	}})
+	if got := repos(
+		pyjson.As[[]any](pyjson.Get(index, "addons")),
+	); !reflect.DeepEqual(
+		got,
+		[]string{"s/Searched", "gone/FromSearch"},
+	) {
+		t.Fatalf("addons %v", got)
+	}
+	if got := pyjson.As[*pyjson.Object](
+		pyjson.Get(index, "skipped"),
+	).Keys(); !reflect.DeepEqual(
+		got,
+		[]string{"lost/Release"},
+	) {
+		t.Fatalf("skipped %v: an addon whose release went away must drop out", got)
+	}
+	if _, err := PreviousRepos([]byte("not json")); err == nil {
+		t.Fatal("a malformed index was read")
+	}
+}

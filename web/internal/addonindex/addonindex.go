@@ -146,6 +146,28 @@ type Options struct {
 	Code bool
 	// Limit stops after that many discovered repositories (0: all of them), for a trial run.
 	Limit int
+	// Previous is the repositories of the last index's addons, checked again after the searches' finds: GitHub's code
+	// search answers a different, incomplete subset each time, so an addon it found once stays listed until its
+	// repository fails the checks, rather than coming and going with the search.
+	Previous []string
+}
+
+// PreviousRepos is the repositories of an index's addons (an addons-index.json), each once.
+func PreviousRepos(data []byte) ([]string, error) {
+	doc, err := pyjson.Decode(data)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	seen := map[string]bool{}
+	for _, e := range pyjson.As[[]any](pyjson.Get(doc, "addons")) {
+		repo := pyjson.As[string](pyjson.Get(e, "repo"))
+		if community.Repo.MatchString(repo) && !seen[strings.ToLower(repo)] {
+			seen[strings.ToLower(repo)] = true
+			out = append(out, repo)
+		}
+	}
+	return out, nil
 }
 
 // Build is the index: the entries of every repository found that carries a WoW Forever addon, the reason each other
@@ -180,9 +202,21 @@ func Build(ctx context.Context, g *community.GitHub, opts Options) *pyjson.Objec
 			break
 		}
 		discovered++
+		listed[key] = true
 		sources = append(sources, pyjson.Obj("repo", c.Repo))
 	}
-	slog.Info("addon index: indexing", "curated", len(sources)-discovered, "discovered", discovered)
+	kept := 0
+	for _, repo := range opts.Previous {
+		key := strings.ToLower(repo)
+		if skip[key] || listed[key] {
+			continue
+		}
+		kept++
+		listed[key] = true
+		sources = append(sources, pyjson.Obj("repo", repo))
+	}
+	slog.Info("addon index: indexing", "curated", len(sources)-discovered-kept, "discovered", discovered,
+		"kept", kept)
 
 	entries, skipped := []any{}, pyjson.NewObject()
 	for i, source := range sources {

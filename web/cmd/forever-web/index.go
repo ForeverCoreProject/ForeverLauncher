@@ -28,8 +28,9 @@ func addonIndex(args []string, stderr io.Writer) int {
 	sources := flags.String("sources", "", "the curated sources.json, indexed first")
 	zips := flags.String("zips", "", "the previous run's zips.json, so known versions are not downloaded again")
 	limit := flags.Int("limit", 0, "index at most this many discovered repositories (0: all)")
+	previous := flags.String("previous", "", "the last addons-index.json, whose addons are checked again")
 	if err := flags.Parse(args); err != nil || flags.NArg() != 1 {
-		const usage = "usage: forever-web index [-code] [-sources FILE] [-zips FILE] [-limit N] OUT"
+		const usage = "usage: forever-web index [-code] [-sources FILE] [-zips FILE] [-previous FILE] [-limit N] OUT"
 		fmt.Fprintln(stderr, usage) //nolint:errcheck // exiting
 		return 2
 	}
@@ -44,6 +45,13 @@ func addonIndex(args []string, stderr io.Writer) int {
 		}
 	}
 	opts := addonindex.Options{Code: *code && g.Token != "", Limit: *limit}
+	if *previous != "" {
+		if data, err := os.ReadFile(*previous); err == nil {
+			if opts.Previous, err = addonindex.PreviousRepos(data); err != nil {
+				slog.Warn("forever-web index: previous addons-index.json ignored", "error", err)
+			}
+		}
+	}
 	if *sources != "" {
 		opts.Sources = community.LoadSourcesFile(*sources)
 	}

@@ -35,16 +35,21 @@ jobs:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
           permission-contents: read
-      - name: The previous run's zips.json
+      # The last index's addons are checked again (code search finds a different subset each run), and its zips.json
+      # spares downloading the versions already read.
+      - name: The previous run's index and zips.json
         env:
           PAGES_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
-        run: curl -fsSL "${PAGES_URL,,}/zips.json" -o "$RUNNER_TEMP/zips.json" || echo 'no previous zips.json, every zip is read'
+        run: |
+          curl -fsSL "${PAGES_URL,,}/addons-index.json" -o "$RUNNER_TEMP/addons-index.json" || echo 'no previous index'
+          curl -fsSL "${PAGES_URL,,}/zips.json" -o "$RUNNER_TEMP/zips.json" || echo 'no previous zips.json, every zip is read'
       - name: Build the index
         env:
           GITHUB_TOKEN: ${{ steps.app.outputs.token }}
         run: >-
           go run ./web/cmd/forever-web index -code
-          -sources addon-index/sources.json -zips "$RUNNER_TEMP/zips.json" site
+          -sources addon-index/sources.json -zips "$RUNNER_TEMP/zips.json"
+          -previous "$RUNNER_TEMP/addons-index.json" site
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: site
